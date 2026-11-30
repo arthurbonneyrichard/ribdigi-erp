@@ -1,0 +1,392 @@
+/* Workspace design (30 Nov 2026): the new layout (round buttons, pill controls, notched cards)
+   in the Ribdigi greens: forest sidebar, mist or deep-forest pages. Emails and print are untouched.
+   Light and dark share every rule below; only the tokens differ.
+   Scope: the frame (sidebar and top bar) on every signed-in screen except the tills, the shared
+   page and card styles for all desks, and the retail dashboard (`[data-ws="dashboard"]`). */
+
+html[data-theme="light"] .shell:not(#_):not(#_){
+  --ws-page:#F5FAF0!important;
+  --ws-card:#FFFFFF!important;
+  --ws-panel:#E8F5D8!important;
+  --ws-line:#D9E8C8!important;
+  --ws-text:#10211B!important;
+  --ws-muted:#4A6756!important;
+  --ws-accent:#4AB012!important;
+  --ws-on-accent:#10211B!important;
+  --ws-accent-text:#2F7A0C!important;
+  --ws-chart:#006B2E!important;
+  --ws-chart-2:#4AB012!important;
+  --ws-solid:#003D1F!important;
+  --ws-on-solid:#FFFFFF!important;
+  --ws-good-bg:#DCFCE7!important;
+  --ws-good:#14532D!important;
+  --ws-bad-bg:#FEE2E2!important;
+  --ws-bad:#991B1B!important;
+  --ws-shadow:drop-shadow(0 1px 2px #003D1F14) drop-shadow(0 4px 10px #003D1F12)!important;
+}
+html[data-theme="dark"] .shell:not(#_):not(#_){
+  --ws-page:#001A0E!important;
+  --ws-card:#003D1F!important;
+  --ws-panel:#005028!important;
+  --ws-line:#14603A!important;
+  --ws-text:#F5FAF0!important;
+  --ws-muted:#C3DCC9!important;
+  --ws-accent:#4AB012!important;
+  --ws-on-accent:#10211B!important;
+  --ws-accent-text:#C8E86A!important;
+  --ws-chart:#4AB012!important;
+  --ws-chart-2:#C8E86A!important;
+  --ws-solid:#F5FAF0!important;
+  --ws-on-solid:#003D1F!important;
+  --ws-good-bg:#BEF264!important;
+  --ws-good:#14290A!important;
+  --ws-bad-bg:#FECACA!important;
+  --ws-bad:#7F1D1D!important;
+  --ws-shadow:none!important;
+}
+/* The sidebar is forest green in both themes, as before, so it carries its own text colours */
+html[data-theme] .shell:not(#_):not(#_) > .side{
+  --ws-side:linear-gradient(180deg,#005028 0%,#003D1F 22%,#002818 100%);
+  --ws-text:#FFFFFF;--ws-muted:#C3DCC9;--ws-line:#C8E86A30;--ws-panel:#FFFFFF14;--ws-accent-text:#C8E86A
+}
+
+/* Native dropdowns, date pickers and scrollbars follow the theme */
+html[data-theme="light"] .shell{color-scheme:light}
+html[data-theme="dark"] .shell{color-scheme:dark}
+
+/* ---------- Theme menu ---------- */
+.theme-menu{position:relative;display:flex}
+.main .topbar-right .theme-btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.theme-list{
+  position:absolute;right:0;top:calc(100% + 8px);z-index:70;min-width:190px;padding:6px;
+  display:flex;flex-direction:column;gap:2px;border-radius:16px;
+  background:var(--ws-card,#fff);border:1px solid var(--ws-line,#D9E8C8);box-shadow:0 16px 40px -12px #0006
+}
+html[data-theme] .shell:not(#_):not(#_) .main .theme-list button[role="menuitemradio"]{
+  display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;margin:0!important;padding:9px 12px!important;border:0!important;border-radius:11px!important;
+  background:transparent!important;color:var(--ws-text)!important;box-shadow:none!important;font:inherit!important;font-size:13px!important;font-weight:600!important;
+  text-align:left!important;cursor:pointer!important;transform:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main .theme-list button[role="menuitemradio"]:hover{background:var(--ws-panel)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main .theme-list button[role="menuitemradio"][aria-checked="true"]{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+
+/* ---------- Frame: top bar ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .theme-btn,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .bell,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .logout-btn{
+  min-width:40px!important;height:40px!important;border-radius:999px!important;border:1px solid var(--ws-line)!important;
+  background:var(--ws-panel)!important;color:var(--ws-text)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .theme-btn{width:40px!important;padding:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .theme-btn:hover,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .bell:hover,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .logout-btn:hover{border-color:var(--ws-accent)!important;color:var(--ws-text)!important;background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .userchip{
+  background:var(--ws-panel)!important;border:1px solid var(--ws-line)!important;border-radius:999px!important;color:var(--ws-text)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .uavatar{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) .main .topbar-right .uname{color:var(--ws-text)!important}
+
+/* ---------- Frame: expanded sidebar ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side{background:var(--ws-side)!important;color:var(--ws-text)!important;border-right:1px solid var(--ws-line)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .brand{border-color:var(--ws-line)!important;border-radius:18px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .brand-sub,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .side-foot{color:var(--ws-muted)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .side-foot a:hover{color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav a,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav summary,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav-group-heading{
+  background:transparent!important;color:var(--ws-text)!important;border-radius:999px!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav a:hover,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav summary:hover{background:var(--ws-panel)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav summary.nav-group-active{color:var(--ws-accent-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav a.active{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important;box-shadow:none!important;font-weight:700!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav a .nav-ico,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav summary .nav-ico,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav a .nav-label,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav-group-title,
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav-group-arrow{color:inherit!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side-edge-toggle{background:var(--ws-accent)!important;border-color:var(--ws-page)!important;color:var(--ws-on-accent)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side-edge-toggle .side-edge-chevron{color:var(--ws-on-accent)!important}
+
+/* ---------- Frame: collapsed sidebar = floating round icon buttons (desktop) ---------- */
+@media (min-width:901px){
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk){--side-w:76px!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side{
+    flex:0 0 var(--side-w)!important;width:var(--side-w)!important;max-width:var(--side-w)!important;padding:14px 10px!important;
+    overflow:hidden!important;pointer-events:auto!important;background:var(--ws-side)!important;border:0!important;align-items:center!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .main{padding-left:14px!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .brand{
+    min-height:0!important;width:48px!important;height:48px!important;padding:4px!important;margin:0 0 18px!important;border-radius:999px!important;overflow:hidden!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .brand-logo-slot{width:38px!important;height:38px!important;max-height:38px!important;flex-basis:38px!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .brand-logo[src*="logo-sidebar"]{content:url(/icon.png)!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .brand-name,
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .brand-sub,
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .side-foot,
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav-label,
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav-group-title,
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav-group-arrow{display:none!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav{width:100%!important;align-items:center!important;gap:8px!important;scrollbar-width:none!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side :is(.nav-standalone,.nav-group,.nav-group-items){
+    display:flex!important;flex-direction:column!important;align-items:center!important;gap:8px!important;margin:0!important;padding:0!important;border:0!important;background:none!important}
+  .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side details.nav-group:not([open]) > .nav-group-items{display:none!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav :is(a,summary){
+    display:flex!important;align-items:center!important;justify-content:center!important;width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 auto!important;
+    margin:0!important;padding:0!important;gap:0!important;border-radius:999px!important;background:var(--ws-panel)!important;border:1px solid var(--ws-line)!important;list-style:none!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav .nav-group-items a{width:36px!important;height:36px!important;min-height:36px!important;background:transparent!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav :is(a,summary):hover{border-color:var(--ws-accent)!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav summary.nav-group-active{border:2px solid var(--ws-accent)!important}
+  html[data-theme] .shell:not(#_):not(#_).nav-compact:not(.is-pos):not(.is-kiosk) > .side .nav a.active{background:var(--ws-accent)!important;border-color:var(--ws-accent)!important}
+}
+
+/* ---------- Every desk: page background, title cards, KPI cards ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main{background:var(--glass-wash,var(--ws-page))!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_){background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;box-shadow:none!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_)::after{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_) :is(h1,h2){color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_) :is(p,.page-sub,.muted){color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_) .page-kicker{color:var(--ws-accent-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card:not(#_):not(#_) .page-head-ico{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important;border:0!important;border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.card,.panel,.dd-tile,.dd-chart,.rd-kpi):not(#_){border-radius:22px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(a.dd-tile,button.rd-kpi,a.rd-kpi):not(#_){position:relative;transition:transform .18s ease}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(a.dd-tile,button.rd-kpi,a.rd-kpi):not(#_):hover{transform:translateY(-3px)}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(#_)::after{content:"↗";position:absolute;top:10px!important;right:10px!important;left:auto!important;bottom:auto!important;height:30px!important;background:none!important;opacity:1!important;width:30px!important;display:grid;place-items:center;border-radius:999px;border:1px solid var(--ws-line);color:var(--ws-text);font-size:14px}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(#_) > :first-child{padding-right:34px}
+/* Greens written on the drawings themselves (charts and icons in the page code) */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([fill="#4AB012"],[fill="#4ab012"],[fill="#006B2E"],[fill="#13612E"]):not(#_){fill:var(--ws-chart)}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([stroke="#4AB012"],[stroke="#4ab012"],[stroke="#006B2E"],[stroke="#13612E"]):not(#_){stroke:var(--ws-chart)}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main [style*="rgb(74, 176, 18)"]:not(#_){background-color:var(--ws-chart)!important}
+
+/* Links and link-buttons in dark tables need the light green to be readable */
+html[data-theme="dark"] .shell:not(#_):not(#_) .main :is(td,th) :is(a,button.link,.link):not(.btn):not(#_){color:var(--ws-accent-text)!important}
+
+/* ---------- The main action on each desk: solid green with dark text ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main :is(.dd-actions a.primary,.rd-action.primary,.rd-primary,.rd-go):not(#_){background:var(--ws-accent)!important;border-color:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main :is(.dd-actions a.primary,.rd-action.primary,.rd-primary,.rd-go):not(#_) :is(b,strong,small,span):not(.dd-act-ico,.rd-action-ico){color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary:not(#_){background:var(--ws-solid)!important;border-color:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary:not(#_) b{color:var(--ws-on-solid)!important}
+
+/* Form labels written in the dark ink colour must stay readable on dark cards */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.panel,.desk) label:not(#_){color:var(--ws-text)!important}
+
+/* Readability fixes found by scanning every page in both themes */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(summary,.plat-co):not(#_),html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.panel) :is(h1,h2,h3,h4,strong):not(#_){color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.panel) :is(small,summary small):not(#_){color:var(--ws-muted)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main .card:not(.page-head-card):not(#_){background:var(--ws-card)!important;border-color:var(--ws-line)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(pre,.notify-ui-seg button,.card button:not(.btn-ok,.btn-danger,.btn-primary,.primary,.is-on,[aria-pressed="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main .ecom-tab-badge:not(#_){color:#10211B!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.tpos-search .tpos-btn-primary,.pos-sell-mode.is-online,.pos-sell-mode.is-online .pos-sell-label):not(#_){color:#10211B!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(details.page-settings,details.erp-advanced,.page-settings > summary,.erp-advanced > summary,.inv-ui-tabs button:not(:disabled,.is-on,[aria-pressed="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main .ecom-tab-badge:not(#_){background:#FFFFFF!important}
+
+/* Money must never be cut off: the figure shrinks with its card and wraps if it still does not fit */
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat:not(#_){container-type:inline-size}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat .val:not(#_):not(#_){font-size:clamp(15px,13.5cqi,28px)!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important;max-width:100%!important}
+
+/* The open menu item: dark text on green in both themes */
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .side .nav a.active:not(#_),
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .side .nav a.active:not(#_) :is(.nav-label,.nav-ico,.nav-ico svg){color:#10211B!important;-webkit-text-fill-color:#10211B}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(.is-pos) > .side .nav a.active:not(#_){background:var(--ws-accent)!important}
+html[data-theme] .shell.is-pos:not(#_):not(#_):not(#_) > .side .nav a.active:not(#_){background:#006B2E!important}
+
+/* ---------- Retail dashboard ---------- */
+html[data-theme] .shell:not(#_):not(#_) > .main:has([data-ws="dashboard"]){background:var(--ws-page)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"]{gap:18px!important;color:var(--ws-text)!important;font-family:"Plus Jakarta Sans",Arial,sans-serif!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(a,button):focus-visible{outline:3px solid var(--ws-accent)!important;outline-offset:3px!important}
+
+
+/* ---------- Greeting banner: the original green design, lifted so it stands out ---------- */
+.shell .main .desk-greet{
+  --brand:#4AB012;--brand-dark:#2F7A0C;--brand-light:#C8E86A;--forest:#003D1F;--forest-deep:#001A0E;--deep-green:#006B2E;
+  --ink:#10211B;--muted:#4A6756;--line:#D9E8C8;--mist:#F5FAF0;--sand:#FAFBF6;--leaf:#E8F5D8
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_){
+  border-radius:24px!important;padding:24px 28px!important;
+  box-shadow:0 0 0 2px #4AB012,0 22px 48px -18px #4AB01299,0 10px 24px -12px #00000066!important
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet .greet:not(#_){font-size:clamp(28px,3.4vw,42px)!important}
+
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet .greet-clock-kicker:not(#_):not(#_){color:#FFFFFF!important;opacity:1!important}
+
+/* ---------- One green: the banner's deep green blended into the bright logo green ----------
+   Every highlight uses the same blend with white text (5.4:1 or better at its lightest end). */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero{background:linear-gradient(125deg,#003D1F 0%,#006B2E 52%,#2F7A0C 82%,#3C8F12 100%)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side-edge-toggle,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat.s-sales::before,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.dd-actions a.primary,.rd-action.primary,.rd-primary,.rd-go),
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .page-head-card .page-head-ico,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .theme-list button[role="menuitemradio"][aria-checked="true"],
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .topbar-right .uavatar{background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active :is(.nav-label,.nav-ico,.nav-ico svg),
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side-edge-toggle .side-edge-chevron,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales :is(.label,.val,.hint),
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.dd-actions a.primary,.rd-action.primary,.rd-primary,.rd-go) :is(b,strong,small,span:not(.dd-act-ico,.rd-action-ico)),
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary b,
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .theme-list button[role="menuitemradio"][aria-checked="true"] span{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary .dd-act-ico{background:#FFFFFF!important;color:#00532A!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-section{border-width:2px!important}
+/* Deep green used as writing disappears on dark cards: use the light green there */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.billing-page-legal a,td.col-id,.list-secondary.col-id,.ms-usage-line,button.desk-ref,.desk-ref,p > a,td a){color:#8FD94F!important}
+
+/* Breathing room between the greeting banner and what sits under it */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_){margin-bottom:28px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-counts:not(#_){margin-bottom:6px!important}
+/* The open menu item wears the same blend */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_):not(#_):not(#_){background:linear-gradient(135deg,#006B2E 0%,#2F7A0C 100%)!important;box-shadow:inset 0 0 0 1px #4AB012!important}
+/* Faint writing: pale sage in dark mode, stronger red and amber */
+html[data-theme="dark"] .shell:not(#_):not(#_){--muted:#C3DCC9!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(th,td.col-date,.notify-ui-msg,.notify-ui-title,.list-secondary,.expenses-payee-sub,.desk-subject,.backup-ui-file,.user-manage-field > span,.help-topic > span,.credit-span,label > span,.print-ui-help,.cpass-note,.billing-page-legal,.ecom-media-empty,.muted,.hint,small):not(#_){color:#C3DCC9!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .card > p[style]:not(#_){color:#FBBF24!important}
+html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn:not(#_),html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn .logout-label:not(#_){color:#B91C1C!important}
+
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.cashier-board-counts .is-unknown,.cashier-sell-status.is-unknown):not(#_){color:#10211B!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .cpass-chip.is-none:not(#_){background:#005028!important;color:#FFFFFF!important}
+
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .cpass-error:not(#_){color:#FCA5A5!important}
+
+/* Restaurant: deep green writing and grey-on-green captions in dark mode */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(a.rd-linkish,.rd-panel-head a,span > a,.rtill-link,.rtill-empty a,.total td,.total strong,.rd-staff-card .role,.rd-staff-card .rd-avatar):not(#_){color:#8FD94F!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rd-close-status.ok :is(strong,span):not(#_){color:#FFFFFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(button,a,label,.on,.is-on,.active) > span > small:not(#_),html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(button.on,button.is-on,button[aria-pressed="true"],.primary) small:not(#_){color:#FFFFFF!important}
+
+/* Headline counts with a small coloured tag */
+.ws-counts{display:flex;flex-wrap:wrap;gap:10px 34px}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .ws-count{display:inline-flex!important;align-items:center!important;gap:10px!important;color:var(--ws-text)!important;border-radius:12px!important}
+.ws-count b{font-size:40px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.ws-count span{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:12px;color:var(--ws-muted)}
+.ws-count em{font-style:normal;font-size:10px;font-weight:700;line-height:1;padding:3px 7px;border-radius:999px;background:var(--ws-panel);color:var(--ws-text)}
+.ws-count em.is-warn{background:#F59E0B;color:#1A1004}
+.ws-count em.is-bad{background:var(--ws-bad-bg);color:var(--ws-bad)}
+.ws-count em.is-good{background:var(--ws-good-bg);color:var(--ws-good)}
+
+/* Shortcuts: pills */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a{
+  display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;min-height:42px!important;padding:6px 16px 6px 6px!important;
+  border-radius:999px!important;background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;color:var(--ws-text)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a:hover{border-color:var(--ws-accent)!important;background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a.primary{background:var(--ws-solid)!important;border-color:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-ico{width:30px!important;height:30px!important;border-radius:999px!important;background:var(--ws-panel)!important;color:var(--ws-text)!important;display:grid!important;place-items:center!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .primary .dd-act-ico{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text b{color:inherit!important;font-size:13px!important;font-weight:600!important;white-space:nowrap!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text small{display:none!important}
+
+/* Section title pill */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .ws-section{
+  align-self:flex-start!important;display:inline-flex!important;align-items:center!important;gap:8px!important;margin:4px 0 -4px!important;padding:7px 16px!important;
+  border:1px solid var(--ws-accent)!important;border-radius:999px!important;color:var(--ws-text)!important;font-size:17px!important;font-weight:600!important}
+.ws-section b{color:var(--ws-accent-text)}
+
+/* Notched cards with a round open button in the cut corner */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat{
+  position:relative!important;isolation:isolate!important;overflow:visible!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:8px!important;
+  min-width:0!important;padding:16px!important;background:none!important;border:0!important;box-shadow:none!important;
+  color:var(--ws-text)!important;filter:var(--ws-shadow)!important;transition:transform .18s ease!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat::before{
+  content:""!important;position:absolute!important;inset:0!important;z-index:-1!important;border-radius:22px!important;background:var(--ws-card)!important;
+  -webkit-mask:radial-gradient(circle 30px at calc(100% - 20px) 20px,#0000 98%,#000 100%)!important;
+  mask:radial-gradient(circle 30px at calc(100% - 20px) 20px,#0000 98%,#000 100%)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat::after{display:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat:hover{transform:translateY(-3px)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .rail{display:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .ico{
+  position:static!important;width:36px!important;height:36px!important;margin:0 0 6px!important;border-radius:999px!important;display:grid!important;place-items:center!important;
+  background:var(--ws-panel)!important;color:var(--ws-accent-text)!important;border:0!important;opacity:1!important}
+.ws-go{
+  position:absolute;top:2px;right:2px;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;
+  border:1px solid var(--ws-line);color:var(--ws-text);transition:background .15s ease,color .15s ease
+}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] a.stat:hover .ws-go{background:var(--ws-solid)!important;color:var(--ws-on-solid)!important;border-color:var(--ws-solid)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .stat-top{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin:0!important;padding:0!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .label{margin:0!important;color:var(--ws-muted)!important;font-size:12px!important;font-weight:600!important;text-transform:none!important;letter-spacing:0!important;white-space:normal!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .val{margin:0!important;color:var(--ws-text)!important;font-size:clamp(20px,1.9vw,28px)!important;line-height:1.15!important;overflow-wrap:anywhere!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat .hint{margin:0!important;color:var(--ws-muted)!important;font-size:12px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-delta{border-radius:999px!important;padding:2px 8px!important;font-size:11px!important;font-weight:700!important;background:var(--ws-panel)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-delta.up{background:var(--ws-good-bg)!important;color:var(--ws-good)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-delta.down{background:var(--ws-bad-bg)!important;color:var(--ws-bad)!important}
+/* The one highlight card */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > .stat.s-sales::before{background:var(--ws-accent)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales :is(.label,.val,.hint){color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales .ico{background:#FFFFFF!important;color:#10211B!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales .ws-go{border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] a.stat.s-sales:hover .ws-go{color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales .dash-delta{border:1px solid #10211B33!important}
+
+/* Panels */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel{
+  background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;box-shadow:none!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel::before{display:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel h3{color:var(--ws-text)!important;font-size:14px!important;font-weight:700!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel .panel-ico{background:var(--ws-panel)!important;color:var(--ws-accent-text)!important;border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel :is(.hint,.legend .li,.bl,.donut-sub){color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel :is(.bv,.legend b,.pill,.pill b){color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel .hint a{color:var(--ws-accent-text)!important;font-weight:700!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel .empty-state,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel .empty-state *{color:var(--ws-muted)!important;background:transparent!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-pair .health .pill,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-pair .legend .li{background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important;border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-owed-card{background:var(--ws-panel)!important;border:1px solid var(--ws-line)!important;border-radius:16px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-owed-card :is(.label,.hint){color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-owed-card .val{color:var(--ws-text)!important}
+
+/* Charts follow the theme (these rules override the colours written on the SVG) */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart-svg rect{fill:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart-svg polyline{stroke:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart-svg polygon{fill:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart-svg line{stroke:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart-svg text{fill:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(.donut-center){fill:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .donut-sub{fill:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .health svg circle:first-of-type,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .mix svg circle:first-of-type{stroke:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .health svg circle:nth-of-type(2),
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .mix svg circle:nth-of-type(2){stroke:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .mix svg circle:nth-of-type(3){stroke:var(--ws-chart-2)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .health .nums > .pill:first-child .dot,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .legend .li:first-child .dot{background:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .legend .li:nth-child(2) .dot{background:var(--ws-chart-2)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .bar-track{background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .bar-row:nth-child(1) .bar-fill{background:var(--ws-chart)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .bar-row:nth-child(2) .bar-fill{background:var(--ws-chart-2)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .bar-row:nth-child(3) .bar-fill{background:var(--ws-text)!important}
+
+/* Filter pills and tables */
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-rank{background:none!important;border:0!important;padding:0!important;gap:6px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-rank button{
+  min-height:34px!important;padding:6px 16px!important;border-radius:999px!important;border:1px solid var(--ws-line)!important;background:transparent!important;color:var(--ws-text)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-rank button.is-on{background:var(--ws-solid)!important;border-color:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .table,
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .table :is(thead,tbody,tr){background:transparent!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .table th{background:var(--ws-panel)!important;color:var(--ws-muted)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .table td{background:transparent!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .table tbody tr:hover td{background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-foot{color:var(--ws-muted)!important}
+
+/* Older looks to switch off inside the new frame and dashboard */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side :is(.nav-group,.nav-group[open],.nav-group-static,.nav-group-items){background:transparent!important;box-shadow:none!important;border-color:transparent!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav :is(a,summary,.nav-group-heading) :is(.nav-ico,.nav-ico svg,.nav-group-title){color:inherit!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .side .nav :is(a,summary,.nav-group-heading) .nav-ico svg{stroke:currentColor!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel{background-image:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel::after{display:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-chart{background:transparent!important;border:0!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) .card.no-print{background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;box-shadow:none!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) .card.no-print :is(strong,span,div){color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) .card.no-print .muted{color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) .card.no-print button{background:var(--ws-panel)!important;border:1px solid var(--ws-line)!important;border-radius:999px!important;color:var(--ws-text)!important;box-shadow:none!important}
+
+html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) [data-testid^="onboarding-checklist"]{--line:var(--ws-line);--brand:var(--ws-accent);background-image:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(.dash-chart,.dash-chart-svg,.empty-state,.dd-actions a,.greet-clock){background-image:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel :is(.empty-state,.empty){background:var(--ws-panel)!important;border-color:var(--ws-line)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a:not(.primary){background:var(--ws-card)!important}
+
+@media (max-width:640px){
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions{display:grid!important;grid-template-columns:1fr 1fr!important}
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text b{white-space:normal!important}
+  .ws-counts{gap:10px 22px}
+  .ws-count b{font-size:30px}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat{transition:none!important}
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat:hover{transform:none!important}
+}

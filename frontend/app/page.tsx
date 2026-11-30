@@ -15,6 +15,7 @@ import LoginLegalLinks from '../components/LoginLegalLinks';
 import { NO_BIOMETRIC_MESSAGE, deviceBiometricAvailable, describeWebAuthnError, promptAbort, webauthnSupported } from '../lib/webauthnClient';
 import { loadUserTheme } from '../lib/theme';
 import { openShiftForSignedInUser } from '../lib/cashierShift';
+import { isTillOnlyLocal } from '../lib/posLock';
 
 function bufferToBase64url(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -138,7 +139,13 @@ export default function Login() {
               clearSessionAndRedirect();
               return;
             }
-            if (String(me.data?.role || '') === 'cashier') router.replace(roleHomePath('cashier', me.data?.industry));
+            // Someone already signed in who lands here (a reload, a bookmark, the installed app)
+            // goes to their own screen; an empty form reads as "sign-in did not work".
+            const role = String(me.data?.role || '');
+            if (role === 'cashier') router.replace(roleHomePath('cashier', me.data?.industry));
+            // A till opened with a passcode may only use the till, whatever the person's role.
+            else if (isTillOnlyLocal()) router.replace(roleHomePath('cashier', me.data?.industry));
+            else if (role) router.replace(roleHomePath(role, me.data?.industry));
           } catch (err) {
             const again = await probeApi();
             if ((err as { status?: number }).status === undefined && again !== 'online') {

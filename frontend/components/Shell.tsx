@@ -47,7 +47,8 @@ import { dispatchDrawerKick, requestPosReturnPanel, requestPosShiftPanel, subscr
 import { PosOfflineTopSlot } from '../lib/posOfflineSlot';
 import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
-import { loadUserTheme, writeUserTheme } from '../lib/theme';
+import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
+import ThemeMenu from './ThemeMenu';
 import { StoreProvider } from '../lib/storeContext';
 import {
   ACTIVITY_EVENTS,
@@ -1283,7 +1284,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [signOutNotes, setSignOutNotes] = useState('');
   const [signOutError, setSignOutError] = useState('');
   const [signOutBusy, setSignOutBusy] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<ThemePreference>('light');
   const [userId, setUserId] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
   const [bellNotes, setBellNotes] = useState<BellNote[]>([]);
@@ -1547,8 +1548,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const el = document.documentElement;
-    setTheme((el.getAttribute('data-theme') as 'light' | 'dark') || 'light');
+    setTheme((el.getAttribute('data-theme-choice') as ThemePreference) || 'light');
   }, [userId]);
+
+  useEffect(() => followSystemTheme(), []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -1741,9 +1744,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  function toggleTheme() {
+  function chooseTheme(next: ThemePreference) {
     if (!userId) return;
-    const next = theme === 'dark' ? 'light' : 'dark';
     writeUserTheme(userId, next);
     setTheme(next);
   }
@@ -2106,7 +2108,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     });
   }, [pathname, navSearch, navHash, navGroups, visible, isPlatformOwner]);
 
-  const drawerClosed = (mobileNav && !menuOpen) || (!mobileNav && navCompact);
+  // A collapsed sidebar stays as a rail of icons (workspace.css); only the tills hide it fully.
+  const hasRail = !kiosk && pathname !== '/pos' && pathname !== '/restaurant/till';
+  const drawerClosed = (mobileNav && !menuOpen) || (!mobileNav && navCompact && !hasRail);
 
   function toggleNavGroup(id: string) {
     setExpandedNav((prev) => {
@@ -2294,6 +2298,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 }}
               >
                 <summary
+                  title={group.label}
+                  aria-label={group.label}
                   className={childActive ? 'nav-group-active' : undefined}
                   aria-expanded={isOpen}
                   onClick={(e) => {
@@ -2392,15 +2398,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            <button
-              type="button"
-              className="theme-btn"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              <span aria-hidden>{theme === 'dark' ? '\u2600\ufe0f' : '\ud83c\udf19'}</span>
-            </button>
+            <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">
                 <button
@@ -2412,7 +2410,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   onClick={() => openBell()}
                 >
                   <span className="bell-ico" aria-hidden>
-                    {'\ud83d\udd14'}
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                    </svg>
                   </span>
                   <span className="bell-label">Alerts</span>
                   {unread > 0 ? <span className="bell-badge">{unread > 99 ? '99+' : unread}</span> : null}

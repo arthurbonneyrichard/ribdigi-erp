@@ -3,6 +3,7 @@
 import { Suspense } from 'react';
 import ReceiptPrinterHost from '../../components/ReceiptPrinter';
 import Shell from '../../components/Shell';
+import './workspace.css';
 
 /**
  * Shared chrome for every signed-in dashboard page.

@@ -244,6 +244,17 @@ function StatIcon({ name }: { name: string }) {
   );
 }
 
+/** The round "open" button in a card's cut corner. The whole card is the link. */
+function OpenArrow() {
+  return (
+    <span className="ws-go" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 17 17 7M9 7h8v8" />
+      </svg>
+    </span>
+  );
+}
+
 function MonthlyBars({ data }: { data: { label: string; total: number }[] }) {
   const n = data.length || 1;
   const max = Math.max(1, ...data.map((x) => x.total || 0));
@@ -625,7 +636,7 @@ export default function Page() {
 
   return (
     <>
-      <div className="dash">
+      <div className="dash" data-ws="dashboard">
         <DashboardGreeting
           bare
           desk={liveIndustry && liveIndustry !== 'retail' ? `${industryLabel(liveIndustry)} dashboard` : 'Dashboard'}
@@ -649,6 +660,23 @@ export default function Page() {
             </p>
           )}
         </DashboardGreeting>
+        {dashStatus === 'ready' ? (
+          <div className="ws-counts">
+            {[
+              { name: 'to reorder', n: low, tag: 'Low', tone: 'is-warn', href: links.low_stock || '/inventory?tab=lowstock' },
+              { name: 'sold out', n: oos, tag: 'Out', tone: 'is-bad', href: links.out_of_stock || '/inventory?tab=products&stock=oos' },
+              { name: 'expiring', n: expiring, tag: '30 days', tone: 'is-warn', href: links.expiring || '/inventory?tab=expiry' },
+            ].map((c) => (
+              <Link className="ws-count" key={c.name} href={c.href}>
+                <b>{num(c.n)}</b>
+                <span>
+                  <em className={c.n > 0 ? c.tone : 'is-good'}>{c.n > 0 ? c.tag : 'Clear'}</em>
+                  Products {c.name}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : null}
         {(() => {
           // Shortcuts to the daily jobs, only those this person may open.
           const may = (mod: string) =>
@@ -678,6 +706,7 @@ export default function Page() {
           </section>
         ) : (
         <>
+        <h2 className="ws-section">Overview</h2>
         <section className="stat-grid dash-kpis" aria-label="Sales today, sales this month, gross profit, and money owed">
           {stats.map((s) => (
             <Link
@@ -694,6 +723,7 @@ export default function Page() {
               </div>
               <div className="val">{s.val}</div>
               {s.line && <p className="hint">{s.line}</p>}
+              <OpenArrow />
             </Link>
           ))}
         </section>
@@ -759,6 +789,7 @@ export default function Page() {
           <WholesaleDeskCards status={dashStatus} desk={d.wholesale_desk} />
         )}
 
+        <h2 className="ws-section">Sales trends</h2>
         <section className="info-grid dash-charts" aria-label="Daily sales, revenue trend, and monthly sales">
           <div className="panel" data-tone="sales">
             <h3>
@@ -808,6 +839,7 @@ export default function Page() {
           </div>
         </section>
 
+        <h2 className="ws-section">Stock and money</h2>
         <section className="dash-pair" aria-label="Inventory health, business mix, cash flow, and money owed">
           <div className="panel" data-tone="stock">
             <h3>
@@ -983,6 +1015,9 @@ export default function Page() {
           </div>
         </section>
 
+        <h2 className="ws-section">
+          Latest activity <b>{num(recent.length)}</b>
+        </h2>
         <div className="dash-tables">
         <section className="panel dash-table-panel" data-tone="stock">
           <h3>
