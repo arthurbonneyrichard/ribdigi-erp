@@ -707,10 +707,16 @@ function HrmDesk() {
             { label: 'Add an employee', href: '/hrm?tab=people', icon: 'users', hint: 'New starter' },
             ...(seesPay ? [{ label: 'Payroll', href: '/hrm?tab=payroll', icon: 'wallet', hint: 'Pay the month' }] : []),
           ]}
+          counts={[
+            { name: 'Leave to decide', n: summary.leave_pending, tag: summary.leave_pending ? 'Decide' : 'Clear', tone: summary.leave_pending ? 'warn' : 'good', href: '/hrm?tab=leave' },
+            { name: 'Not marked today', n: summary.attendance_today.not_marked, tag: summary.attendance_today.not_marked ? 'Mark' : 'Done', tone: summary.attendance_today.not_marked ? 'warn' : 'good', href: '/hrm?tab=attendance' },
+            { name: 'Late today', n: summary.attendance_today.late, tag: 'Attendance', href: '/hrm?tab=attendance' },
+          ]}
           tiles={[
             { label: 'Staff', icon: 'users', value: summary.headcount, href: '/hrm?tab=people' },
             {
               label: 'In today',
+              highlight: true,
               icon: 'check',
               value: summary.attendance_today.present + summary.attendance_today.late,
               sub: summary.attendance_today.not_marked
@@ -718,7 +724,6 @@ function HrmDesk() {
                 : `${summary.attendance_today.late} late · ${summary.attendance_today.absent} absent`,
               href: '/hrm?tab=attendance',
             },
-            { label: 'Leave to decide', icon: 'calendar', value: summary.leave_pending, warn: summary.leave_pending > 0, href: '/hrm?tab=leave' },
             { label: 'Away on leave', icon: 'leaf', value: summary.on_leave_today.length, sub: summary.on_leave_today.slice(0, 2).join(', ') || 'Nobody' },
             ...('monthly_basic' in summary ? [{ label: 'Monthly pay bill', icon: 'wallet', value: money(summary.monthly_basic), sub: 'basic and allowances' }] : []),
             ...(summary.last_run ? [{ label: 'Last payroll', icon: 'receipt', value: summary.last_run.period, sub: RUN_WORDS[summary.last_run.status], href: '/hrm?tab=payroll' }] : []),

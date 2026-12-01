@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import DashboardGreeting from './DashboardGreeting';
 import DeskIcon from './DeskIcon';
+import { OpenArrow, SectionTitle, WorkCounts, type WorkCount } from './WorkspaceParts';
 import { formatMoney } from '../lib/format';
 import './desk-dashboard.css';
 
@@ -20,6 +21,8 @@ export type DeskTile = {
   /** Compare with an earlier figure, shown as words and an arrow, never colour alone. */
   before?: { value: number; now: number; word: string };
   warn?: boolean;
+  /** The one card that carries the desk's main figure. */
+  highlight?: boolean;
   href?: string;
   icon?: string;
   /** A small line of recent values, oldest first. Decorative: the chart and table hold the numbers. */
@@ -173,7 +176,7 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 
-export function DeskTiles({ tiles }: { tiles: DeskTile[] }) {
+export function DeskTiles({ tiles, notched }: { tiles: DeskTile[]; notched?: boolean }) {
   return (
     <div className="dd-tiles">
       {tiles.map((t) => {
@@ -190,10 +193,14 @@ export function DeskTiles({ tiles }: { tiles: DeskTile[] }) {
             </span>
           </>
         );
+        const look = `dd-tile${t.warn ? ' warn' : ''}${notched ? ' ws-tile' : ''}${notched && t.highlight ? ' ws-hi' : ''}`;
         return t.href ? (
-          <Link key={t.label} href={t.href} className={`dd-tile${t.warn ? ' warn' : ''}`}>{body}</Link>
+          <Link key={t.label} href={t.href} className={`${look}${notched ? ' is-link' : ''}`}>
+            {body}
+            {notched ? <OpenArrow /> : null}
+          </Link>
         ) : (
-          <div key={t.label} className={`dd-tile${t.warn ? ' warn' : ''}`}>{body}</div>
+          <div key={t.label} className={look}>{body}</div>
         );
       })}
     </div>
@@ -220,6 +227,7 @@ export function DeskShortcuts({ actions }: { actions: DeskAction[] }) {
 
 export default function DeskDashboard({
   desk,
+  counts,
   tiles,
   trend,
   attention,
@@ -227,6 +235,8 @@ export default function DeskDashboard({
   children,
 }: {
   desk: string;
+  /** What is waiting on this desk right now, shown as large numbers. */
+  counts?: WorkCount[];
   tiles: DeskTile[];
   trend?: DeskTrend | null;
   attention?: DeskAttention[];
@@ -236,10 +246,13 @@ export default function DeskDashboard({
   const items = attention || [];
   const warnings = items.filter((a) => a.level === 'warning').length;
   return (
-    <div className="deskdash">
+    <div className="deskdash" data-ws="dashboard">
       <DashboardGreeting desk={desk} />
+      {counts?.length ? <WorkCounts items={counts} /> : null}
       {actions?.length ? <DeskShortcuts actions={actions} /> : null}
-      <DeskTiles tiles={tiles} />
+      {tiles.length ? <SectionTitle>Overview</SectionTitle> : null}
+      <DeskTiles tiles={tiles} notched />
+      <SectionTitle>{trend ? 'Trend and to-do' : 'To-do'}</SectionTitle>
       <div className="dd-grid2">
         {trend ? <section className="dd-box"><TrendChart trend={trend} /></section> : null}
         <section className="dd-box" aria-label="Needs you now">

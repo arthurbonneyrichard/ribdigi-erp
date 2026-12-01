@@ -414,6 +414,8 @@ class OrderLineBody(BaseModel):
 
     product_id: str
     quantity: Decimal
+    # Where this dish is made, when staff pick it on the till; otherwise the menu item decides.
+    station: Literal["kitchen", "bar"] | None = None
     unit_price: Decimal | None = None
     modifier_ids: list[str] = Field(default_factory=list)
     course: Literal["starter", "main", "dessert", "drink"] | None = None
@@ -905,7 +907,10 @@ async def restaurant_send(
 ):
     row = await restaurant_svc.send_to_kitchen(db, claims["tenant_id"], order_id, user_id=claims.get("sub"))
     await db.commit()
-    return _env(restaurant_svc.serialize_order(row), "Sent to kitchen")
+    # Drinks go to the bar, so say where this order's tickets are instead of always "kitchen".
+    stations = await restaurant_svc.order_stations(db, claims["tenant_id"], row.id)
+    where = "the kitchen and the bar" if len(stations) > 1 else f"the {stations[0] if stations else 'kitchen'}"
+    return _env({**restaurant_svc.serialize_order(row), "stations": stations}, f"Sent to {where}")
 
 
 class RestaurantTenderBody(BaseModel):

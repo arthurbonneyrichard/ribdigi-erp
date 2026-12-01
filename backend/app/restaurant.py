@@ -2904,6 +2904,7 @@ async def _add_order_line(db: AsyncSession, tenant_id: str, order: m.RestaurantO
             price = money_json(round(price * (1 - float(rule["percent"]) / 100), 2))
     extra = 0.0
     station = (product.prep_station or "kitchen") if (product.prep_station or "") in {"kitchen", "bar"} else "kitchen"
+    station = getattr(line, "station", None) or station
     line_id = uid()
     values = {
         "id": line_id,
@@ -3790,6 +3791,16 @@ async def send_to_kitchen(db: AsyncSession, tenant_id: str, order_id: str, *, us
     await db.flush()
     await _print_new_lines(db, tenant_id, order, user_id=user_id)
     return order
+
+
+async def order_stations(db: AsyncSession, tenant_id: str, order_id: str) -> list[str]:
+    """Which prep screens hold this order's dishes: kitchen, bar or both."""
+    rows = await db.execute(
+        select(m.RestaurantOrderLine.station).where(
+            m.RestaurantOrderLine.tenant_id == tenant_id, m.RestaurantOrderLine.order_id == order_id
+        )
+    )
+    return sorted({station or "kitchen" for station in rows.scalars()}, reverse=True)
 
 
 async def _print_new_lines(db: AsyncSession, tenant_id: str, order: m.RestaurantOrder, *, user_id: str | None) -> None:

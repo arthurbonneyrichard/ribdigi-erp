@@ -12,6 +12,7 @@ import { api, apiFetch } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import PosLockGate, { PosLockButton, useTillSale } from '../../../../components/PosLockGate';
 import { formatMoney } from '../../../../lib/format';
+import { sentWhere } from '../../../../lib/restaurantStations';
 import TillMomoPrompt from '../../../../components/TillMomoPrompt';
 import {
   OFFLINE_METHODS,
@@ -66,6 +67,8 @@ type Row = Record<string, any>;
 type Mode = 'dine_in' | 'takeaway' | 'delivery';
 type Method = 'cash' | 'card' | 'mobile_money' | 'wallet';
 
+type Station = 'kitchen' | 'bar';
+
 type DraftLine = {
   key: string;
   product_id: string;
@@ -76,6 +79,8 @@ type DraftLine = {
   modifier_names: string[];
   modifier_total: number;
   note: string;
+  /** Where it is made; starts as the menu says and can be switched on the ticket. */
+  station?: Station;
 };
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
@@ -128,6 +133,27 @@ function isMenuItem(row: Row, recipeMenu: Set<string>, recipeIngredient: Set<str
   const station = String(row.prep_station || '');
   if (recipeIngredient.has(row.id) && !recipeMenu.has(row.id)) return false;
   return recipeMenu.has(row.id) || station === 'kitchen' || station === 'bar';
+}
+
+/** Kitchen or Bar for one dish on the ticket. */
+function StationSwitch({ name, value, disabled, onPick }: { name: string; value: Station; disabled?: boolean; onPick: (next: Station) => void }) {
+  return (
+    <span className="rtill-station" role="group" aria-label={`Send ${name} to`}>
+      {(['kitchen', 'bar'] as Station[]).map((station) => (
+        <button
+          key={station}
+          type="button"
+          className={value === station ? `on is-${station}` : ''}
+          aria-pressed={value === station}
+          aria-label={`${name} to the ${station}`}
+          disabled={disabled}
+          onClick={() => (value === station ? undefined : onPick(station))}
+        >
+          {station === 'bar' ? 'Bar' : 'Kitchen'}
+        </button>
+      ))}
+    </span>
+  );
 }
 
 export default function RestaurantTillPage() {
@@ -445,6 +471,7 @@ function RestaurantTill() {
           modifier_names: [],
           modifier_total: 0,
           note: '',
+          station: row.prep_station === 'bar' ? 'bar' : 'kitchen',
         },
       ];
     });
@@ -469,6 +496,7 @@ function RestaurantTill() {
       quantity: l.quantity,
       modifier_ids: l.modifier_ids,
       ...(l.note.trim() ? { note: l.note.trim() } : {}),
+      ...(l.station ? { station: l.station } : {}),
     }));
   }
 
@@ -555,6 +583,25 @@ function RestaurantTill() {
     }
   }
 
+  /** Move a saved dish to the other screen before the order is sent. */
+  async function moveSaved(item: Row, station: Station) {
+    if (!current || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/restaurant/orders/${current.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ line_stations: [{ line_id: item.id, station }] }),
+      });
+      const fresh = await refreshOrder(current.id);
+      if (fresh) setCurrent(fresh);
+    } catch (err) {
+      setError(detail(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refreshOrder(id: string): Promise<Row | null> {
     const res = await api('/restaurant/orders');
     const rows: Row[] = res?.data || [];
@@ -573,8 +620,8 @@ function RestaurantTill() {
     try {
       const saved = await saveOrder();
       if (!saved) return;
-      await api(`/restaurant/orders/${saved.id}/send`, { method: 'POST' });
-      setNotice(`Order ${saved.order_number} sent to the kitchen`);
+      const sent = await api(`/restaurant/orders/${saved.id}/send`, { method: 'POST' });
+      setNotice(`Order ${saved.order_number} sent to ${sentWhere(sent?.data?.stations)}`);
       resetTicket(mode);
       await load();
     } catch (err) {
@@ -1125,6 +1172,14 @@ function RestaurantTill() {
                     <span className="rtill-line-price">
                       {money(item.line_total ?? Number(item.quantity) * Number(item.unit_price))}
                     </span>
+                    {current.status === 'open' ? (
+                      <StationSwitch
+                        name={String(item.name)}
+                        value={item.station === 'bar' ? 'bar' : 'kitchen'}
+                        disabled={busy}
+                        onPick={(station) => void moveSaved(item, station)}
+                      />
+                    ) : null}
                   </div>
                 ))
               : null}
@@ -1154,6 +1209,13 @@ function RestaurantTill() {
                   )}
                 </button>
                 <span className="rtill-line-price">{money(lineAmount(line))}</span>
+                {offline ? null : (
+                  <StationSwitch
+                    name={line.name}
+                    value={line.station || 'kitchen'}
+                    onPick={(station) => setDraft((lines) => lines.map((l) => (l.key === line.key ? { ...l, station } : l)))}
+                  />
+                )}
               </div>
             ))}
             {!current && !draft.length ? (
@@ -1177,11 +1239,11 @@ function RestaurantTill() {
               <button
                 type="button"
                 className="rtill-send"
-                aria-label="Send to kitchen"
+                aria-label="Send order"
                 disabled={busy || (!draft.length && current?.status !== 'open')}
                 onClick={() => void sendToKitchen()}
               >
-                Send to kitchen
+                Send
               </button>
               <button
                 type="button"

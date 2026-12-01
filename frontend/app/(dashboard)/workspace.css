@@ -148,8 +148,8 @@ html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .pag
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.card,.panel,.dd-tile,.dd-chart,.rd-kpi):not(#_){border-radius:22px!important}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(a.dd-tile,button.rd-kpi,a.rd-kpi):not(#_){position:relative;transition:transform .18s ease}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(a.dd-tile,button.rd-kpi,a.rd-kpi):not(#_):hover{transform:translateY(-3px)}
-html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(#_)::after{content:"↗";position:absolute;top:10px!important;right:10px!important;left:auto!important;bottom:auto!important;height:30px!important;background:none!important;opacity:1!important;width:30px!important;display:grid;place-items:center;border-radius:999px;border:1px solid var(--ws-line);color:var(--ws-text);font-size:14px}
-html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(#_) > :first-child{padding-right:34px}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(.ws-tile):not(#_)::after{content:"↗";position:absolute;top:10px!important;right:10px!important;left:auto!important;bottom:auto!important;height:30px!important;background:none!important;opacity:1!important;width:30px!important;display:grid;place-items:center;border-radius:999px;border:1px solid var(--ws-line);color:var(--ws-text);font-size:14px}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(.ws-tile):not(#_) > :first-child{padding-right:34px}
 /* Greens written on the drawings themselves (charts and icons in the page code) */
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([fill="#4AB012"],[fill="#4ab012"],[fill="#006B2E"],[fill="#13612E"]):not(#_){fill:var(--ws-chart)}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([stroke="#4AB012"],[stroke="#4ab012"],[stroke="#006B2E"],[stroke="#13612E"]):not(#_){stroke:var(--ws-chart)}
@@ -189,7 +189,7 @@ html[data-theme] .shell.is-pos:not(#_):not(#_):not(#_) > .side .nav a.active:not
 
 /* ---------- Retail dashboard ---------- */
 html[data-theme] .shell:not(#_):not(#_) > .main:has([data-ws="dashboard"]){background:var(--ws-page)!important;color:var(--ws-text)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"]{gap:18px!important;color:var(--ws-text)!important;font-family:"Plus Jakarta Sans",Arial,sans-serif!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"]{gap:18px!important;color:var(--ws-text)!important;font-family:var(--app-font)!important}
 html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(a,button):focus-visible{outline:3px solid var(--ws-accent)!important;outline-offset:3px!important}
 
 
@@ -260,16 +260,16 @@ html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .ws-count{di
 .ws-count em.is-good{background:var(--ws-good-bg);color:var(--ws-good)}
 
 /* Shortcuts: pills */
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a{
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions a{
   display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;min-height:42px!important;padding:6px 16px 6px 6px!important;
   border-radius:999px!important;background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;color:var(--ws-text)!important;box-shadow:none!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a:hover{border-color:var(--ws-accent)!important;background:var(--ws-panel)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a.primary{background:var(--ws-solid)!important;border-color:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-ico{width:30px!important;height:30px!important;border-radius:999px!important;background:var(--ws-panel)!important;color:var(--ws-text)!important;display:grid!important;place-items:center!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .primary .dd-act-ico{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text b{color:inherit!important;font-size:13px!important;font-weight:600!important;white-space:nowrap!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text small{display:none!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions a:hover{border-color:var(--ws-accent)!important;background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions a.primary{background:var(--ws-solid)!important;border-color:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-act-ico{width:30px!important;height:30px!important;border-radius:999px!important;background:var(--ws-panel)!important;color:var(--ws-text)!important;display:grid!important;place-items:center!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .primary .dd-act-ico{background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-act-text b{color:inherit!important;font-size:13px!important;font-weight:600!important;white-space:nowrap!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-act-text small{display:none!important}
 
 /* Section title pill */
 html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .ws-section{
@@ -378,11 +378,11 @@ html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) .card.n
 html[data-theme] .shell:not(#_):not(#_) .main:has([data-ws="dashboard"]) [data-testid^="onboarding-checklist"]{--line:var(--ws-line);--brand:var(--ws-accent);background-image:none!important}
 html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(.dash-chart,.dash-chart-svg,.empty-state,.dd-actions a,.greet-clock){background-image:none!important}
 html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .panel :is(.empty-state,.empty){background:var(--ws-panel)!important;border-color:var(--ws-line)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions a:not(.primary){background:var(--ws-card)!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions a:not(.primary){background:var(--ws-card)!important}
 
 @media (max-width:640px){
-  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-actions{display:grid!important;grid-template-columns:1fr 1fr!important}
-  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts .dd-act-text b{white-space:normal!important}
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-actions{display:grid!important;grid-template-columns:1fr 1fr!important}
+  html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dd-act-text b{white-space:normal!important}
   .ws-counts{gap:10px 22px}
   .ws-count b{font-size:30px}
 }
@@ -390,3 +390,220 @@ html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortc
   html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat{transition:none!important}
   html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] .stat-grid > a.stat:hover{transform:none!important}
 }
+
+/* ---------- Industry dashboards: hotel, restaurant, bakery, distribution, gym, HR ----------
+   The retail layout, filled by each desk with its own work. */
+.ws-count{text-decoration:none}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_){
+  position:relative!important;isolation:isolate!important;overflow:visible!important;min-width:0!important;
+  background:none!important;border:0!important;box-shadow:none!important;filter:var(--ws-shadow)!important;color:var(--ws-text)!important;text-decoration:none!important;transition:transform .18s ease!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_)::before{
+  content:""!important;position:absolute!important;inset:0!important;width:auto!important;height:auto!important;z-index:-1!important;opacity:1!important;border:0!important;border-radius:22px!important;background:var(--ws-card)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.is-link:not(#_)::before{
+  -webkit-mask:radial-gradient(circle 30px at calc(100% - 20px) 20px,#0000 98%,#000 100%)!important;
+  mask:radial-gradient(circle 30px at calc(100% - 20px) 20px,#0000 98%,#000 100%)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_)::after{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.is-link:not(#_):hover{transform:translateY(-3px)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_) :is(strong,b){color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_) :is(small,.dd-tile-label,.hdash-label,.rd-kpi>span:not(.ws-go)){color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_) :is(.dd-tile-ico,.hdash-icon){background:var(--ws-panel)!important;color:var(--ws-accent-text)!important;border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.is-link .dd-tile-top:not(#_){padding-right:40px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile .dd-spark:not(#_){position:static!important;flex:0 0 56px!important;margin-left:auto!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile .dd-change:not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important}
+/* A card that needs action: amber icon; the words say why */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.warn .dd-tile-ico:not(#_){background:#F59E0B!important;color:#1A1004!important}
+/* The one highlight card: the same green blend as the retail dashboard */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi:not(#_)::before{background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi:not(#_) :is(strong,b,small,.dd-tile-label,.rd-kpi>span:not(.ws-go)){color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi .dd-tile-ico:not(#_){background:#FFFFFF!important;color:#00532A!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi .dd-change:not(#_){background:#FFFFFF!important;color:#10211B!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi .dd-spark polyline:not(#_){stroke:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile .ws-go:not(#_){color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.is-link:hover .ws-go:not(#_){background:var(--ws-solid)!important;color:var(--ws-on-solid)!important;border-color:var(--ws-solid)!important}
+/* Desk boxes */
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.dd-box,.bk-box,.gm-box,.rd-panel,.hdash-money > div):not(#_){background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;box-shadow:none!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"].hdash .panel:not(#_){background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;box-shadow:none!important;color:var(--ws-text)!important}
+.main .hdash .hdash-row{grid-template-columns:minmax(0,1fr)}
+/* Hotel and restaurant shortcuts: pills, like the retail row */
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick,.rd-actionbar):not(#_){display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick a,a.rd-action):not(#_){
+  display:inline-flex!important;align-items:center!important;gap:8px!important;min-height:46px!important;padding:6px 18px 6px 6px!important;margin:0!important;
+  border-radius:999px!important;border:1px solid var(--ws-line)!important;background:var(--ws-card)!important;box-shadow:none!important;color:var(--ws-text)!important;font-size:13px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick a,a.rd-action):not(#_):hover{border-color:var(--ws-accent)!important;background:var(--ws-panel)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick .hdash-icon,a.rd-action .ico):not(#_){width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:999px!important;font-size:15px!important;background:var(--ws-panel)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action :is(strong,small):not(#_){color:inherit!important;font-size:13px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action small:not(#_){color:var(--ws-muted)!important;font-size:11.5px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary:not(#_){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary :is(strong,small):not(#_){color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary .ico:not(#_){background:#FFFFFF!important;color:#00532A!important}
+@media (max-width:640px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick,.rd-actionbar):not(#_){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick a,a.rd-action):not(#_){padding-right:10px!important;min-width:0!important}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile:not(#_){transition:none!important;transform:none!important}
+}
+/* The day-on-day pill sits on white inside the highlight card, so its words are dark */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi small.dd-change:not(#_):not(#_),
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi small.dd-change:not(#_):not(#_) span{color:#10211B!important;-webkit-text-fill-color:#10211B}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile .dd-tile-ico:not(#_){flex:0 0 30px!important}
+/* The plus on the restaurant's main shortcut: dark green on its white circle */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary span.ico:not(#_):not(#_){color:#00532A!important;-webkit-text-fill-color:#00532A}
+/* Gift card selling box: its light mist panel must follow the dark theme */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.gift-sell .pos-hold-panel,.gift-issued):not(#_){background:var(--ws-card)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.gift-sell .pos-hold-panel,.gift-issued) :is(strong,label,p,small,span):not(#_){color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .gift-sell .pos-hold-note.is-bad:not(#_):not(#_){color:#FCA5A5!important}
+
+/* ---------- Feature screens: parts that still wore the old look (found by checking every menu screen) ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .money-fill:not(#_){border-radius:12px!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .money-fill:not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .money-fill .money-sign:not(#_){background:var(--ws-card)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .money-fill input:not(#_){background:transparent!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.inv-ui-tabs,.notify-ui-seg):not(#_){background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;box-shadow:none!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .notify-ui-seg button.is-on:not(#_){background:var(--ws-accent)!important;color:var(--ws-on-accent)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .privacy-warn:not(#_){background:#3A2C10!important;color:#F6D9A0!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.cat-panel .page-empty,.fs-list li):not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .fs-list li :is(b,strong,span,small):not(#_){color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-plat-console):not(.is-pos):not(.is-kiosk) > .main .plat.desk .plat-panel:not(#_){border-radius:22px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.hchart,.hbill-tile,.fs-pick,.user-manage-stores,.page-empty,.leaflet-container):not(#_){border-radius:18px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main pre:not(#_){border-radius:14px!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .card.no-print > div[aria-label^="Onboarding progress"]:not(#_){background:var(--ws-panel)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .dmenu-thumb:not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.ecom-media-card,.ecom-media-empty):not(#_){border-radius:16px!important}
+
+/* ---------- Feature screens: pill buttons and tabs, softer fields (tills keep their own shapes) ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(
+  .btn,.btn-primary,.btn-ok,.btn-danger,.btn-secondary,button.primary,input[type="submit"],
+  [class*="-btn-primary"],[class*="-btn-secondary"],[class*="-btn-quiet"],[class*="-btn-print"],.oa-primary,.oa-secondary,
+  [role="tablist"] > :is(button,a),.erp-tabs > button,[class*="-tabs"] > :is(button,a),.sales-tab,.ecom-tab,.rd-chips > button,.notif-chip,.reports-nav-cat,
+  [class*="-action"] > :is(button,a.btn),.erp-form-grid > button,.credit-inline-field > button,.card > button,.t-pager-nav > button,
+  .backup-ui-form button,.backup-ui-save-row button,.list-toolbar button
+):not(#_):not(.rtill *){border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([role="tablist"],.erp-tabs,[class*="-tabs"],.rd-chips,.notify-ui-seg):not(#_):not(.rtill *){border-radius:26px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="file"],[type="color"],[type="submit"]),select):not(#_):not(.money-fill input):not(.rtill *){border-radius:14px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(textarea,.money-fill,.list-table-wrap,.cat-table-wrap):not(#_):not(.rtill *){border-radius:16px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([data-testid^="onboarding-checklist"] button,.t-pager-nav button,.page-head button):not(#_){border-radius:999px!important}
+
+/* ---------- Industry screens: the same surfaces, headers, cards and buttons as the rest ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rdesk,.bakery,.gym,.hrm,.fmcg-sell,.hshop,.hinv):not([data-ws]):not(#_){background:transparent!important;padding:0!important;box-shadow:none!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* The title card */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rdesk > .rd-head,.bakery > .bk-head,.gym > .gm-head,.hrm > .hr-head,.fmcg-sell > .fs-head,.hshop > .hs-top,.hinv > .hi-head):not(#_){background:var(--ws-card)!important;border:1px solid var(--ws-line)!important;border-radius:22px!important;padding:18px 22px!important;align-items:center}
+/* Cards, lists and boxes */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rd-kpi,.rd-list,.rd-panel,.rd-table-card,.rd-section,.rd-col-empty,button.rd-card,button.rd-guest,.bk-box,.gm-box,.hr-box,.fs-box,.bk-tile,.gm-tile,.hr-tile,.fs-tile,button.bk-item,button.gm-item,button.hr-item,button.fs-item,button.hs-item,.hi-kpi,.hi-list,.hbill-box,.hbill-tile,.hchart,.hdesk-form,button.hdesk-tile,button.hboard-room):not(#_):not(.ws-tile):not(.rtill *){border-radius:22px!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rd-kpi:not(.hero),.rd-list,.rd-panel,.rd-table-card,button.rd-card,button.rd-guest,.bk-box,.gm-box,.hr-box,.fs-box,.hi-kpi:not(.hero),.hi-list,.hbill-box):not(#_):not(.ws-tile):not([data-ws] *){background-color:var(--ws-card)!important;border-top-color:var(--ws-line);border-right:1px solid var(--ws-line);border-bottom:1px solid var(--ws-line);box-shadow:none!important}
+/* Pill buttons, chips and switches. Tile buttons (dishes, products, rooms, order cards) keep their shape. */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main button:is(.rd-primary,.rd-go,.rd-danger,.bk-primary,.bk-danger,.gm-primary,.gm-danger,.hr-primary,.hr-danger,.fs-primary,.fs-danger,.hs-primary,.hs-danger,.hi-primary):not(#_):not(.rtill *),
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rd-head-actions,.rd-chips,.rd-role-pick,.rd-actions,.bk-chips,.bk-seg,.gm-chips,.gm-seg,.hr-chips,.hr-seg,.fs-chips,.fs-seg,.hs-chips,.hi-chips,.hdesk-actions) > button:not(#_):not(.rtill *),
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.bk-head,.gm-head,.hr-head,.fs-head,.hi-head,.hs-top) button:not(#_),
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .rd-search:not(#_){border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.bk-seg,.gm-seg,.hr-seg,.fs-seg):not(#_){border-radius:26px!important}
+/* Selected and headline states: the dark forest fill is now the card colour, so use the green blend */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.rd-chips button.on,.rd-role-pick button.on,.rd-notice,button.rd-bump,.rd-tax-sum > div.result,.rd-dish-line .q,.hs-notice,.hs-chips button.on,.hs-methods button.on,.hi-notice,.hi-kpi.hero,.hi-chips button.on,.rtill-notice,.rtill-methods button.on,.rtill-done-tick,.rtill-expect):not(#_):not(#_):not([data-ws] *){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.rd-notice,.rd-tax-sum > div.result,.hi-kpi.hero,.rtill-expect) :is(span,small,strong):not(#_):not(#_){color:#FFFFFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-bar.top,.rd-trend-col .profit,.rd-legend-row i.profit):not(#_){background:var(--ws-accent)!important}
+/* Order cards keep their status stripe: amber while cooking, green when ready */
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .main .rdesk .rd-col.cooking button.rd-card:not(#_):not(#_):not(#_){border-left:6px solid #E39B2D!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .main .rdesk .rd-col.ready button.rd-card:not(#_):not(#_):not(#_){border-left:6px solid #4AB012!important}
+/* The headline card on a desk screen: the same green blend in both themes */
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.hi-kpi.hero):not(#_):not(#_):not([data-ws] *){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.hi-kpi.hero) :is(span,small,strong):not(#_):not(#_){color:#FFFFFF!important}
+/* Row buttons in the desk tables are pills too */
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.rdesk,.bakery,.gym,.hrm,.fmcg-sell,.hshop,.hinv,.hdesk) td button:not(#_):not(#_){border-radius:999px!important}
+/* Phones: the title card is only as tall as its words, with a small icon beside the title.
+   (Stacked, the words' 260px starting width had become 260px of height.) */
+@media (max-width:900px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_):not(#_){flex-direction:row!important;flex-wrap:wrap!important;align-items:flex-start!important;gap:12px!important;min-height:0!important;height:auto!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero) .page-head-text:not(#_):not(#_){flex:1 1 0!important;min-width:0!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero) .page-head-ico:not(#_):not(#_){width:40px!important;height:40px!important;flex:0 0 40px!important;margin:0!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero) .page-head-actions:not(#_):not(#_){flex:1 1 100%!important;margin-left:0!important}
+}
+/* Kitchen and bar tools live in the title card: words meant only for screen readers stay hidden there */
+.main .page-head-card .rd-sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important}
+/* ---------- Order, kitchen and bar cards in the dashboard design (1 Dec) ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(button.rd-card,li.rd-ticket){position:relative!important;isolation:isolate!important;overflow:visible!important;background:none!important;border:0!important;box-shadow:none!important;filter:var(--ws-shadow)!important;color:var(--ws-text)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;opacity:1!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(button.rd-card,li.rd-ticket)::before{content:""!important;position:absolute!important;inset:0!important;width:auto!important;height:auto!important;z-index:-1!important;opacity:1!important;border:0!important;border-radius:22px!important;background:var(--ws-card)!important;-webkit-mask:radial-gradient(circle 33px at calc(100% - 24px) 24px,#0000 98%,#000 100%)!important;mask:radial-gradient(circle 33px at calc(100% - 24px) 24px,#0000 98%,#000 100%)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(button.rd-card,li.rd-ticket)::after{display:none!important}
+/* Orders: tag, name and number; dishes; tags with the amount at the end */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-card{padding:16px!important;gap:12px!important;transition:transform .18s ease!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-card:hover{transform:translateY(-3px)!important;outline:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-card:focus-visible{outline:3px solid var(--ws-accent)!important;outline-offset:3px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-card .ws-go{top:2px;right:2px;width:44px;height:44px;border:1px solid var(--ws-line)!important;background:var(--ws-card)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-card:hover .ws-go{background:var(--ws-solid)!important;color:var(--ws-on-solid)!important;border-color:var(--ws-solid)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-top{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:0 48px 0 0!important;border:0!important;width:100%}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-top strong{font-size:19px!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-top .num{color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-tag{flex:0 0 100%;display:flex}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-tag em{font-style:normal;font-size:11px;font-weight:800;line-height:1;padding:4px 9px;border-radius:999px;background:var(--ws-panel);color:var(--ws-text)}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-col.cooking .rd-tag em{background:#F59E0B;color:#1A1004}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-col.ready .rd-tag em{background:var(--ws-good-bg);color:var(--ws-good)}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-lines{gap:6px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-line{padding:4px 12px 4px 4px;border-radius:18px;background:var(--ws-panel);color:var(--ws-text)}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-line b{min-width:28px!important;height:28px!important;border-radius:999px!important;background:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-more{color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-card-foot .amt{margin-left:auto;font-size:18px;font-weight:800;white-space:nowrap;color:var(--ws-text)}
+/* Kitchen and bar tickets: the waiting time sits in the cut corner */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk li.rd-ticket{padding:0 0 14px!important;transition:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk li.rd-ticket:hover{transform:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head{background:none!important;border:0!important;padding:16px 66px 0 16px!important;margin:0 0 12px!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"tag" "name" "num"!important;position:static!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head::before{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head strong{color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head .num{color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head .age{position:absolute;top:0;right:0;width:48px;height:48px;padding:0!important;border-radius:999px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;border:1px solid var(--ws-line)!important;background:var(--ws-card)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head .age b{font-size:15px;color:inherit}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head .age small{font-size:9.5px;font-weight:700;color:inherit}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket.is-warm .age{background:#F59E0B!important;border-color:#F59E0B!important;color:#1A1004!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket.is-late .age{background:#C0392B!important;border-color:#C0392B!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket.is-ready .age{background:var(--ws-good-bg)!important;border-color:var(--ws-good-bg)!important;color:var(--ws-good)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket .rd-station{background:var(--ws-panel)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket.st-bar .rd-station{background:#5B4BC4!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket > .rd-facts .rd-pill{background:transparent!important;border:1px solid var(--ws-line)!important;color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line{background:var(--ws-panel)!important;border:0!important;border-radius:26px!important;padding:5px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line .q{width:40px!important;height:40px!important;border-radius:999px!important;border:0!important;box-shadow:none!important;background:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket.st-bar .rd-dish-line .q{background:#5B4BC4!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line .what strong{color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line .what small{color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line.is-preparing{box-shadow:inset 0 0 0 2px #F59E0B!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line.is-ready .q{background:var(--ws-line)!important;color:var(--ws-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line button:is(.rd-primary,.rd-go){border:0!important;box-shadow:none!important;border-radius:999px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line button.rd-primary{background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line button.rd-go{background:var(--ws-solid)!important;color:var(--ws-on-solid)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-dish-line > .rd-pill{background:var(--ws-good-bg)!important;color:var(--ws-good)!important;min-height:44px}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-bump{background:transparent!important;color:var(--ws-text)!important;border:1px solid var(--ws-accent)!important;box-shadow:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk button.rd-bump:hover{background:var(--ws-solid)!important;color:var(--ws-on-solid)!important;border-color:var(--ws-solid)!important}
+/* ---------- Polish (1 Dec) ---------- */
+/* Kitchen and bar controls get their own row in the title card, so their words fit */
+@media (min-width:701px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .page-head-actions:has(.kds-tools-slot){flex:1 1 100%!important;margin:6px 0 0!important;max-width:100%!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .kds-tools-slot{width:100%}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools{display:grid!important;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px!important;width:100%;align-items:stretch!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools > button{height:auto;min-height:58px!important;padding:0 24px!important;font-size:13.5px!important;border-radius:999px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool{max-width:none!important;min-width:0;justify-content:space-between;gap:12px!important;padding:9px 10px 9px 18px!important;border-radius:22px!important;background:var(--ws-panel)!important;border:1px solid var(--ws-line)!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool strong{font-size:13px!important;color:var(--ws-text)!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool small{font-size:11.5px!important;line-height:1.3!important;color:var(--ws-muted)!important;-webkit-line-clamp:3}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool :is(button:not(.menu-btn),select){flex:none;min-height:36px!important;font-size:12.5px!important;border-radius:999px!important}
+}
+@media (min-width:701px) and (max-width:1250px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Tickets in a row are the same height, with All ready along the bottom */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-kds-list{align-items:stretch}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk li.rd-ticket{display:flex!important;flex-direction:column!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk li.rd-ticket button.rd-bump{margin-top:auto!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-ticket-head .age :is(b,small){color:inherit!important;-webkit-text-fill-color:currentColor}
+/* Orders: the search box shows its whole hint */
+@media (min-width:1101px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-head input.rd-search{min-width:300px}
+}
+@media (min-width:701px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools > button{border-radius:22px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool > span{flex:1 1 auto;min-width:0}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .page-head-card .rd-kds-tools .rd-tool select{width:84px!important;max-width:84px!important;flex:0 0 84px!important}
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk li.rd-ticket .rd-ticket-items{margin-bottom:10px!important}
+/* Phone: the menu tab sits flush in the edge gap, clear of the writing */
+@media (max-width:900px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(.nav-open) > .side-edge-toggle{left:0!important;width:14px!important;height:56px!important;border-radius:0 999px 999px 0!important;border-width:1px 1px 1px 0!important}
+}
+/* ---------- Order, kitchen and bar cards 30% bigger ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(li.rd-ticket,button.rd-card){zoom:1.3}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-kds-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,377px),1fr))!important}

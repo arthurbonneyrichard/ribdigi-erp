@@ -852,11 +852,13 @@ function BakeryDesk() {
             { label: 'My deliveries', href: '/bakery?tab=deliveries', primary: true, icon: 'truck', hint: 'Pick up and deliver' },
             { label: 'Sell from the van', href: '/bakery?tab=counter', icon: 'cart', hint: 'Into your cash bag' },
           ]}
+          counts={[
+            { name: 'To pick up', n: driverDay.to_pick_up, tag: driverDay.to_pick_up ? 'At the shop' : 'Clear', tone: driverDay.to_pick_up ? 'warn' : 'good', href: '/bakery?tab=deliveries' },
+            { name: 'On the road', n: driverDay.on_the_road, tag: 'Delivering', href: '/bakery?tab=deliveries' },
+            { name: 'Delivered today', n: driverDay.delivered_today, tag: 'Done', tone: 'good' },
+          ]}
           tiles={[
-            { label: 'Cash bag', icon: 'bag', value: driverDay.bag ? money(driverDay.bag.expected_cash) : 'Not started', sub: driverDay.bag ? 'cash you should have' : 'Start it before you go', warn: !driverDay.bag, href: '/bakery?tab=deliveries' },
-            { label: 'To pick up', icon: 'box', value: driverDay.to_pick_up, href: '/bakery?tab=deliveries' },
-            { label: 'On the road', icon: 'truck', value: driverDay.on_the_road, href: '/bakery?tab=deliveries' },
-            { label: 'Delivered today', icon: 'check', value: driverDay.delivered_today },
+            { label: 'Cash bag', highlight: Boolean(driverDay.bag), icon: 'bag', value: driverDay.bag ? money(driverDay.bag.expected_cash) : 'Not started', sub: driverDay.bag ? 'cash you should have' : 'Start it before you go', warn: !driverDay.bag, href: '/bakery?tab=deliveries' },
             { label: 'Sold on the road', icon: 'cart', value: driverDay.road_sales_today, sub: 'sales today' },
           ]}
           attention={[
@@ -876,12 +878,16 @@ function BakeryDesk() {
             ...(isManager ? [{ label: myBag ? 'You are driving' : 'Drive today', href: '/bakery?tab=deliveries', icon: 'truck', hint: myBag ? `Bag ${money(myBag.expected_cash)}` : 'Deliver and sell' }] : []),
             ...(isManager ? [{ label: 'Buy stock', href: '/bakery?tab=stock', icon: 'box', hint: 'Flour, sugar and more' }] : [{ label: 'Record waste', href: '/bakery?tab=waste', icon: 'trash', hint: 'Burnt or unsold' }]),
           ]}
+          counts={[
+            ((n: number) => ({ name: 'Items to bake', n, tag: n ? 'By tomorrow' : 'Covered', tone: n ? ('warn' as const) : ('good' as const), href: role === 'bakery_cashier' ? undefined : '/bakery?tab=baking' }))((summary.to_bake || []).filter((r: Row) => Number(r.to_bake) > 0).length),
+            { name: 'Orders to hand over', n: summary.orders_due_today, tag: summary.orders_overdue ? `${summary.orders_overdue} past due` : 'Today', tone: summary.orders_overdue ? 'bad' : summary.orders_due_today ? 'warn' : 'good', href: '/bakery?tab=orders' },
+            { name: 'Orders open in all', n: summary.orders_open, tag: 'Open', href: '/bakery?tab=orders' },
+          ]}
           tiles={[
             ...(summary.sales_today !== undefined
-              ? [{ label: 'Sales today', icon: 'cash', value: money(summary.sales_today), before: { now: Number(summary.sales_today), value: Number(summary.sales_yesterday || 0), word: 'yesterday' }, spark: (summary.trend?.points || []).map((p: Row) => Number(p.value)) }]
+              ? [{ label: 'Sales today', highlight: true, icon: 'cash', value: money(summary.sales_today), before: { now: Number(summary.sales_today), value: Number(summary.sales_yesterday || 0), word: 'yesterday' }, spark: (summary.trend?.points || []).map((p: Row) => Number(p.value)) }]
               : []),
             ...(summary.gross_profit_today !== undefined ? [{ label: 'Profit after waste', icon: 'chart', value: money(summary.gross_profit_today), sub: `Waste ${money(summary.waste_today)}` }] : []),
-            { label: 'Orders to hand over', icon: 'calendar', value: summary.orders_due_today, sub: summary.orders_overdue ? `${summary.orders_overdue} past due` : `${summary.orders_open} open in all`, warn: Boolean(summary.orders_overdue), href: '/bakery?tab=orders' },
             { label: 'Batches baked', icon: 'flame', value: summary.baked_batches_today, sub: 'today', href: role === 'bakery_cashier' ? undefined : '/bakery?tab=baking' },
             ...(summary.sales_today !== undefined
               ? [{ label: 'Till', icon: 'cash', value: summary.till_open ? 'Open' : 'Closed', sub: summary.shift ? `Cash should be ${money(summary.shift.expected_cash)}` : 'Open it before selling', warn: !summary.till_open, href: '/bakery?tab=counter' }]

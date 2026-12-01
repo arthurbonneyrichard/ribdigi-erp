@@ -17,13 +17,13 @@
 }
 
 [data-theme="dark"] .billing-page {
-  --bp-card: #16241c;
-  --bp-line: #2a3d31;
-  --bp-soft: #132019;
-  --bp-ink: #e8f2e4;
-  --bp-muted: #a3b8ab;
+  --bp-card: var(--ws-card,#16241c);
+  --bp-line: var(--ws-line,#2a3d31);
+  --bp-soft: var(--ws-panel,#132019);
+  --bp-ink: var(--ws-text,#e8f2e4);
+  --bp-muted: var(--ws-muted,#a3b8ab);
   --bp-accent: #a5e37e;
-  --bp-accent-soft: #1e3326;
+  --bp-accent-soft: var(--ws-panel,#1e3326);
   --bp-shadow: none;
 }
 

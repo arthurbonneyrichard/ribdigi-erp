@@ -8,6 +8,7 @@ import { formatDate, formatMoney, type FormatPrefs } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { industryLabel, normalizeIndustry } from '../../../lib/industries';
 import DashboardGreeting from '../../../components/DashboardGreeting';
+import { OpenArrow } from '../../../components/WorkspaceParts';
 import { roleHomePath } from '../../../lib/tenantNav';
 import {
   dashboardLayout,
@@ -241,17 +242,6 @@ function StatIcon({ name }: { name: string }) {
     >
       {STAT_ICONS[name]}
     </svg>
-  );
-}
-
-/** The round "open" button in a card's cut corner. The whole card is the link. */
-function OpenArrow() {
-  return (
-    <span className="ws-go" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M7 17 17 7M9 7h8v8" />
-      </svg>
-    </span>
   );
 }
 
