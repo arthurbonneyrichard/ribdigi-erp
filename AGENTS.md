@@ -2056,6 +2056,8 @@
 
 - **Customer and supplier import (3 Dec):** `app/party_import.py`, `/imports/customers|suppliers` (`GET .../template?format=csv|xlsx`, `POST` file with `dry_run` default true, `include_duplicates`, form `country_code`, `mapping` JSON; `GET .../batches`; `POST .../batches/{id}/undo` `{reason}`). All or nothing; never imports balances or points; no webhooks. Undo checks every foreign key to `parties.id` plus `LOOSE_PARTY_COLUMNS`: a new party id column without a foreign key must be listed there (`test_party_import.py`). UI: `PartyImportPanel` on Sales customers and Purchasing suppliers. Migration `20261203_0262`.
 
+- **Job results and connections (3 Dec):** `app/ops_status.py`. `jobs.py` wraps every `JOB_HANDLERS` entry (and the module function Celery calls) with `ops_status.tracked`, so a new job is covered by being in the dict. Results in Redis `ribdigi:monitor:jobs`; 3 failed runs in a row is a critical `jobs` check. `snap["connections"]` counts failing webhooks, bank feeds, shop connectors and booking calendars (warn only). Counts only: never add ids, URLs or error text to the platform reading.
+
 ## Subscription-Based Multi-Store Architecture
 
 ```

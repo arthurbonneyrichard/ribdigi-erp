@@ -19,7 +19,7 @@ A capability is only partly done unless it says otherwise.
 | 7 | Document and records management | Not built as a module (attachments exist) |
 | 8 | CRM and loyalty | Partial (existing); no change |
 | 9 | Communication centre | Partial (existing); no unified centre |
-| 10 | Observability and operations | Largely existing; gaps below |
+| 10 | Observability and operations | Largely existing; job and connection checks built now |
 | 11 | Data migration and onboarding | Partial; customer and supplier import built now |
 | 12 | Configuration and extensibility | Partial (existing); custom fields only in HR |
 
@@ -133,8 +133,18 @@ of failures.
 **Existing:** `/platform/monitor` (processor, memory, disk, databases, Redis, workers, scheduler, response time,
 server errors, backups, website, certificate; alerts to platform staff), metrics, request logs, the Jobs console.
 
-**Not built:** a history of failed background jobs, integration failure checks (webhooks, bank feeds, payment
-providers), a direct RabbitMQ check.
+**Built now** (`app/ops_status.py`; Server health, Health tab)
+- Every job run records when it ran, when it last failed, how many runs in a row failed and for how many companies.
+  Three failed runs in a row raise a server alert.
+- Counts of webhook deliveries not getting through (24 hours), and of bank feeds, online shop connectors and booking
+  calendars whose last sync failed, across the main and desk databases. These show as a warning, not an alert.
+- Counts only: no company names, addresses, tokens, payloads or error text.
+
+**Limits and not built**
+- Job results are kept in Redis (in memory without it, which the worker and API do not share). They start empty
+  after Redis is cleared, and keep the latest state, not a history of every run.
+- A job that stops running altogether is caught only by the existing scheduler check.
+- Payment gateways, email and SMS sending are not checked, and RabbitMQ has no check of its own.
 
 ## 11. Data migration and onboarding
 
@@ -202,7 +212,6 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Suggested order for what is left
 
-1. Failed-job and integration checks on the platform monitor (10).
-2. Submit-and-release approval queue for limited actions (2, 3).
-3. Supplier lead time and performance for retail and wholesale (4).
-4. Report builder (5), document library (7), communication centre (9): each is a project of its own.
+1. Submit-and-release approval queue for limited actions (2, 3).
+2. Supplier lead time and performance for retail and wholesale (4).
+3. Report builder (5), document library (7), communication centre (9): each is a project of its own.

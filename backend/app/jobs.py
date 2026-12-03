@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import ops_status
 from app import models as m
 from app.db import SessionLocal
 
@@ -511,6 +512,13 @@ JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
     "sync_hotel_channels": job_sync_hotel_channels,
     "send_gym_renewal_reminders": job_send_gym_renewal_reminders,
 }
+
+
+# Every scheduled and manual run records whether it worked. The Celery tasks look these functions up by
+# name when they run, so replacing the module attribute covers them too.
+for _name, _job in list(JOB_HANDLERS.items()):
+    JOB_HANDLERS[_name] = ops_status.tracked(_name, _job)
+    globals()[_job.__name__] = JOB_HANDLERS[_name]
 
 
 async def run_job(name: str) -> dict:
