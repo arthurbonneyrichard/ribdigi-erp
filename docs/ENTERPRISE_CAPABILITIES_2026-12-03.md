@@ -155,9 +155,9 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Evidence
 
-- Full backend suite on the first slice (SQLite): 4,289 passed, 6 skipped, 3 failed. The three were registry checks
-  for the new table and job; fixed and re-run. See the pull request or final report for the run on the latest commit.
-- Postgres: the migration chain from empty to head; five concurrent payments with one key booked once.
+- Full backend suite (SQLite) on commit `426cd11f26`: 4,298 passed, 6 skipped, 0 failed.
+- Postgres: the migration chain from empty to head; five concurrent payments with one key booked once; the
+  activity review tests (6) pass.
 - Dry run of both nightly jobs on a copy of the local demo database (28 companies, about 650 ledger entries; retail,
   restaurant, hotel and bakery): no health findings, 4 access-change review items. Demo data only. Older live data
   may produce findings; run `GET /integrity/check` for a few real companies before relying on the nightly notice.
