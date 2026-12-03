@@ -20,7 +20,7 @@ import { isHotelIndustry, tenantIsMultiStore } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatDate, formatNumber } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
-import MarketListPanel from './MarketListPanel';
+import MarketListPanel, { isMarketList } from './MarketListPanel';
 import './purchase-ui.css';
 
 type Tab = 'suppliers' | 'requests' | 'orders' | 'grn' | 'invoices' | 'returns' | 'history';
@@ -925,6 +925,11 @@ export default function Page() {
     if (saveBusy) return;
     setError('');
     setMessage('');
+    if (isMarketList(po)) {
+      // A market list has only guessed prices: the real ones are written in with "I bought these".
+      setError('This is a market list. Use "I bought these" in Market lists to enter what was really paid, then it goes into stock.');
+      return;
+    }
     setSaveBusy(true);
     try {
       const items = po.items
