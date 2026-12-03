@@ -148,6 +148,10 @@ async def test_beta_admin_cannot_write_alpha_records(client, db_session):
     for p in lists:
         ra = await ac.get(p, headers=alpha)
         ids = {x["id"] for x in _rows(ra)} if ra.status_code == 200 else set()
+        # Keep only collections that read back the same twice: some lists seed or backfill on first read
+        # (e.g. catalog categories returned 3 rows, then 0), which would look like a deletion.
+        again = await ac.get(p, headers=alpha)
+        ids &= {x["id"] for x in _rows(again)} if again.status_code == 200 else set()
         if ids:
             alpha_ids[p] = ids
 
