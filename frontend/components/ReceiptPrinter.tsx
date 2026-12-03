@@ -260,6 +260,7 @@ export default function ReceiptPrinterHost() {
                 <p><span>{receipt.tax_label || 'Tax'}</span><span>{money(receipt.tax)}</span></p>
               ) : null}
               <p className="rprint-total"><span>TOTAL</span><span>{money(receipt.total)}</span></p>
+              {Number(receipt.tip) > 0 ? <p><span>Tip</span><span>{money(receipt.tip)}</span></p> : null}
               {(receipt.payments?.length
                 ? receipt.payments
                 : [{ payment_method: receipt.payment_method || 'cash', amount: Number(receipt.total || 0) }]

@@ -49,7 +49,7 @@ LOCKED_ON_STARTER: dict[str, dict] = {
 LOCKED_ON_STARTER_RETAIL: dict[str, dict] = {
     "gift_loyalty": {
         "label": "Gift cards and loyalty points",
-        "rules": (r"POST /gift-cards", r"POST /customers/[^/]+/loyalty"),
+        "rules": (r"POST /gift-cards(/sell)?", r"POST /customers/[^/]+/loyalty"),
     },
     "momo_prompts": {
         "label": "Mobile Money prompts",

@@ -7,7 +7,7 @@ pharmacy-industry only; catalog fields persist on products for any industry.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -114,6 +114,9 @@ def serialize_prescription(
         "approved_by": getattr(row, "approved_by", None),
         "approved_at": approved_at.isoformat() if approved_at else None,
         "dispensed_at": dispensed_at.isoformat() if dispensed_at else None,
+        "refills_allowed": int(getattr(row, "refills_allowed", 0) or 0),
+        "refills_used": int(getattr(row, "refills_used", 0) or 0),
+        "last_refill_at": row.last_refill_at.isoformat() if getattr(row, "last_refill_at", None) else None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "items": items if items is not None else [],
         "attachments": attachments if attachments is not None else [],
@@ -316,6 +319,7 @@ async def create_prescription(
     prescriber_name: str | None,
     notes: str | None,
     items: list[dict],
+    refills_allowed: int = 0,
 ) -> m.Prescription:
     if not items:
         raise HTTPException(status_code=400, detail="At least one prescription line is required")
@@ -360,6 +364,7 @@ async def create_prescription(
         notes=cleaned_notes,
         status="received",
         created_by=created_by,
+        refills_allowed=max(0, min(int(refills_allowed or 0), 12)),
     )
     db.add(header)
     await db.flush()
@@ -736,6 +741,16 @@ async def dispense_lines(
                     "requested": take,
                 },
             )
+        controlled = await is_controlled(db, tenant_id, line.product_id)
+        if controlled and not (row.prescriber_name or "").strip():
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "CONTROLLED_NEEDS_PRESCRIBER",
+                    "message": "Controlled medicines need a named prescriber on the prescription",
+                    "product_id": line.product_id,
+                },
+            )
         if not skip_stock:
             await stock_out_with_batch(
                 db,
@@ -749,6 +764,18 @@ async def dispense_lines(
                 reference_id=row.id,
             )
         line.qty_dispensed = money_json(already + take)
+        if controlled:
+            db.add(
+                m.PharmacyControlledEntry(
+                    tenant_id=tenant_id,
+                    product_id=line.product_id,
+                    prescription_id=row.id,
+                    rx_number=row.rx_number,
+                    prescriber_name=row.prescriber_name,
+                    quantity=take,
+                    dispensed_by=user_id,
+                )
+            )
     if sale_id:
         row.sale_id = sale_id
     _refresh_fill_status(row, lines)
@@ -965,4 +992,265 @@ async def rx_activity(
         "qty_prescribed": money_json(qty_prescribed),
         "qty_dispensed": money_json(qty_dispensed),
         "prescriptions": out,
+    }
+
+
+# ---- Medicine master data, controlled register, substitutes -------------------------
+
+CONTROL_CLASSES = ("none", "controlled")
+_PROFILE_TEXT = (
+    ("generic_name", 150),
+    ("brand_name", 150),
+    ("active_ingredient", 150),
+    ("dosage_form", 60),
+    ("strength", 60),
+    ("manufacturer", 150),
+    ("storage_requirements", 200),
+)
+
+
+def serialize_profile(row: m.PharmacyMedicineProfile | None, product_id: str) -> dict:
+    out: dict = {"product_id": product_id, "control_class": "none"}
+    for key, _ in _PROFILE_TEXT:
+        out[key] = getattr(row, key) if row is not None else None
+    if row is not None:
+        out["control_class"] = row.control_class or "none"
+    return out
+
+
+async def _product_or_404(db: AsyncSession, tenant_id: str, product_id: str) -> m.Product:
+    prod = (
+        await db.execute(
+            select(m.Product).where(m.Product.id == product_id, m.Product.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return prod
+
+
+async def _profile_row(db: AsyncSession, tenant_id: str, product_id: str):
+    return (
+        await db.execute(
+            select(m.PharmacyMedicineProfile).where(
+                m.PharmacyMedicineProfile.tenant_id == tenant_id,
+                m.PharmacyMedicineProfile.product_id == product_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def get_profile(db: AsyncSession, *, tenant_id: str, product_id: str) -> dict:
+    await _product_or_404(db, tenant_id, product_id)
+    return serialize_profile(await _profile_row(db, tenant_id, product_id), product_id)
+
+
+async def is_controlled(db: AsyncSession, tenant_id: str, product_id: str) -> bool:
+    row = await _profile_row(db, tenant_id, product_id)
+    return bool(row and row.control_class == "controlled")
+
+
+async def upsert_profile(db: AsyncSession, *, tenant_id: str, product_id: str, changes: dict) -> dict:
+    """Keys absent from ``changes`` are left alone; an explicit None clears a text field."""
+    prod = await _product_or_404(db, tenant_id, product_id)
+    row = await _profile_row(db, tenant_id, product_id)
+    if row is None:
+        row = m.PharmacyMedicineProfile(tenant_id=tenant_id, product_id=product_id, control_class="none")
+        db.add(row)
+    for key, limit in _PROFILE_TEXT:
+        if key in changes:
+            setattr(row, key, optional_honest_narrative(changes[key], label=key, max_length=limit))
+    cc = changes.get("control_class")
+    if cc is not None:
+        if cc not in CONTROL_CLASSES:
+            raise HTTPException(status_code=422, detail="control_class must be none or controlled")
+        row.control_class = cc
+        if cc == "controlled":
+            # A controlled medicine is never sold over the counter.
+            prod.rx_only = True
+    row.updated_at = datetime.utcnow()
+    await db.flush()
+    return serialize_profile(row, product_id)
+
+
+async def list_substitutes(db: AsyncSession, *, tenant_id: str, product_id: str) -> dict:
+    """Same active ingredient, strength and dosage form. Advisory only: a pharmacist must
+    confirm any substitution; prescription-only and controlled rules still apply."""
+    await _product_or_404(db, tenant_id, product_id)
+    base = await _profile_row(db, tenant_id, product_id)
+    ai = (base.active_ingredient or "").strip().lower() if base else ""
+    if not ai:
+        return {
+            "product_id": product_id,
+            "requires_pharmacist": True,
+            "items": [],
+            "note": "Record the active ingredient to find substitutes",
+        }
+    rows = (
+        await db.execute(
+            select(m.PharmacyMedicineProfile, m.Product)
+            .join(m.Product, m.Product.id == m.PharmacyMedicineProfile.product_id)
+            .where(
+                m.PharmacyMedicineProfile.tenant_id == tenant_id,
+                m.PharmacyMedicineProfile.product_id != product_id,
+                func.lower(m.PharmacyMedicineProfile.active_ingredient) == ai,
+                m.Product.is_active.is_(True),
+            )
+        )
+    ).all()
+    want_strength = (base.strength or "").strip().lower()
+    want_form = (base.dosage_form or "").strip().lower()
+    items = []
+    for prof, prod in rows:
+        if (prof.strength or "").strip().lower() != want_strength:
+            continue
+        if (prof.dosage_form or "").strip().lower() != want_form:
+            continue
+        items.append(
+            {
+                "product_id": prod.id,
+                "name": prod.name,
+                "brand_name": prof.brand_name,
+                "stock_qty": money_json(prod.stock_qty or 0),
+                "rx_only": bool(prod.rx_only),
+                "control_class": prof.control_class or "none",
+                "selling_price": money_json(prod.selling_price or 0),
+            }
+        )
+    items.sort(key=lambda r: (-r["stock_qty"], r["name"]))
+    return {"product_id": product_id, "requires_pharmacist": True, "items": items}
+
+
+async def controlled_register(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    product_id: str | None = None,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+) -> dict:
+    q = (
+        select(m.PharmacyControlledEntry, m.Product.name, m.User.full_name)
+        .join(m.Product, m.Product.id == m.PharmacyControlledEntry.product_id)
+        .outerjoin(m.User, m.User.id == m.PharmacyControlledEntry.dispensed_by)
+        .where(m.PharmacyControlledEntry.tenant_id == tenant_id)
+        .order_by(m.PharmacyControlledEntry.created_at.desc())
+    )
+    if product_id:
+        q = q.where(m.PharmacyControlledEntry.product_id == product_id)
+    if from_date:
+        q = q.where(m.PharmacyControlledEntry.created_at >= from_date)
+    if to_date:
+        q = q.where(m.PharmacyControlledEntry.created_at <= to_date)
+    rows = (await db.execute(q)).all()
+    items = [
+        {
+            "id": e.id,
+            "product_id": e.product_id,
+            "product_name": name,
+            "rx_number": e.rx_number,
+            "prescriber_name": e.prescriber_name,
+            "quantity": money_json(e.quantity or 0),
+            "dispensed_by": e.dispensed_by,
+            "dispensed_by_name": who,
+            "at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e, name, who in rows
+    ]
+    return {
+        "count": len(items),
+        "total_quantity": money_json(sum(i["quantity"] for i in items)),
+        "items": items,
+    }
+
+
+# ---- Refills and the expiry / batch report ------------------------------------------
+
+async def refill_prescription(
+    db: AsyncSession, *, tenant_id: str, prescription_id: str, user_id: str | None
+) -> m.Prescription:
+    """Reopen a fully dispensed prescription for one more fill, while refills remain.
+
+    Conservative default: a prescription holding a controlled medicine is never refilled
+    here; the prescriber must issue a new one."""
+    row = await _load_prescription(db, tenant_id=tenant_id, prescription_id=prescription_id)
+    if canonicalize_rx_status(row.status) != "dispensed":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "RX_NOT_FULLY_DISPENSED", "message": "Finish the current fill before a refill"},
+        )
+    used = int(row.refills_used or 0)
+    allowed = int(row.refills_allowed or 0)
+    if used >= allowed:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "NO_REFILLS_LEFT", "message": "No refills left on this prescription",
+                    "refills_allowed": allowed, "refills_used": used},
+        )
+    lines = await _items_for(db, tenant_id, row.id)
+    for line in lines:
+        if await is_controlled(db, tenant_id, line.product_id):
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "CONTROLLED_NO_REFILL",
+                        "message": "Controlled medicines need a new prescription"},
+            )
+    for line in lines:
+        line.qty_dispensed = 0
+    row.refills_used = used + 1
+    row.last_refill_at = datetime.utcnow()
+    row.status = "approved"
+    row.dispensed_at = None
+    await db.flush()
+    return row
+
+
+async def expiry_report(db: AsyncSession, *, tenant_id: str, days: int = 90) -> dict:
+    """Pharmacy lots with stock: expired, expiring within ``days``, held, with cost at risk."""
+    now = datetime.utcnow()
+    horizon = now + timedelta(days=days)
+    rows = (
+        await db.execute(
+            select(m.ProductBatch, m.Product)
+            .join(m.Product, m.Product.id == m.ProductBatch.product_id)
+            .where(
+                m.ProductBatch.tenant_id == tenant_id,
+                m.ProductBatch.quantity > 0,
+                m.ProductBatch.expiry_date.is_not(None),
+                m.ProductBatch.expiry_date <= horizon,
+            )
+            .order_by(m.ProductBatch.expiry_date.asc())
+        )
+    ).all()
+    held = await open_hold_batch_ids(db, tenant_id, [b.id for b, _ in rows])
+    items, expired_cost, near_cost = [], 0.0, 0.0
+    for batch, prod in rows:
+        qty = money_json(batch.quantity or 0)
+        cost = money_json(qty * money_json(prod.cost_price or 0))
+        expired = batch.expiry_date < now
+        if expired:
+            expired_cost += cost
+        else:
+            near_cost += cost
+        items.append(
+            {
+                "batch_id": batch.id,
+                "batch_number": batch.batch_number,
+                "product_id": prod.id,
+                "product_name": prod.name,
+                "quantity": qty,
+                "expiry_date": batch.expiry_date.date().isoformat(),
+                "days_left": (batch.expiry_date.date() - now.date()).days,
+                "status": "expired" if expired else "expiring",
+                "on_hold": batch.id in held,
+                "cost_at_risk": cost,
+            }
+        )
+    return {
+        "days": days,
+        "expired_count": sum(1 for i in items if i["status"] == "expired"),
+        "expiring_count": sum(1 for i in items if i["status"] == "expiring"),
+        "expired_cost": money_json(expired_cost),
+        "expiring_cost": money_json(near_cost),
+        "items": items,
     }

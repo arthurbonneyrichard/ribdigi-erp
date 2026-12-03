@@ -4,5 +4,5 @@ export const metadata = {
 };
 
 export default function GymMemberLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <div className="public-font">{children}</div>;
 }

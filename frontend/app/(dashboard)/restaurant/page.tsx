@@ -6,14 +6,18 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import DashboardGreeting from '../../../components/DashboardGreeting';
+import { OpenArrow, SectionTitle, WorkCounts } from '../../../components/WorkspaceParts';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
 import { formatDateTime, formatMoney } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { moduleEnabledForTenant } from '../../../lib/industryModules';
 import { whereWords as deskWhere } from '../../../lib/restaurantDesk';
+import { sentWhere } from '../../../lib/restaurantStations';
 import KitchenPrintTool from './KitchenPrintTool';
+import RestaurantCombos from '../../../components/RestaurantCombos';
 import RestaurantHappyHours from '../../../components/RestaurantHappyHours';
+import RestaurantTableCodes from '../../../components/RestaurantTableCodes';
 import RestaurantTicketDelivery from '../../../components/RestaurantTicketDelivery';
 import './restaurant-desk.css';
 
@@ -1712,8 +1716,8 @@ export default function RestaurantPage() {
   async function act(orderId: string, action: string) {
     setError('');
     try {
-      await api(`/restaurant/orders/${orderId}/${action}`, { method: 'POST' });
-      setMessage(`Order ${action}`);
+      const res = await api(`/restaurant/orders/${orderId}/${action}`, { method: 'POST' });
+      setMessage(action === 'send' ? `Order sent to ${sentWhere(res?.data?.stations)}` : `Order ${action}`);
       await refresh();
     } catch (err: any) {
       setError(err.message || `Could not ${action} order`);
@@ -1857,6 +1861,9 @@ export default function RestaurantPage() {
       .filter((row) => (row.station || 'kitchen') === station)
       .sort((a, b) => String(a.opened_at || '').localeCompare(String(b.opened_at || '')));
     const nowMs = Date.now();
+    // An empty screen can look like a lost order when it is waiting on the other screen.
+    const other = station === 'bar' ? 'kitchen' : 'bar';
+    const elsewhere = kitchen.filter((row) => (row.station || 'kitchen') === other).length;
     return (
       <section className={`rd-kds-col is-${station}`} aria-label={label}>
         <div className="rd-col-head">
@@ -1864,7 +1871,19 @@ export default function RestaurantPage() {
           {title}
           <span className="n">{rows.length}</span>
         </div>
-        {!rows.length ? <div className="rd-col-empty">{empty}</div> : null}
+        {!rows.length ? (
+          <div className="rd-col-empty">
+            {empty}
+            {elsewhere ? (
+              <>
+                {' '}
+                <Link className="rd-link" href={`/restaurant?tab=${other}`}>
+                  {elsewhere} {elsewhere === 1 ? 'ticket is' : 'tickets are'} on the {other === 'bar' ? 'Bar' : 'Kitchen'} screen
+                </Link>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         <ul className="rest-scan-list rd-kds-list">
           {rows.map((row) => {
             const opened = row.opened_at ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(row.opened_at)) ? String(row.opened_at) : `${row.opened_at}Z`).getTime() : 0;
@@ -1892,7 +1911,9 @@ export default function RestaurantPage() {
                   <span className="rd-station">{station === 'bar' ? 'Bar' : 'Kitchen'}</span>
                   <strong>{row.table_code ? `Table ${row.table_code}` : row.customer_name || orderWord(row.service_mode)}</strong>
                   <span className="num">{row.order_number || 'Order'}</span>
-                  <span className="age">{mins < 1 ? 'now' : `${mins} min`}</span>
+                  <span className="age">
+                    {mins < 1 ? <b>now</b> : mins < 60 ? <><b>{mins}</b> <small>min</small></> : <><b>{Math.floor(mins / 60)}h</b> <small>{mins % 60}m</small></>}
+                  </span>
                 </div>
                 {row.allergy || row.allergen ? (
                   <div className="rd-ticket-alert" role="note">
@@ -2085,7 +2106,14 @@ export default function RestaurantPage() {
         <p className="empty">Loading restaurant totals…</p>
       ) : null}
       {restaurantDesk && tab === 'dashboard' && summary && (
-        <section className="rdesk rd-dash" aria-label="Dashboard">
+        <section className="rdesk rd-dash" aria-label="Dashboard" data-ws="dashboard">
+          <WorkCounts
+            items={[
+              { name: 'Tickets ready to serve', n: readyTickets.length, tag: readyTickets.length ? 'Serve' : 'Clear', tone: readyTickets.length ? 'warn' : 'good', href: '/restaurant?tab=kitchen' },
+              { name: 'Tickets being made', n: liveTickets.length, tag: 'Kitchen and bar', href: '/restaurant?tab=kitchen' },
+              { name: 'Booking requests', n: waitingBookings.length, tag: waitingBookings.length ? 'Waiting' : 'Clear', tone: waitingBookings.length ? 'warn' : 'good', href: '/restaurant?tab=booking' },
+            ]}
+          />
           <div className="rd-actionbar" aria-label="Restaurant quick desks">
             <Link className="rd-action primary" href="/restaurant/till">
               <span className="ico" aria-hidden>＋</span>
@@ -2145,38 +2173,41 @@ export default function RestaurantPage() {
           </div>
           <p className="rd-sr">Open a restaurant desk.</p>
 
+          <SectionTitle>Overview</SectionTitle>
           <div className="rd-kpis">
-            <div className="rd-kpi hero">
+            <Link className="rd-kpi hero ws-tile ws-hi is-link" href="/restaurant/bills">
               <span>Sales today</span>
               <strong>{formatMoney(summary.sales_today)}</strong>
               <small>
                 Table bills {formatMoney(Number(summary.table_sales_today || 0))} · Restaurant till{' '}
                 {formatMoney(Number(summary.till_sales_today || 0))}
               </small>
-            </div>
-            <div className="rd-kpi">
+              <OpenArrow />
+            </Link>
+            <Link className="rd-kpi ws-tile is-link" href="/restaurant/orders">
               <span>Open orders</span>
               <strong>{summary.open_orders ?? openOrders.length}</strong>
-            </div>
-            <div className="rd-kpi">
+              <OpenArrow />
+            </Link>
+            <Link className="rd-kpi ws-tile is-link" href="/restaurant?tab=kitchen">
               <span>Kitchen and bar</span>
               <strong>{liveTickets.length + readyTickets.length}</strong>
               <small>
                 Kitchen {summary.kitchen_queue ?? summary.kitchen_backlog ?? 0} · Bar {summary.bar_queue ?? 0}
               </small>
-            </div>
-            <div className="rd-kpi">
+              <OpenArrow />
+            </Link>
+            <Link className="rd-kpi ws-tile is-link" href="/restaurant?tab=tables">
               <span>Tables</span>
               <strong>
                 {Object.values(summary.tables || {}).reduce((total: number, count) => total + Number(count || 0), 0)}
               </strong>
               <small>{tableFloor(summary.tables)}</small>
-            </div>
-            <div className="rd-kpi">
-              <span>Booking requests</span>
-              <strong>{waitingBookings.length}</strong>
-            </div>
+              <OpenArrow />
+            </Link>
           </div>
+
+          <SectionTitle>Needs you</SectionTitle>
 
           {dashAlerts.length ? (
             <ul className="rd-alerts" aria-label="Restaurant operational alerts">
@@ -2194,6 +2225,7 @@ export default function RestaurantPage() {
             <p className="rd-allgood">No operational alerts.</p>
           )}
 
+          <SectionTitle>Service now</SectionTitle>
           <div className="rd-split">
             <div className="rd-panel">
               <div className="rd-panel-head">
@@ -2283,6 +2315,8 @@ export default function RestaurantPage() {
               </button>
             </div>
           </div>
+
+          <RestaurantTableCodes />
 
           {addingTable ? (
             <form className="rd-panel rd-form-grid" onSubmit={async (event) => {
@@ -3051,6 +3085,7 @@ export default function RestaurantPage() {
           </form>
           </details>
           <RestaurantTicketDelivery />
+          <RestaurantCombos dishes={menuItems.map((row) => ({ id: String(row.id), name: String(row.name || ''), price: Number(row.selling_price || 0) }))} />
           <RestaurantHappyHours dishes={menuItems.map((row) => ({ id: String(row.id), name: String(row.name || '') }))} />
           <details className="rd-panel rd-domain">
             <summary>

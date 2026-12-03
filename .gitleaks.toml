@@ -1,0 +1,18 @@
+# Gitleaks config: default ruleset plus a narrow allow-list for known false positives.
+# Reviewed 2026-12: a full-history scan found 20 hits, all `generic-api-key`, none a real secret.
+title = "Ribdigi ERP gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Known false positives (variable names, localStorage key, doc/test placeholders)"
+targetRules = ["generic-api-key"]
+condition = "OR"
+paths = [
+  '''^backend/tests/''',
+  '''^docs/API_DOCUMENTATION\.md$''',
+  '''^frontend/lib/bakeryTill\.ts$''',
+  '''^\.env\.production\.example$''',
+  '''^backend/app/(bank_connectors|email_settings|sms_settings|webhooks)\.py$''',
+]

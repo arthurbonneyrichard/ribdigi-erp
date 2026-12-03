@@ -132,6 +132,7 @@ class RunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     period: Period
+    cost_centre_id: UuidIdValue | None = None
 
 
 class SlipBody(BaseModel):
@@ -852,7 +853,9 @@ async def hrm_payroll_create(
     payload: RunBody, claims=Depends(require_permission("hrm", "write")), db: AsyncSession = Depends(get_db)
 ):
     svc.job(claims, "payroll")
-    row = await svc.create_run(db, claims["tenant_id"], period=payload.period, user_id=claims.get("sub"))
+    row = await svc.create_run(
+        db, claims["tenant_id"], period=payload.period, user_id=claims.get("sub"), cost_centre_id=payload.cost_centre_id
+    )
     await db.commit()
     return _env(await svc.present_run(db, row), "Payroll drawn up")
 

@@ -13,6 +13,7 @@ import { getMe } from '../../../lib/meCache';
 import { hrTabAllowed } from '../../../lib/tenantNav';
 import DeskDashboard from '../../../components/DeskDashboard';
 import DeskIcon from '../../../components/DeskIcon';
+import CostCentrePick from '../../../components/CostCentrePick';
 import { MyMore, PEOPLE_WORK_SCREENS, PeopleWork } from './PeopleWork';
 import { MyClock, TIME_SCREENS, TimeWork } from './TimeWork';
 import LeavePay from './LeavePay';
@@ -261,6 +262,7 @@ function HrmDesk() {
   const [marks, setMarks] = useState<Row[]>([]);
   const [runs, setRuns] = useState<Row[]>([]);
   const [period, setPeriod] = useState(thisMonth());
+  const [runCentreId, setRunCentreId] = useState('');
   const [openRun, setOpenRun] = useState('');
   const [report, setReport] = useState<Row | null>(null);
   const [settings, setSettings] = useState<Row | null>(null);
@@ -707,10 +709,16 @@ function HrmDesk() {
             { label: 'Add an employee', href: '/hrm?tab=people', icon: 'users', hint: 'New starter' },
             ...(seesPay ? [{ label: 'Payroll', href: '/hrm?tab=payroll', icon: 'wallet', hint: 'Pay the month' }] : []),
           ]}
+          counts={[
+            { name: 'Leave to decide', n: summary.leave_pending, tag: summary.leave_pending ? 'Decide' : 'Clear', tone: summary.leave_pending ? 'warn' : 'good', href: '/hrm?tab=leave' },
+            { name: 'Not marked today', n: summary.attendance_today.not_marked, tag: summary.attendance_today.not_marked ? 'Mark' : 'Done', tone: summary.attendance_today.not_marked ? 'warn' : 'good', href: '/hrm?tab=attendance' },
+            { name: 'Late today', n: summary.attendance_today.late, tag: 'Attendance', href: '/hrm?tab=attendance' },
+          ]}
           tiles={[
             { label: 'Staff', icon: 'users', value: summary.headcount, href: '/hrm?tab=people' },
             {
               label: 'In today',
+              highlight: true,
               icon: 'check',
               value: summary.attendance_today.present + summary.attendance_today.late,
               sub: summary.attendance_today.not_marked
@@ -718,7 +726,6 @@ function HrmDesk() {
                 : `${summary.attendance_today.late} late · ${summary.attendance_today.absent} absent`,
               href: '/hrm?tab=attendance',
             },
-            { label: 'Leave to decide', icon: 'calendar', value: summary.leave_pending, warn: summary.leave_pending > 0, href: '/hrm?tab=leave' },
             { label: 'Away on leave', icon: 'leaf', value: summary.on_leave_today.length, sub: summary.on_leave_today.slice(0, 2).join(', ') || 'Nobody' },
             ...('monthly_basic' in summary ? [{ label: 'Monthly pay bill', icon: 'wallet', value: money(summary.monthly_basic), sub: 'basic and allowances' }] : []),
             ...(summary.last_run ? [{ label: 'Last payroll', icon: 'receipt', value: summary.last_run.period, sub: RUN_WORDS[summary.last_run.status], href: '/hrm?tab=payroll' }] : []),
@@ -1059,7 +1066,8 @@ function HrmDesk() {
             <Head title="Draw up a month" />
             <div className="hr-row">
               <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Payroll month" style={{ maxWidth: 200 }} />
-              <button type="button" className="hr-primary" disabled={busy || !period} onClick={() => void run('/hrm/payroll', { period }, 'Payroll drawn up')}>Draw up payroll</button>
+              <CostCentrePick value={runCentreId} onChange={setRunCentreId} ariaLabel="Payroll cost centre" />
+              <button type="button" className="hr-primary" disabled={busy || !period} onClick={() => void run('/hrm/payroll', { period, ...(runCentreId ? { cost_centre_id: runCentreId } : {}) }, 'Payroll drawn up')}>Draw up payroll</button>
             </div>
             <p className="hr-muted">Check the SSNIT and PAYE rates under Settings against the current official tables before you approve.</p>
           </section>

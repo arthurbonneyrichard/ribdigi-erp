@@ -159,8 +159,8 @@ def compose_restaurant(tenant: m.Tenant, kind: str, info: dict) -> tuple[str, li
     if kind == "order":
         title = f"New online order {info.get('number') or ''}".strip()
         lines = [
-            f"{'Delivery' if info.get('service') == 'delivery' else 'Pickup'} · {money(tenant, info.get('total', 0))}",
-            f"Guest: {info.get('name')} · {info.get('phone')}",
+            f"{ {'delivery': 'Delivery', 'table': 'At the table'}.get(info.get('service'), 'Pickup') } · {money(tenant, info.get('total', 0))}",
+            f"Guest: {info.get('name')}" + (f" · {info['phone']}" if info.get("phone") else ""),
         ]
         if info.get("items"):
             lines.append("Items: " + info["items"])

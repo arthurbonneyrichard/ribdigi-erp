@@ -1,5 +1,5 @@
-/* Receipt printer panel. Drops in at the top of the screen with no backdrop, so the till stays usable. Below the till lock. */
-.rprint{position:fixed;left:0;right:0;top:12px;margin:0 auto;z-index:8000;width:320px;max-width:calc(100vw - 24px);
+/* Receipt printer panel. Always in the middle of the screen, with no backdrop. Below the till lock. */
+.rprint{position:fixed;inset:0;margin:auto;height:fit-content;z-index:8000;width:320px;max-width:calc(100vw - 24px);
   max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:14px 16px 16px;border-radius:20px;color:#fff;
   background:linear-gradient(165deg,#0b4a28,#001a0e);border:1px solid rgba(200,232,106,.28);
   box-shadow:0 24px 60px -18px rgba(0,0,0,.6);animation:rprint-in .22s ease-out both}
@@ -30,7 +30,7 @@
   box-shadow:inset 0 2px 3px rgba(0,0,0,.9)}
 .rprint-led{position:absolute;right:14px;top:14px;width:9px;height:9px;border-radius:50%;background:#4ab012;box-shadow:0 0 9px #4ab012}
 .rprint-shop{position:absolute;left:44px;right:44px;top:12px;bottom:22px;display:flex;align-items:center;justify-content:center;
-  overflow:hidden;font:800 13px/1.2 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;text-align:center;color:#e6f2c4}
+  overflow:hidden;font:800 13px/1.2 var(--app-font);letter-spacing:.04em;text-transform:uppercase;text-align:center;color:#e6f2c4}
 .rprint-shop span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .rprint-printing .rprint-machine{animation:rprint-hum .16s linear infinite}
 .rprint-printing .rprint-led,.rprint-preparing .rprint-led{animation:rprint-blink .6s steps(2,jump-none) infinite}
@@ -59,7 +59,7 @@
 .rprint .rprint-actions button.rprint-primary{background:#4ab012;border-color:#4ab012;color:#10211b}
 
 @media (max-width:640px){
-  .rprint{left:12px;right:12px;width:auto}
+  .rprint{left:12px;right:12px;width:auto;max-width:340px}
 }
 @media print{.rprint{display:none}}
 @media (prefers-reduced-motion:reduce){

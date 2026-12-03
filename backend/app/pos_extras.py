@@ -335,6 +335,13 @@ async def pay_layaway(
         )
     )
     row.paid = money_json(round(money_json(row.paid) + amt, 2))
+    from app.pos import record_till_cash
+
+    if key == "cash":
+        await record_till_cash(
+            db, tenant_id=tenant_id, user_id=user_id, movement_type="cash_in", amount=amt,
+            reason=f"Layaway {row.layaway_number} payment",
+        )
     await db.flush()
     if money_json(row.paid) + 0.009 >= money_json(row.total):
         await _complete_layaway(db, row, user_id=user_id)
@@ -413,6 +420,13 @@ async def cancel_layaway(
         await accounting.ensure_default_accounts(db, tenant_id)
         description = f"Layaway {row.layaway_number} cancelled: {why}"[:255]
         lines = [{"account_code": DEPOSITS, "debit": paid, "credit": 0, "description": description}]
+        from app.pos import record_till_cash
+
+        if refund > 0 and (refund_method or "cash").strip().lower() == "cash":
+            await record_till_cash(
+                db, tenant_id=tenant_id, user_id=user_id, movement_type="cash_out", amount=refund,
+                reason=f"Layaway {row.layaway_number} refund",
+            )
         if refund > 0:
             code, _ = accounting.liquid_gl_for_payment_method((refund_method or "cash").strip().lower())
             lines.append({"account_code": code, "debit": 0, "credit": refund, "description": description})

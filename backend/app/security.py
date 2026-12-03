@@ -11,7 +11,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from jwt import PyJWTError as JWTError
-from passlib.context import CryptContext
+import bcrypt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,18 +21,26 @@ from app import models as m
 from app.rbac import has_permission, is_system_role, permissions_for_role, is_platform_role
 from app.schemas import ApiKeyHeaderValue, UuidIdValue
 
-pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+_BCRYPT_ROUNDS = 12  # same cost passlib used, so timing and existing hashes are unchanged
 bearer = HTTPBearer(auto_error=False)
 
 PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$")
 
 
+def _pw_bytes(value: str) -> bytes:
+    # bcrypt only reads the first 72 bytes; cut explicitly so every bcrypt version agrees.
+    return (value or "").encode("utf-8")[:72]
+
+
 def hash_password(value: str) -> str:
-    return pwd.hash(value)
+    return bcrypt.hashpw(_pw_bytes(value), bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode("ascii")
 
 
 def verify_password(raw: str, hashed: str) -> bool:
-    return pwd.verify(raw, hashed)
+    try:
+        return bcrypt.checkpw(_pw_bytes(raw), (hashed or "").encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        return False  # malformed or non-bcrypt stored hash: never a match
 
 
 ADMIN_PASSWORD_MIN_LENGTH = 12

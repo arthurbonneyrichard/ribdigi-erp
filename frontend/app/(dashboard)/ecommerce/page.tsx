@@ -10,6 +10,7 @@ import { formatMoney, formatWhen } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
 import OnlineAlertsPanel from '../../../components/OnlineAlertsPanel';
 import './ecom-desk.css';
+import StoreDesigner from './StoreDesigner';
 
 const RESERVED_HOSTS = new Set([
   'ribdigi.com',
@@ -86,7 +87,8 @@ async function copyText(value: string): Promise<boolean> {
 
 export default function EcommercePage() {
   const [storefront, setStorefront] = useState<any>(null);
-  const [ecomTab, setEcomTab] = useState<'shop' | 'products' | 'orders' | 'website'>('shop');
+  const [ecomTab, setEcomTab] = useState<'shop' | 'design' | 'products' | 'orders' | 'website'>('shop');
+  const [previewVersion, setPreviewVersion] = useState('0');
   const [domains, setDomains] = useState<any[]>([]);
   const [listings, setListings] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -117,7 +119,8 @@ export default function EcommercePage() {
       api('/warehouses').catch(() => ({ data: [] })),
     ]);
     const nextStorefront = home.data?.storefront;
-    setStorefront(nextStorefront);
+    setStorefront(nextStorefront && { ...nextStorefront, saved_templates: home.data?.saved_templates || [] });
+    setPreviewVersion(String(Date.now()));
     setDomains(home.data?.domains || []);
     setListings(catalog.data?.items || []);
     setOrders(orderList.data || []);
@@ -353,10 +356,11 @@ export default function EcommercePage() {
         {(
           [
             ['shop', 'Shop setup', storefront.enabled ? 'On' : 'Off'],
+            ['design', 'Design', ''],
             ['products', 'Products', `${listings.filter((row) => row.published).length} online`],
             ['orders', 'Orders', `${orders.length}`],
             ['website', 'Website and payments', primaryDomain ? 'Linked' : ''],
-          ] as ['shop' | 'products' | 'orders' | 'website', string, string][]
+          ] as ['shop' | 'design' | 'products' | 'orders' | 'website', string, string][]
         ).map(([id, label, badge]) => (
           <button
             key={id}
@@ -491,6 +495,18 @@ export default function EcommercePage() {
           </button>
         </form>
       </section>
+      ) : null}
+
+      {ecomTab === 'design' && storefront.design ? (
+        <StoreDesigner
+          design={storefront.design}
+          saved={storefront.saved_templates || []}
+          onTemplates={(saved_templates) => setStorefront((current: any) => ({ ...current, saved_templates }))}
+          previewToken={storefront.preview_token}
+          hasPhone={Boolean(storefront.support_phone)}
+          version={previewVersion}
+          onSaved={(design) => setStorefront((current: any) => ({ ...current, design }))}
+        />
       ) : null}
 
       {ecomTab === 'shop' ? <OnlineAlertsPanel /> : null}

@@ -7,6 +7,7 @@ import time
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -373,6 +374,17 @@ async def ensure_default_catalog(db: AsyncSession, tenant_id: str) -> None:
     now = time.monotonic()
     if now - _ENSURED_AT.get(tenant_id, 0.0) < _ENSURE_TTL_S:
         return
+    try:
+        # A savepoint: two first requests from a new company can both find nothing and both add
+        # the defaults. The loser keeps going with the rows the winner saved.
+        async with db.begin_nested():
+            await _add_missing_defaults(db, tenant_id)
+    except IntegrityError:
+        pass
+    _ENSURED_AT[tenant_id] = now
+
+
+async def _add_missing_defaults(db: AsyncSession, tenant_id: str) -> None:
     unit_codes = await schema_compat.existing_codes(db, "units_of_measure", tenant_id)
     if not unit_codes:
         for code, name in DEFAULT_UNITS:
@@ -405,7 +417,6 @@ async def ensure_default_catalog(db: AsyncSession, tenant_id: str) -> None:
                 },
             )
     await db.flush()
-    _ENSURED_AT[tenant_id] = now
 
 
 async def list_categories(

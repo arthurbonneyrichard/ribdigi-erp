@@ -8,10 +8,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openCustomerDisplay, useCustomerDisplay } from '../../../../lib/customerDisplay';
 import { api, apiFetch } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import PosLockGate, { PosLockButton, useTillSale } from '../../../../components/PosLockGate';
 import { formatMoney } from '../../../../lib/format';
+import { sentWhere } from '../../../../lib/restaurantStations';
 import TillMomoPrompt from '../../../../components/TillMomoPrompt';
 import {
   OFFLINE_METHODS,
@@ -66,6 +68,8 @@ type Row = Record<string, any>;
 type Mode = 'dine_in' | 'takeaway' | 'delivery';
 type Method = 'cash' | 'card' | 'mobile_money' | 'wallet';
 
+type Station = 'kitchen' | 'bar';
+
 type DraftLine = {
   key: string;
   product_id: string;
@@ -76,6 +80,10 @@ type DraftLine = {
   modifier_names: string[];
   modifier_total: number;
   note: string;
+  /** A set meal: the server puts its dishes on the bill. */
+  combo?: boolean;
+  /** Where it is made; starts as the menu says and can be switched on the ticket. */
+  station?: Station;
 };
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
@@ -92,6 +100,8 @@ const METHODS: { id: Method; label: string }[] = [
 ];
 
 type PartMethod = Method | 'gift_card' | 'loyalty';
+
+const SET_MEALS = 'Set meals';
 
 const OPEN_STATUSES = new Set(['open', 'sent', 'preparing', 'ready']);
 
@@ -130,6 +140,27 @@ function isMenuItem(row: Row, recipeMenu: Set<string>, recipeIngredient: Set<str
   return recipeMenu.has(row.id) || station === 'kitchen' || station === 'bar';
 }
 
+/** Kitchen or Bar for one dish on the ticket. */
+function StationSwitch({ name, value, disabled, onPick }: { name: string; value: Station; disabled?: boolean; onPick: (next: Station) => void }) {
+  return (
+    <span className="rtill-station" role="group" aria-label={`Send ${name} to`}>
+      {(['kitchen', 'bar'] as Station[]).map((station) => (
+        <button
+          key={station}
+          type="button"
+          className={value === station ? `on is-${station}` : ''}
+          aria-pressed={value === station}
+          aria-label={`${name} to the ${station}`}
+          disabled={disabled}
+          onClick={() => (value === station ? undefined : onPick(station))}
+        >
+          {station === 'bar' ? 'Bar' : 'Kitchen'}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 export default function RestaurantTillPage() {
   return (
     <PosLockGate surface="restaurant">
@@ -145,6 +176,7 @@ function RestaurantTill() {
   const [busy, setBusy] = useState(false);
 
   const [menu, setMenu] = useState<Row[]>([]);
+  const [combos, setCombos] = useState<Row[]>([]);
   const [soldOut, setSoldOut] = useState<Set<string>>(new Set());
   const [groups, setGroups] = useState<Row[]>([]);
   const [tables, setTables] = useState<Row[]>([]);
@@ -223,6 +255,8 @@ function RestaurantTill() {
       setStoreId((prev) => prev || shiftRes?.data?.store_id || storeRows[0]?.id || '');
       setShift(shiftRes?.data || null);
       setOffline(false);
+      const comboRes = await api('/restaurant/combos').catch(() => null);
+      setCombos(((comboRes?.data?.combos as Row[]) || []).filter((c) => c.active !== false));
       const priceRes = await api('/restaurant/till/offline/prices').catch(() => null);
       const sheet = (priceRes?.data as PriceSheet) || null;
       setPrices(sheet);
@@ -240,6 +274,7 @@ function RestaurantTill() {
       const cache = isLinkDown(err) ? readTillCache() : null;
       if (cache) {
         setMenu((cache.menu as Row[]) || []);
+        setCombos([]); // set meals need the server
         setSoldOut(new Set(cache.sold_out || []));
         setGroups((cache.groups as Row[]) || []);
         setTables((cache.tables as Row[]) || []);
@@ -363,6 +398,12 @@ function RestaurantTill() {
     });
   }, [menu, category, search]);
 
+  const shownCombos = useMemo(() => {
+    if (offline || (category && category !== SET_MEALS)) return [];
+    const q = search.trim().toLowerCase();
+    return combos.filter((c) => !q || String(c.name || '').toLowerCase().includes(q));
+  }, [combos, category, search, offline]);
+
   const openBills = useMemo(() => orders.filter((o) => OPEN_STATUSES.has(String(o.status))), [orders]);
   const storeTables = useMemo(
     () => tables.filter((t) => !storeId || !t.store_id || t.store_id === storeId),
@@ -404,6 +445,29 @@ function RestaurantTill() {
     },
   });
   const sentTotal = Number(current?.total_amount || 0);
+  const shopName = stores.find((s) => s.id === storeId)?.name as string | undefined;
+  const guestLines = [
+    ...((current?.items || []) as Row[]).map((i) => ({
+      name: String(i.name),
+      quantity: Number(i.quantity),
+      amount: money(i.line_total),
+      note: (i.combo as string) || undefined,
+    })),
+    ...draft.map((l) => ({ name: l.name, quantity: l.quantity, amount: money(lineAmount(l)), note: l.modifier_names.join(', ') || undefined })),
+  ];
+  useCustomerDisplay(
+    done
+      ? { status: 'paid', shop: shopName, total: money(done.total), change: done.change ? money(done.change) : undefined }
+      : guestLines.length
+        ? {
+            status: 'sale',
+            shop: shopName,
+            // The bill being paid includes tax and service; before that the screen shows the dishes' total.
+            total: money(paying ? paying.total_amount : sentTotal + draftTotal),
+            lines: guestLines,
+          }
+        : { status: 'idle', shop: shopName },
+  );
 
   function resetTicket(nextMode: Mode = mode) {
     setDraft([]);
@@ -432,6 +496,7 @@ function RestaurantTill() {
       const same = lines.find(
         (l) => l.product_id === row.id && l.modifier_ids.length === 0 && !l.note,
       );
+      // For a set meal ``row`` carries the set price and the flag the ticket needs.
       if (same) return lines.map((l) => (l === same ? { ...l, quantity: l.quantity + 1 } : l));
       return [
         ...lines,
@@ -445,6 +510,8 @@ function RestaurantTill() {
           modifier_names: [],
           modifier_total: 0,
           note: '',
+          combo: Boolean(row.combo),
+          station: row.prep_station === 'bar' ? 'bar' : 'kitchen',
         },
       ];
     });
@@ -469,6 +536,7 @@ function RestaurantTill() {
       quantity: l.quantity,
       modifier_ids: l.modifier_ids,
       ...(l.note.trim() ? { note: l.note.trim() } : {}),
+      ...(l.station && !l.combo ? { station: l.station } : {}),
     }));
   }
 
@@ -520,11 +588,15 @@ function RestaurantTill() {
   /** Change a dish that is already on the saved order (one more, one less, or remove). */
   async function changeSaved(item: Row, by: number) {
     if (!current || busy) return;
-    const next = Number(item.quantity) + by;
+    // A set meal comes off the bill whole; its dishes are not changed one at a time.
+    if (item.combo_group && (by > 0 || !window.confirm(`Remove the whole ${item.combo} set from this order?`))) return;
+    const next = item.combo_group ? 0 : Number(item.quantity) + by;
     setBusy(true);
     setError('');
     try {
-      const onlyLine = (current.items || []).length <= 1;
+      const onlyLine = (current.items || []).every((other: Row) =>
+        item.combo_group ? other.combo_group === item.combo_group : other.id === item.id,
+      );
       if (next <= 0 && onlyLine) {
         if (draft.length) {
           // Move the new dishes onto the order first, then the old one can go.
@@ -555,6 +627,25 @@ function RestaurantTill() {
     }
   }
 
+  /** Move a saved dish to the other screen before the order is sent. */
+  async function moveSaved(item: Row, station: Station) {
+    if (!current || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/restaurant/orders/${current.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ line_stations: [{ line_id: item.id, station }] }),
+      });
+      const fresh = await refreshOrder(current.id);
+      if (fresh) setCurrent(fresh);
+    } catch (err) {
+      setError(detail(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refreshOrder(id: string): Promise<Row | null> {
     const res = await api('/restaurant/orders');
     const rows: Row[] = res?.data || [];
@@ -573,8 +664,8 @@ function RestaurantTill() {
     try {
       const saved = await saveOrder();
       if (!saved) return;
-      await api(`/restaurant/orders/${saved.id}/send`, { method: 'POST' });
-      setNotice(`Order ${saved.order_number} sent to the kitchen`);
+      const sent = await api(`/restaurant/orders/${saved.id}/send`, { method: 'POST' });
+      setNotice(`Order ${saved.order_number} sent to ${sentWhere(sent?.data?.stations)}`);
       resetTicket(mode);
       await load();
     } catch (err) {
@@ -601,6 +692,10 @@ function RestaurantTill() {
     }
     if (!draft.length) {
       setError('Tap a dish to start the order.');
+      return;
+    }
+    if (draft.some((l) => l.combo)) {
+      setError('Set meals need a connection. Remove the set, or ring its dishes one by one.');
       return;
     }
     const lines = draft.map((l) => ({ product_id: l.product_id, amount: lineAmount(l) }));
@@ -948,6 +1043,9 @@ function RestaurantTill() {
         </div>
         <div className="rtill-top-right">
           <PosLockButton className="rtill-shift-btn" />
+          <button type="button" className="rtill-shift-btn" aria-label="Open customer screen" onClick={openCustomerDisplay}>
+            Customer screen
+          </button>
           {stores.length > 1 ? (
             <select
               aria-label="Restaurant branch"
@@ -996,6 +1094,16 @@ function RestaurantTill() {
           <button type="button" className={!category ? 'on' : ''} onClick={() => setCategory('')}>
             Everything
           </button>
+          {combos.length && !offline ? (
+            <button
+              type="button"
+              className={category === SET_MEALS ? 'on' : ''}
+              aria-label={`Show ${SET_MEALS}`}
+              onClick={() => setCategory(SET_MEALS)}
+            >
+              {SET_MEALS}
+            </button>
+          ) : null}
           {categories.map((name) => (
             <button
               key={name}
@@ -1018,7 +1126,7 @@ function RestaurantTill() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          {shownMenu.length === 0 ? (
+          {shownMenu.length === 0 && shownCombos.length === 0 ? (
             <div className="rtill-empty">
               {menu.length === 0 ? (
                 <>
@@ -1030,7 +1138,27 @@ function RestaurantTill() {
             </div>
           ) : (
             <div className="rtill-grid">
-              {shownMenu.map((row) => {
+              {shownCombos.map((c) => {
+                const out = !c.available;
+                const inTicket = draft.filter((l) => l.product_id === c.id).reduce((n, l) => n + l.quantity, 0);
+                const holds = (c.items || []).map((i: Row) => `${i.quantity > 1 ? `${i.quantity} × ` : ''}${i.name}`).join(' + ');
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`rtill-dish rtill-set${out ? ' out' : ''}`}
+                    aria-label={out ? `${c.name}, sold out` : `Add set meal ${c.name}`}
+                    disabled={out}
+                    onClick={() => addItem({ id: c.id, name: c.name, selling_price: c.price, combo: true })}
+                  >
+                    <span className="rtill-dish-name">{c.name}</span>
+                    <span className="rtill-set-holds">{holds}</span>
+                    <span className="rtill-dish-price">{out ? 'Sold out' : money(c.price)}</span>
+                    {inTicket > 0 ? <span className="rtill-dish-qty">{inTicket}</span> : null}
+                  </button>
+                );
+              })}
+              {(category === SET_MEALS ? [] : shownMenu).map((row) => {
                 const out = soldOut.has(row.id);
                 const inTicket = draft.filter((l) => l.product_id === row.id).reduce((n, l) => n + l.quantity, 0);
                 return (
@@ -1108,23 +1236,38 @@ function RestaurantTill() {
               ? (current.items || []).map((item: Row) => (
                   <div key={item.id} className="rtill-line">
                     <div className="rtill-stepper">
-                      <button type="button" disabled={busy} aria-label={`One less ${item.name}`} onClick={() => void changeSaved(item, -1)}>
-                        −
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={item.combo ? `Remove set ${item.combo}` : `One less ${item.name}`}
+                        onClick={() => void changeSaved(item, -1)}
+                      >
+                        {item.combo ? '×' : '−'}
                       </button>
                       <span>{Number(item.quantity)}</span>
-                      <button type="button" disabled={busy} aria-label={`One more ${item.name}`} onClick={() => void changeSaved(item, 1)}>
-                        +
-                      </button>
+                      {item.combo ? null : (
+                        <button type="button" disabled={busy} aria-label={`One more ${item.name}`} onClick={() => void changeSaved(item, 1)}>
+                          +
+                        </button>
+                      )}
                     </div>
                     <span className="rtill-line-name">
                       {item.name}
-                      {item.modifiers?.length || item.note ? (
-                        <small>{[...(item.modifiers || []), item.note].filter(Boolean).join(' · ')}</small>
+                      {item.combo || item.modifiers?.length || item.note ? (
+                        <small>{[item.combo, ...(item.modifiers || []), item.note].filter(Boolean).join(' · ')}</small>
                       ) : null}
                     </span>
                     <span className="rtill-line-price">
                       {money(item.line_total ?? Number(item.quantity) * Number(item.unit_price))}
                     </span>
+                    {current.status === 'open' ? (
+                      <StationSwitch
+                        name={String(item.name)}
+                        value={item.station === 'bar' ? 'bar' : 'kitchen'}
+                        disabled={busy}
+                        onPick={(station) => void moveSaved(item, station)}
+                      />
+                    ) : null}
                   </div>
                 ))
               : null}
@@ -1144,16 +1287,24 @@ function RestaurantTill() {
                   type="button"
                   className="rtill-line-name rtill-line-edit"
                   aria-label={`Extras and note for ${line.name}`}
+                  disabled={line.combo}
                   onClick={() => setEditing(line)}
                 >
                   {line.name}
                   {line.modifier_names.length || line.note ? (
                     <small>{[...line.modifier_names, line.note].filter(Boolean).join(' · ')}</small>
                   ) : (
-                    <small className="rtill-hint">Tap for extras or a note</small>
+                    <small className="rtill-hint">{line.combo ? 'Set meal' : 'Tap for extras or a note'}</small>
                   )}
                 </button>
                 <span className="rtill-line-price">{money(lineAmount(line))}</span>
+                {line.combo || offline ? null : (
+                  <StationSwitch
+                    name={line.name}
+                    value={line.station || 'kitchen'}
+                    onPick={(station) => setDraft((lines) => lines.map((l) => (l.key === line.key ? { ...l, station } : l)))}
+                  />
+                )}
               </div>
             ))}
             {!current && !draft.length ? (
@@ -1177,11 +1328,11 @@ function RestaurantTill() {
               <button
                 type="button"
                 className="rtill-send"
-                aria-label="Send to kitchen"
+                aria-label="Send order"
                 disabled={busy || (!draft.length && current?.status !== 'open')}
                 onClick={() => void sendToKitchen()}
               >
-                Send to kitchen
+                Send
               </button>
               <button
                 type="button"
@@ -1359,6 +1510,7 @@ function RestaurantTill() {
                         />
                         <span>
                           {it.quantity} × {it.name}
+                          {it.combo ? ` · ${it.combo} (moves as a set)` : ''}
                           {it.seat ? ` · seat ${it.seat}` : ''} · {money(it.line_total)}
                         </span>
                       </label>

@@ -100,8 +100,8 @@ def _signing_secret(row: m.EcommerceGateway) -> str:
 
 def verify_webhook_signature(*, secret: str, body: bytes, signature: str | None) -> bool:
     provided = (signature or "").strip()
-    if not provided:
-        return False
+    if not provided or not (secret or "").strip():
+        return False  # an empty signing key would let anyone sign a forged webhook
     digest = hmac.new(secret.encode("utf-8"), body, hashlib.sha512).hexdigest()
     if hmac.compare_digest(digest, provided):
         return True

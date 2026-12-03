@@ -521,6 +521,7 @@ def serialize_expense(expense: m.Expense, actions: list[m.ExpenseApprovalAction]
         "store_id": expense.store_id,
         "branch_id": getattr(expense, "branch_id", None),
         "department_id": getattr(expense, "department_id", None),
+        "cost_centre_id": getattr(expense, "cost_centre_id", None),
         "status": expense.status,
         "created_by": expense.created_by,
         "approved_by": expense.approved_by,
@@ -657,8 +658,13 @@ async def create_expense(
     branch_id: str | None = None,
     department_id: str | None = None,
     expense_date: datetime | None = None,
+    cost_centre_id: str | None = None,
 ) -> m.Expense:
     await ensure_default_categories(db, tenant_id)
+    if cost_centre_id:
+        from app import cost_centres as cc_svc
+
+        await cc_svc.require_active(db, tenant_id, cost_centre_id)
     cat_id, cat_name = await resolve_category(
         db, tenant_id, category_id=category_id, category=category
     )
@@ -714,6 +720,7 @@ async def create_expense(
         store_id=resolved_store,
         branch_id=resolved_branch,
         department_id=resolved_dept,
+        cost_centre_id=cost_centre_id or None,
         status="pending" if needs_approval else "approved",
         created_by=user_id,
         approved_by=None if needs_approval else user_id,
@@ -769,6 +776,7 @@ async def approve_expense(
     actor_role: str | None = None,
 ) -> m.Expense:
     expense = await get_expense(db, tenant_id, expense_id)
+    await db.refresh(expense, with_for_update=True)  # serialise concurrent approvals
     if expense.status == "approved":
         raise HTTPException(status_code=409, detail="Expense already approved")
     if expense.status == "rejected":

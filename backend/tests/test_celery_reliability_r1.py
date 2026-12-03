@@ -44,6 +44,7 @@ EXPECTED_HANDLERS = {
     "sync_hotel_channels",
     "sample_server_health",
     "send_gym_renewal_reminders",
+    "run_automation_rules",
 }
 
 

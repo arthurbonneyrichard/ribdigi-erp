@@ -1,5 +1,7 @@
 'use client';
 
+import SavedFilters from '../../../components/SavedFilters';
+import MedicineProfileEditor from '../../../components/MedicineProfileEditor';
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -557,6 +559,11 @@ export default function Page() {
   const [editStation, setEditStation] = useState('');
   const [editTaxRateId, setEditTaxRateId] = useState('');
   const [priceTiers, setPriceTiers] = useState<any[]>([]);
+  const [tierFrom, setTierFrom] = useState('');
+  const [tierTo, setTierTo] = useState('');
+  const [tierRetail, setTierRetail] = useState(false);
+  const [tierGroupId, setTierGroupId] = useState('');
+  const [tierGroups, setTierGroups] = useState<{ id: string; name: string; is_active?: boolean }[]>([]);
   const [tierMinQty, setTierMinQty] = useState('');
   const [tierPrice, setTierPrice] = useState('');
   const [labelCopies, setLabelCopies] = useState('1');
@@ -923,11 +930,13 @@ export default function Page() {
 
   async function refreshSelected(id: string) {
     if (!id) return;
-    const [b, g, t] = await Promise.all([
+    const [b, g, t, grp] = await Promise.all([
       apiOptional(`/products/${id}/batches`),
       apiOptional(`/products/${id}/images`),
       apiOptional(`/products/${id}/price-tiers`),
+      apiOptional('/customers/groups'),
     ]);
+    setTierGroups(!grp.error && Array.isArray(grp.data) ? grp.data : []);
     const selectedError = [b, g].map((x) => x.error).filter(Boolean).join(' ');
     if (selectedError) setError(selectedError);
     if (!b.error && Array.isArray(b.data)) setBatches(b.data);
@@ -1433,10 +1442,21 @@ export default function Page() {
     try {
       await api(`/products/${selectedId}/price-tiers`, {
         method: 'POST',
-        body: JSON.stringify({ min_qty: minQty, unit_price: unitPrice }),
+        body: JSON.stringify({
+          min_qty: minQty,
+          unit_price: unitPrice,
+          valid_from: tierFrom.trim() || null,
+          valid_to: tierTo.trim() || null,
+          applies_to_retail: tierRetail,
+          customer_group_id: tierGroupId || null,
+        }),
       });
       setTierMinQty('');
       setTierPrice('');
+      setTierFrom('');
+      setTierTo('');
+      setTierRetail(false);
+      setTierGroupId('');
       setFormFlash({ ok: 'Price tier saved' });
       await refreshSelected(selectedId);
     } catch (err: any) {
@@ -3814,6 +3834,21 @@ export default function Page() {
                 <option value="active">Active only</option>
                 <option value="inactive">Inactive only</option>
               </select>
+              <SavedFilters
+                scope="inventory.products"
+                values={{
+                  search: productSearch,
+                  category: productCategoryFilter,
+                  stock: productStockFilter === 'all' ? '' : productStockFilter,
+                  status: productManageFilter === 'all' ? '' : productManageFilter,
+                }}
+                onApply={(v) => {
+                  setProductSearch(v.search || '');
+                  setProductCategoryFilter(v.category || '');
+                  setProductStockFilter((v.stock || 'all') as 'all' | 'low' | 'oos' | 'ok');
+                  setProductManageFilter((v.status || 'all') as 'all' | 'active' | 'inactive');
+                }}
+              />
             </div>
             {productPaged.total === 0 ? (
               <EmptyState
@@ -4440,7 +4475,7 @@ export default function Page() {
                 {wholesaleOps ? (
                   <>
                     <h4>Wholesale price tiers</h4>
-                    <p className="muted">Quantity breaks apply on wholesale quotes and orders, not retail POS.</p>
+                    <p className="muted">Quantity breaks apply on wholesale quotes and orders. Tick "Also use at the retail till" to share a tier with retail sales.</p>
                     {priceTiers.length === 0 ? (
                       <p className="muted">No quantity price tiers yet.</p>
                     ) : (
@@ -4449,6 +4484,13 @@ export default function Page() {
                           <li key={tier.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                             <span>
                               From {tier.min_qty} @ {tier.unit_price}
+                              {tier.customer_group_id
+                                ? ` · ${tierGroups.find((g) => g.id === tier.customer_group_id)?.name || 'one group'}`
+                                : ' · everyone'}
+                              {tier.valid_from || tier.valid_to
+                                ? ` · ${tier.valid_from || 'any time'} to ${tier.valid_to || 'no end'}`
+                                : ''}
+                              {tier.applies_to_retail ? ' · also at retail till' : ''}
                             </span>
                             <button
                               type="button"
@@ -4478,6 +4520,27 @@ export default function Page() {
                           aria-label="Price tier unit price"
                         />
                       </div>
+                      <div className="field">
+                        <label className="muted">Valid from (optional)</label>
+                        <input type="date" value={tierFrom} onChange={(e) => setTierFrom(e.target.value)} aria-label="Price tier valid from date" />
+                      </div>
+                      <div className="field">
+                        <label className="muted">Valid to (optional)</label>
+                        <input type="date" value={tierTo} onChange={(e) => setTierTo(e.target.value)} aria-label="Price tier valid to date" />
+                      </div>
+                      <div className="field">
+                        <label className="muted">Customer group (optional)</label>
+                        <select value={tierGroupId} onChange={(e) => setTierGroupId(e.target.value)} aria-label="Price tier customer group">
+                          <option value="">Everyone</option>
+                          {tierGroups.filter((g) => g.is_active !== false).map((g) => (
+                            <option key={g.id} value={g.id}>{g.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <label className="muted">
+                        <input type="checkbox" checked={tierRetail} onChange={(e) => setTierRetail(e.target.checked)} aria-label="Price tier also applies at retail till" />{' '}
+                        Also use at the retail till
+                      </label>
                       <button type="button" onClick={addPriceTier} disabled={saveBusy} aria-label="Save price tier">
                         Save tier
                       </button>
@@ -4612,6 +4675,7 @@ export default function Page() {
                           />{' '}
                           Rx-only (prescription required)
                         </label>
+                        <MedicineProfileEditor productId={selected.id} />
                       </>
                     ) : null}
                     <div className="field">

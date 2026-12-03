@@ -127,7 +127,7 @@ type Tracked = {
   order_number: string;
   status: string;
   status_words: string;
-  service: 'pickup' | 'delivery';
+  service: 'pickup' | 'delivery' | 'table';
   total_amount: number;
   delivery_status?: string | null;
   delivery_words?: string;
@@ -263,6 +263,9 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
     };
   }, []);
   const [tracked, setTracked] = useState<Tracked | null>(null);
+  // Set when the guest arrived by scanning the code on a table.
+  const [table, setTable] = useState<{ token: string; code: string } | null>(null);
+  const [tableError, setTableError] = useState('');
   const bookRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLElement | null>(null);
   const bagKey = `rsite.bag.${slug}`;
@@ -290,6 +293,14 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
       /* a private window has no storage; the bag simply starts empty */
     }
   }, [slug, bagKey, trackKey]);
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get('table');
+    if (!slug || !token) return;
+    call(`/public/restaurant-site/${encodeURIComponent(slug)}/table/${encodeURIComponent(token)}`)
+      .then((data) => setTable({ token, code: String(data?.code || '') }))
+      .catch((err: Error) => setTableError(err.message));
+  }, [slug]);
 
   useEffect(() => {
     try {
@@ -421,6 +432,16 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
           </button>
         ) : null}
       </header>
+
+      {table ? (
+        <p className="rs-table-note" role="status">
+          You are at <strong>table {table.code}</strong>. Pick your food, and we will bring it to you.
+        </p>
+      ) : tableError ? (
+        <p className="rs-table-note is-bad" role="alert">
+          {tableError}
+        </p>
+      ) : null}
 
       <section
         className={`rs-hero rs-hero-${heroMode}${heroMode === 'full' && bannerSrc ? ' has-banner' : ''}`}
@@ -613,6 +634,7 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
             {panel === 'checkout' ? (
               <CheckoutPanel
                 site={site}
+                table={table}
                 lines={bagLines}
                 total={bagTotal}
                 money={money}
@@ -703,6 +725,7 @@ function BagPanel({
 
 function CheckoutPanel({
   site,
+  table,
   lines,
   total,
   money,
@@ -710,6 +733,7 @@ function CheckoutPanel({
   onPlaced,
 }: {
   site: Site;
+  table: { token: string; code: string } | null;
   lines: { item: MenuItem; qty: number }[];
   total: number;
   money: (v: unknown) => string;
@@ -731,23 +755,24 @@ function CheckoutPanel({
   async function place(event: FormEvent) {
     event.preventDefault();
     setError('');
-    if (!name.trim()) return setError('Add your name.');
+    if (!table && !name.trim()) return setError('Add your name.');
     const tel = cleanPhone(phone, site.currency);
-    if (!/^\+\d{8,15}$/.test(tel)) return setError('Add a phone number the restaurant can call, like 024 123 4567.');
-    if (service === 'delivery' && address.trim().length < 3) return setError('Add the delivery address.');
+    if (!table && !/^\+\d{8,15}$/.test(tel)) return setError('Add a phone number the restaurant can call, like 024 123 4567.');
+    if (!table && service === 'delivery' && address.trim().length < 3) return setError('Add the delivery address.');
     if (allergy.trim() && allergy.trim().length < 2) return setError('Describe the allergy in a few words.');
     setBusy(true);
     try {
       const order = await call(`/public/restaurant-site/${encodeURIComponent(site.slug)}/order`, {
         method: 'POST',
         body: JSON.stringify({
-          service,
-          customer_name: name.trim(),
-          phone: tel,
+          service: table ? 'table' : service,
+          table: table?.token || null,
+          customer_name: name.trim() || null,
+          phone: table ? null : tel,
           pay_with: payWith,
-          ready_by: service === 'pickup' && readyBy ? readyBy : null,
-          delivery_address: service === 'delivery' ? address.trim() : null,
-          delivery_zone: service === 'delivery' && zone ? zone : null,
+          ready_by: !table && service === 'pickup' && readyBy ? readyBy : null,
+          delivery_address: !table && service === 'delivery' ? address.trim() : null,
+          delivery_zone: !table && service === 'delivery' && zone ? zone : null,
           allergy: allergy.trim() || null,
           notes: notes.trim() || null,
           lines: lines.map((l) => ({ product_id: l.item.id, quantity: l.qty })),
@@ -767,8 +792,9 @@ function CheckoutPanel({
         <button type="button" className="rs-back" aria-label="Back to your bag" onClick={onBack}>
           <span aria-hidden>←</span> Back to bag
         </button>
-        <h2>How do you want it?</h2>
+        <h2>{table ? `Order for table ${table.code}` : 'How do you want it?'}</h2>
       </div>
+      {table ? null : (
       <div className="rs-choice" role="radiogroup" aria-label="Pickup or delivery">
         <button type="button" role="radio" aria-checked={service === 'pickup'} className={service === 'pickup' ? 'on' : ''} onClick={() => setService('pickup')}>
           <strong>Pickup</strong>
@@ -779,15 +805,18 @@ function CheckoutPanel({
           <span>We bring it to you</span>
         </button>
       </div>
+      )}
       <label>
-        <span>Your name</span>
+        <span>{table ? 'Your name (optional)' : 'Your name'}</span>
         <input aria-label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      {table ? null : (
       <label>
         <span>Phone</span>
         <input aria-label="Your phone" inputMode="tel" autoComplete="tel" placeholder="024 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </label>
-      {service === 'delivery' ? (
+      )}
+      {table ? null : service === 'delivery' ? (
         <>
           <label>
             <span>Delivery address</span>
@@ -852,7 +881,7 @@ function CheckoutPanel({
       <button type="submit" className="rs-btn rs-btn-main rs-wide" aria-label="Place order" disabled={busy}>
         {busy ? 'Sending your order…' : 'Place order'}
       </button>
-      <p className="rs-small">Nothing is charged now. {service === 'pickup' ? 'Pay when you collect.' : 'Pay when it arrives.'}</p>
+      <p className="rs-small">Nothing is charged now. {table ? 'Pay at your table.' : service === 'pickup' ? 'Pay when you collect.' : 'Pay when it arrives.'}</p>
     </form>
   );
 }
@@ -910,7 +939,9 @@ function TrackingPanel({
           {stopped
             ? `This order was ${order.status_words.toLowerCase()}. Please call the restaurant.`
             : order.status === 'ready'
-              ? order.service === 'pickup'
+              ? order.service === 'table'
+                ? 'Your food is ready. We are bringing it to your table.'
+                : order.service === 'pickup'
                 ? 'Your food is ready. Come and collect it.'
                 : 'Your food is ready and on its way.'
               : 'Thank you! The restaurant has your order.'}
