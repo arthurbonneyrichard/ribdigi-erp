@@ -2951,6 +2951,8 @@ class ControlAlertDecision(Base):
     user_id: Mapped[str] = mapped_column(String(36))
     action: Mapped[str] = mapped_column(String(24))
     note: Mapped[str] = mapped_column(Text)
+    # True when the only possible reviewer was the person named on the alert.
+    self_review: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

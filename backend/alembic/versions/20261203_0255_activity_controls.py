@@ -62,6 +62,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.String(36), nullable=False),
         sa.Column("action", sa.String(24), nullable=False),
         sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("self_review", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
     for column in ("tenant_id", "alert_id"):

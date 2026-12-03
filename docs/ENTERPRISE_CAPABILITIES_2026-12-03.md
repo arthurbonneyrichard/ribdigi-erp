@@ -1,0 +1,182 @@
+# Enterprise capabilities: status, 3 December 2026
+
+Branch `enterprise-integrity-controls`, from `main` at `9020659840`. Nothing here is on `main` or `production`.
+
+**How to read this.** "Built now" was written and tested on this branch. "Existing" was found by reading the code
+(file, model and route names, and searches); it was not re-tested for this report. "Not built" means exactly that.
+A capability is only partly done unless it says otherwise.
+
+## Summary
+
+| # | Capability | Status |
+|---|---|---|
+| 1 | Data integrity and continuity | Largely built now, with limits below |
+| 2 | Fraud detection and internal controls | First version built now |
+| 3 | Workflow automation engine | Partial (existing); no general engine |
+| 4 | Inventory and supply chain | Partial (existing); no change |
+| 5 | Report builder | Not built |
+| 6 | Multi-branch management | Partial (existing); no consolidation |
+| 7 | Document and records management | Not built as a module (attachments exist) |
+| 8 | CRM and loyalty | Partial (existing); no change |
+| 9 | Communication centre | Partial (existing); no unified centre |
+| 10 | Observability and operations | Largely existing; gaps below |
+| 11 | Data migration and onboarding | Partial (existing); most imports missing |
+| 12 | Configuration and extensibility | Partial (existing); custom fields only in HR |
+
+## 1. Data integrity and business continuity
+
+**Built now**
+- Retry protection (`app/idempotency.py`, table `idempotency_records`, migration `20261203_0254`) on 31 payment,
+  document and stock routes. The key commits in the same transaction as the work. The web app sends it
+  (`frontend/lib/retryKey.ts`) and reuses it for 15 minutes when no clear answer arrived.
+- Books health check (`app/integrity.py`, `GET /integrity/check`): unbalanced entries, account balance drift,
+  documents booked twice, documents with no entry, entries whose document is gone, stock below zero, saves that
+  did not confirm, audit chain verification. Read-only. Nightly job `run_integrity_checks` tells administrators and
+  accountants about errors, once per distinct set per week.
+- Trace from a document to its ledger entries, stock movements and history (`GET /integrity/trace`), shown on
+  Accounting, Books health.
+
+**Existing:** hash-chained audit log that refuses edits, period close, per-tenant backups with verify and restore,
+offline sale idempotency (`client_request_id`, `offline_ref`), webhook retries, isolated per-company job failures.
+
+**Limits**
+- The retry key is optional. API clients that do not send it are not protected.
+- A retry protects the same request for the same person. It cannot tell that two separately entered, identical
+  payments are one.
+- If something saved and then failed, the key is marked unconfirmed and a person must check. Nothing recovers
+  automatically.
+- "Documents with no entry" covers shared sales, purchasing, expense and POS documents. Restaurant, bakery, hotel,
+  gym, FMCG and HRM documents are covered only by the ledger checks.
+- GRNs, cash transfers, opening stock and cheque events are not checked for a missing entry.
+- A route that rolls back and retries inside itself records its key after the work, without the race protection.
+- No new disaster-recovery drill was run.
+
+## 2. Fraud detection and internal controls
+
+**Built now** (`app/controls.py`, migration `20261203_0255`, Audit page, Activity review)
+- Review items from: large returns, many till returns by one person in a day, high POS and invoice discounts, stock
+  written off, till count differences, large selling price changes, access and role changes, new administrators,
+  unposted ledger entries, changes to these settings.
+- Review states with a required note; steps are only ever added. Nobody decides an item about themselves, except a
+  sole reviewer, and that is marked in the log. Accountants do not see items about themselves.
+- Optional approval limits: stock write-off (cost value), manual journal total, till refund. All start at 0 (off).
+  Above a limit only an administrator or a listed approver role can enter the action.
+- Wording is "needs review". Nothing is blocked or reported automatically on the strength of an item.
+
+**Existing:** expense and purchase request approval levels with self-approval blocked, sign-in security alerts.
+
+**Limits and not built**
+- Limits are not maker-checker: there is no queue where one person submits and another releases.
+- Desk-only activity (restaurant voids and refunds, bakery, hotel, gym, FMCG) is not scanned.
+- Review points are plain amounts in the company's currency; the defaults need tuning per business.
+- Each scan looks back 30 days.
+
+## 3. Workflow automation
+
+**Existing:** `app/automation.py` (admin-configured conditions: low stock, expiring batches, overdue receivables,
+pending expense approvals, delayed kitchen tickets, CRM follow-ups; notify roles, cooldown, run history, auto-off
+after failures); expense and purchase approval matrices; HR approval cover and escalation; recurring expenses;
+scheduled reports.
+
+**Not built:** no-code multi-step workflows, event-triggered actions, workflow deadlines across modules, actions
+other than notifying. This pass did not replace the working approval matrices.
+
+## 4. Inventory and supply chain
+
+**Existing:** reorder levels and low-stock suggestions to draft purchase requests; batches, lots, expiry; serial
+numbers (`ProductSerial`); sales order reservations; stock transfers; warehouse bins; AI demand and low-stock
+predictions; FMCG forecasting and landed cost.
+
+**Not built:** supplier performance scoring, supplier lead-time records for retail and wholesale, landed cost outside
+FMCG, warehouse optimisation.
+
+## 5. Reporting and analytics
+
+**Existing:** fixed reports with CSV, Excel and PDF export, email schedules, saved table filters, AI report prompts
+and templates, drill links from journals to sources.
+
+**Not built:** a report builder (choose source, columns, grouping, totals; save and share).
+
+## 6. Multi-branch management
+
+**Existing:** branches, stores, departments, per-user store access and record scope, transfers, central catalogue,
+branch and store filters on reports, cost centres with budgets. Menus follow the company's enabled modules.
+
+**Not built:** consolidated multi-company statements, intercompany accounting (a company is a tenant; there is no
+group above it), branch price lists, central purchasing on behalf of branches.
+
+## 7. Documents and records
+
+**Existing:** attachments on expenses, journals and purchase invoices; HR documents with typed-name acceptance and
+confidential flag; gym files; versioned platform legal pages.
+
+**Not built:** a document library with categories, versions, expiry reminders, search and retention rules.
+
+## 8. CRM and loyalty
+
+**Existing:** leads and interactions (`crm.py`), customer groups and discounts, loyalty points and gift cards booked
+as liabilities, gym campaigns and feedback, restaurant feedback, FMCG complaints.
+
+**Not built:** general customer segments, complaints and feedback outside those desks, retail campaigns, per-customer
+channel preferences.
+
+## 9. Communication
+
+**Existing:** in-app notifications with per-user preferences, branded email, SMS through Twilio, WhatsApp order and
+booking alerts through the company's Twilio account (`online_alerts.py`), platform bulk email with history and retry
+of failures.
+
+**Not built:** one place with every message, templates, scheduling, delivery status and retries across channels.
+
+## 10. Observability and operations
+
+**Existing:** `/platform/monitor` (processor, memory, disk, databases, Redis, workers, scheduler, response time,
+server errors, backups, website, certificate; alerts to platform staff), metrics, request logs, the Jobs console.
+
+**Not built:** a history of failed background jobs, integration failure checks (webhooks, bank feeds, payment
+providers), a direct RabbitMQ check.
+
+## 11. Data migration and onboarding
+
+**Existing:** product and user CSV import with templates and validation, bank statement import, opening stock,
+opening account balances, onboarding checklist.
+
+**Not built:** customer, supplier, employee and historical transaction import, Excel upload, field mapping, import
+history and rollback.
+
+## 12. Configuration and extensibility
+
+**Existing:** document numbering, custom roles, approval matrices, report schedules, notification preferences, email,
+invoice and receipt design, industry configuration, HR custom fields.
+
+**Built now:** review points and approval limits per company.
+
+**Not built:** custom fields outside HR, user-defined business rules.
+
+## Evidence
+
+- Full backend suite on the first slice (SQLite): 4,289 passed, 6 skipped, 3 failed. The three were registry checks
+  for the new table and job; fixed and re-run. See the pull request or final report for the run on the latest commit.
+- Postgres: the migration chain from empty to head; five concurrent payments with one key booked once.
+- Dry run of both nightly jobs on a copy of the local demo database (28 companies, about 650 ledger entries; retail,
+  restaurant, hotel and bakery): no health findings, 4 access-change review items. Demo data only. Older live data
+  may produce findings; run `GET /integrity/check` for a few real companies before relying on the nightly notice.
+- Frontend: type check clean, offline library tests 67 of 67.
+- Not done: no browser walk-through of the two new screens, no production build, no load test.
+
+## Deploy notes
+
+- Run `alembic upgrade head` (and the same for each desk database if `DESK_DATABASE_URLS` is set), then restart the
+  API, Celery worker and beat.
+- The customer portal migration `20261203_0253` (separate work, not committed when this was written) and
+  `20261203_0254` both revise `0252`. Whichever merges second must be re-pointed to keep one head.
+- `tests/test_celery_jobs.py` and `tests/test_celery_reliability_r1.py` list every job name; the two new jobs were
+  added to those lists.
+
+## Suggested order for what is left
+
+1. Customer and supplier import with preview, duplicate detection, history and undo (11).
+2. Failed-job and integration checks on the platform monitor (10).
+3. Submit-and-release approval queue for limited actions (2, 3).
+4. Supplier lead time and performance for retail and wholesale (4).
+5. Report builder (5), document library (7), communication centre (9): each is a project of its own.

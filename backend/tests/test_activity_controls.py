@@ -185,3 +185,26 @@ async def test_refund_above_the_limit_leaves_nothing_behind(client, db_session):
     assert await _count(db_session, m.SalesReturn, tenant_id) == 0
     assert await _count(db_session, m.StockMovement, tenant_id) == movements
     assert await _count(db_session, m.JournalEntry, tenant_id) == entries
+
+
+@pytest.mark.asyncio
+async def test_a_sole_reviewer_may_close_their_own_item_and_the_log_says_so(client, db_session):
+    ac, seed = client
+    headers = await _admin(ac, seed)
+    tenant_id = seed["t1"].id
+    me = seed["super"].id
+    db_session.add(m.ControlAlert(
+        tenant_id=tenant_id, rule="price_change", dedupe_key="own", severity="medium", status="open",
+        title="Own change", detail="x", subject_user_id=me, occurred_at=seed["t1"].created_at))
+    await db_session.commit()
+    others = (await db_session.execute(select(m.User).where(
+        m.User.tenant_id == tenant_id, m.User.id != me,
+        m.User.role.in_(("company_admin", "super_admin", "accountant"))))).scalars().all()
+    for user in others:
+        user.is_active = False
+    await db_session.commit()
+    alert_id = (await db_session.execute(select(m.ControlAlert.id).where(m.ControlAlert.dedupe_key == "own"))).scalar_one()
+    done = await ac.post(f"/api/v1/controls/alerts/{alert_id}/decisions", headers=headers,
+                         json={"action": "close_no_issue", "note": "Planned price update"})
+    assert done.status_code == 200, done.text
+    assert done.json()["data"]["decisions"][0]["self_review"] is True

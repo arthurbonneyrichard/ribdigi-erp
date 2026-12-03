@@ -9,7 +9,7 @@ type Alert = {
   id: string; rule: string; severity: string; status: string; title: string; detail: string;
   person: string | null; amount: number | null; occurred_at: string; outcome: string | null;
 };
-type Detail = Alert & { decisions: { action: string; note: string; by: string | null; at: string }[] };
+type Detail = Alert & { decisions: { action: string; note: string; by: string | null; at: string; self_review: boolean }[] };
 type Settings = {
   values: Record<string, number | string[]>;
   labels: Record<string, string>;
@@ -169,7 +169,7 @@ export default function ActivityReviewPanel() {
           <p>{detail.detail}</p>
           <ul>
             {detail.decisions.map((d, i) => (
-              <li key={i}>{ACTION_LABEL[d.action] || d.action} by {d.by || 'staff'}, {formatWhen(d.at)}: {d.note}</li>
+              <li key={i}>{ACTION_LABEL[d.action] || d.action} by {d.by || 'staff'}{d.self_review ? ' (own activity, no other reviewer)' : ''}, {formatWhen(d.at)}: {d.note}</li>
             ))}
           </ul>
           <label className="audit-ui-field">

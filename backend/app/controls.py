@@ -477,16 +477,33 @@ async def detail(db: AsyncSession, claims: dict, alert_id: str) -> dict:
     return {
         **_serialize(alert, names),
         "decisions": [
-            {"action": d.action, "note": d.note, "by": names.get(d.user_id), "at": d.created_at} for d in decisions
+            {"action": d.action, "note": d.note, "by": names.get(d.user_id), "at": d.created_at,
+             "self_review": d.self_review}
+            for d in decisions
         ],
     }
+
+
+async def _other_reviewers(db: AsyncSession, claims: dict) -> bool:
+    mine = [i for i in (claims["sub"], claims.get("login_user_id")) if i]
+    row = (
+        await db.execute(
+            select(m.User.id).where(
+                m.User.tenant_id == claims["tenant_id"], m.User.is_active.is_(True),
+                m.User.role.in_((*ADMIN_ROLES, "accountant")), m.User.id.not_in(mine),
+            ).limit(1)
+        )
+    ).first()
+    return row is not None
 
 
 async def decide(db: AsyncSession, claims: dict, alert_id: str, *, action: str, note: str) -> dict:
     alert = await get_alert(db, claims, alert_id)
     if action not in DECISIONS:
         raise HTTPException(status_code=422, detail=f"action must be one of {sorted(DECISIONS)}")
-    if alert.subject_user_id and alert.subject_user_id in (claims["sub"], claims.get("login_user_id")):
+    mine = bool(alert.subject_user_id) and alert.subject_user_id in (claims["sub"], claims.get("login_user_id"))
+    # A company with nobody else able to review may close its own items; the log says so.
+    if mine and (claims.get("role") not in ADMIN_ROLES or await _other_reviewers(db, claims)):
         raise HTTPException(
             status_code=403,
             detail={"code": "CANNOT_REVIEW_OWN", "message": "Someone else must review activity recorded under your name."},
@@ -498,11 +515,12 @@ async def decide(db: AsyncSession, claims: dict, alert_id: str, *, action: str, 
     alert.outcome = action if alert.status == "closed" else None
     alert.updated_at = datetime.utcnow()
     db.add(m.ControlAlertDecision(
-        tenant_id=claims["tenant_id"], alert_id=alert.id, user_id=claims["sub"], action=action, note=note))
+        tenant_id=claims["tenant_id"], alert_id=alert.id, user_id=claims["sub"], action=action, note=note,
+        self_review=mine))
     await audit_svc.record_event(
         db, tenant_id=claims["tenant_id"], user_id=claims["sub"], module="settings",
         action="control_alert_decision", entity="control_alert", entity_id=alert.id,
-        details={"decision": action, "note": note},
+        details={"decision": action, "note": note, "self_review": mine},
     )
     await db.flush()
     return await detail(db, claims, alert.id)

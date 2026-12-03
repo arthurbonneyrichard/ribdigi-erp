@@ -446,8 +446,18 @@ async def nightly(db: AsyncSession, tenant_id: str) -> dict:
             )
         ).first()
         if recent is None:
-            await notifications_svc.create_notification(
-                db, tenant_id=tenant_id, category="system", title=title, message=message,
-            )
-            notified = True
+            # Only the people responsible for the books are told, not every member of staff.
+            readers = (
+                await db.execute(
+                    select(m.User.id).where(
+                        m.User.tenant_id == tenant_id, m.User.is_active.is_(True),
+                        m.User.role.in_(("company_admin", "super_admin", "accountant")),
+                    )
+                )
+            ).scalars().all()
+            for user_id in readers:
+                await notifications_svc.create_notification(
+                    db, tenant_id=tenant_id, user_id=user_id, category="system", title=title, message=message,
+                )
+                notified = True
     return {"errors": report["errors"], "warnings": report["warnings"], "notified": notified, "purged": purged}
