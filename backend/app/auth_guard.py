@@ -59,6 +59,8 @@ _BUCKETS: dict[str, tuple[str, str]] = {
     "otp_request": ("AUTH_IP_OTP_REQUEST_LIMIT", "AUTH_IP_OTP_REQUEST_WINDOW_SECONDS"),
     "otp_verify": ("AUTH_IP_OTP_VERIFY_LIMIT", "AUTH_IP_OTP_VERIFY_WINDOW_SECONDS"),
     "register": ("AUTH_IP_REGISTER_LIMIT", "AUTH_IP_REGISTER_WINDOW_SECONDS"),
+    "device": ("AUTH_IP_DEVICE_LIMIT", "AUTH_IP_DEVICE_WINDOW_SECONDS"),
+    "device_unknown": ("AUTH_IP_DEVICE_UNKNOWN_LIMIT", "AUTH_IP_DEVICE_UNKNOWN_WINDOW_SECONDS"),
 }
 
 # Process counters for /api/v1/metrics (per worker, like the HTTP counters).

@@ -57,6 +57,14 @@ class Settings(BaseSettings):
     AUTH_IP_OTP_VERIFY_WINDOW_SECONDS: int = 600
     AUTH_IP_REGISTER_LIMIT: int = 5
     AUTH_IP_REGISTER_WINDOW_SECONDS: int = 3600
+    # ZKTeco terminals identify themselves by serial number only, so each source IP is limited, and
+    # guesses at unknown serials are limited much harder. Terminals behind one shop router share an IP.
+    AUTH_IP_DEVICE_LIMIT: int = 600
+    AUTH_IP_DEVICE_WINDOW_SECONDS: int = 60
+    AUTH_IP_DEVICE_UNKNOWN_LIMIT: int = 20
+    AUTH_IP_DEVICE_UNKNOWN_WINDOW_SECONDS: int = 900
+    # Optional comma-separated IPs/CIDRs allowed to push biometric punches. Empty = any address.
+    BIOMETRIC_ALLOWED_IPS: str = ""
     # true = refuse auth requests (503) while Redis is down instead of counting per worker in memory.
     AUTH_RATE_LIMIT_FAIL_CLOSED: bool = False
     # Account lockout (stored on the user row in Postgres, so it holds across IPs, workers and Redis outages).

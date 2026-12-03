@@ -246,18 +246,20 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Optional password: set REDIS_PASSWORD and put it in REDIS_URL (redis://:PASSWORD@redis:6379/0).
+    # Unset = unchanged behaviour (private network only, no auth).
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --maxmemory-policy
-      - allkeys-lru
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --maxmemory-policy allkeys-lru ${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}'
     volumes:
       - redis_data:/data
     networks:
       - ribdigi_internal
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "[ -z \"$$REDIS_PASSWORD\" ] || export REDISCLI_AUTH=\"$$REDIS_PASSWORD\"; redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10

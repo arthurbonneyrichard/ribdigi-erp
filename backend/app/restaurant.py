@@ -4571,7 +4571,7 @@ async def orders_version(db: AsyncSession, tenant_id: str, user_id: str | None =
         )
     ).first()
     text = repr((orders, lines, tuple(finished or ())))
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 async def list_orders(db: AsyncSession, tenant_id: str, user_id: str | None = None) -> list[m.RestaurantOrder]:
