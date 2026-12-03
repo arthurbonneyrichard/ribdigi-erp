@@ -20,6 +20,7 @@ import { isHotelIndustry, tenantIsMultiStore } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatDate, formatNumber } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
+import MarketListPanel from './MarketListPanel';
 import './purchase-ui.css';
 
 type Tab = 'suppliers' | 'requests' | 'orders' | 'grn' | 'invoices' | 'returns' | 'history';
@@ -2607,6 +2608,17 @@ export default function Page() {
           Quick add supplier
         </button>
       </div>
+      <MarketListPanel
+        suppliers={suppliers}
+        products={products}
+        orders={orders}
+        onChanged={refresh}
+        onMessage={(text) => {
+          setError('');
+          setMessage(text);
+        }}
+        onError={(text) => setError(text)}
+      />
       <details className="purchase-ui-settings">
         <summary>Document numbers</summary>
         <div className="purchase-ui-actions">

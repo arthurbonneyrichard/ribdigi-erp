@@ -113,3 +113,15 @@ def test_market_list_is_wired_into_the_restaurant_purchasing_screen():
     assert "reason: 'Market day'" in page
     docs = (root / "docs" / "API_DOCUMENTATION.md").read_text(encoding="utf-8")
     assert "purchasing/orders/{po_id}/market-list" in docs
+
+
+def test_market_list_is_wired_into_the_retail_purchasing_screen():
+    from pathlib import Path
+
+    base = Path(__file__).resolve().parents[2] / "frontend" / "app" / "(dashboard)" / "purchasing"
+    panel = (base / "MarketListPanel.tsx").read_text(encoding="utf-8")
+    page = (base / "page.tsx").read_text(encoding="utf-8")
+    assert "<MarketListPanel" in page
+    assert "/purchasing/orders/${po.id}/market-list" in panel
+    assert "aria-label=\"Save and print market list\"" in panel
+    assert "I bought these" in panel and "/purchasing/orders/${po.id}/amend" in panel
