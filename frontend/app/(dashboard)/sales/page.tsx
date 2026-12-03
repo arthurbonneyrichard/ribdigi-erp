@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import FormModal from '../../../components/FormModal';
 import DispatchDetailsModal from '../../../components/DispatchDetailsModal';
 import ProofOfDeliveryModal from '../../../components/ProofOfDeliveryModal';
+import SavedFilters from '../../../components/SavedFilters';
 import CustomerGroupsWindow from '../../../components/CustomerGroupsWindow';
 import PageHeader from '../../../components/PageHeader';
 import PartyContactsPanel from '../../../components/PartyContactsPanel';
@@ -1449,6 +1450,16 @@ export default function Page() {
           placeholder="Search number, customer, status…"
           aria-label="Search sales documents"
         />
+        {tab === 'invoices' ? (
+          <SavedFilters
+            scope="sales.invoices"
+            values={{ search: listSearch, status: invoiceManageFilter === 'all' ? '' : invoiceManageFilter }}
+            onApply={(v) => {
+              setListSearch(v.search || '');
+              setInvoiceManageFilter((v.status || 'all') as typeof invoiceManageFilter);
+            }}
+          />
+        ) : null}
       </nav>
       {(error || message) && !composerOpen && !selected ? (
         <p className={error ? 'sales-flash sales-flash-err' : 'sales-flash sales-flash-ok'} role={error ? 'alert' : undefined}>

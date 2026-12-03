@@ -1,5 +1,6 @@
 'use client';
 
+import SavedFilters from '../../../components/SavedFilters';
 import MedicineProfileEditor from '../../../components/MedicineProfileEditor';
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -3833,6 +3834,21 @@ export default function Page() {
                 <option value="active">Active only</option>
                 <option value="inactive">Inactive only</option>
               </select>
+              <SavedFilters
+                scope="inventory.products"
+                values={{
+                  search: productSearch,
+                  category: productCategoryFilter,
+                  stock: productStockFilter === 'all' ? '' : productStockFilter,
+                  status: productManageFilter === 'all' ? '' : productManageFilter,
+                }}
+                onApply={(v) => {
+                  setProductSearch(v.search || '');
+                  setProductCategoryFilter(v.category || '');
+                  setProductStockFilter((v.stock || 'all') as 'all' | 'low' | 'oos' | 'ok');
+                  setProductManageFilter((v.status || 'all') as 'all' | 'active' | 'inactive');
+                }}
+              />
             </div>
             {productPaged.total === 0 ? (
               <EmptyState
