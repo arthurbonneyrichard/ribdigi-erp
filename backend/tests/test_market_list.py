@@ -63,6 +63,7 @@ async def test_market_list_prints_and_stays_inside_the_company(client):
     )
     page2 = (await ac.get(f"/api/v1/purchasing/orders/{priced.json()['data']['id']}/market-list", headers=h)).text
     assert "Est. price" in page2 and "Estimated total" in page2
+    assert "GHS 7.50" in page2 and "GHS 15.00" in page2  # money always has two decimals
 
     # Another company cannot print it, and a bad id is refused.
     other = await auth_headers(ac, email="cashier@beta.example.com", tenant_slug="beta")
