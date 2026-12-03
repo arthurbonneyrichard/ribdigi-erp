@@ -92,6 +92,8 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
     },
     "inventory_officer": {
         "dashboard": ["read"],
+        # Pays for what they buy (supplier payments need credit read and write).
+        "credit": ["read", "write"],
         "inventory": ["read", "write"],
         "purchasing": ["read", "write"],
         "suppliers": ["read", "write"],
@@ -168,6 +170,8 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
     # per role in restaurant_api._restaurant_job_gate on top of these module grants.
     # Gym staff. Each job is checked per role in gym.job on top of these module grants.
     "gym_manager": {
+        # Pays for what they buy (supplier payments need credit read and write).
+        "credit": ["read", "write"],
         # Their own HR file under My pay and leave (hrm.job keeps it to that).
         "hrm": ["read", "write"],
         "dashboard": ["read"],
