@@ -181,9 +181,10 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Evidence
 
-- Full backend suite (SQLite) on commit `241aa18cbf`, which includes the import work: 4,304 passed, 6 skipped,
-  2 failed (`test_simultaneous_wrong_tries_lock_once`, `test_c1_capacity_evidence_artifact`). Both are timing
-  tests, ran while the machine was busy, and passed when run on their own.
+- Full backend suite (SQLite) on commit `38e93a6b6b`, the latest code: 4,308 passed, 7 skipped, 1 failed
+  (`test_c1_capacity_evidence_artifact`, a load timing test). On its own it also failed (health reply about 8 s
+  against a 2 s target), and it failed the same way on the untouched base commit `9020659840` on the same machine at
+  the same time. It had passed there earlier the same day. Run it again on a quiet machine or in CI.
 - Postgres: the migration chain from empty to head; five concurrent payments with one key booked once; the
   activity review tests (6) and the import tests (8) pass.
 - Dry run of both nightly jobs on a copy of the local demo database (28 companies, about 650 ledger entries; retail,
@@ -195,6 +196,7 @@ invoice and receipt design, industry configuration, HR custom fields.
   Books health on a deliberately unposted expense, findings and record trail. No page errors, no failed calls.
 - Import walk-through (Chrome, temporary Postgres): a bad customer file refused, a good one imported and
   undone, a supplier file imported, template downloaded. No page errors, no failed calls.
+- Server health walk-through: two jobs run from the console appear with their results.
 - Not done: no production build, no walk-through on a phone-sized screen.
 
 ## Deploy notes
