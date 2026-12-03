@@ -26,6 +26,7 @@ import { useCompanyFormat } from '../../../lib/useCompanyFormat';
 import { useStoreContext } from '../../../lib/storeContext';
 import OfflineProvisionalNotice from '../../../components/OfflineProvisionalNotice';
 import { DeskShortcuts } from '../../../components/DeskDashboard';
+import MyDashboardWidgets from '../../../components/MyDashboardWidgets';
 
 type Subscription = {
   status?: string;
@@ -685,6 +686,7 @@ export default function Page() {
             </div>
           ) : null;
         })()}
+        {dashStatus === 'ready' ? <MyDashboardWidgets d={d as Record<string, any>} /> : null}
         {dashStatus !== 'ready' ? (
           <section className="stat-grid dash-kpis" aria-label="Sales today, sales this month, gross profit, and money owed" aria-busy={dashStatus === 'loading'}>
             {[0, 1, 2, 3, 4].map((i) => (

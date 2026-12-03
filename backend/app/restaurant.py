@@ -16,6 +16,7 @@ from app import audit as audit_svc
 from app import catalog as catalog_svc
 from app import inventory
 from app import models as m
+from app import restaurant_combos as combos
 from app.models import uid
 from app import packages as packages_svc
 from app import restaurant_till as till_svc
@@ -347,6 +348,7 @@ def drop_line_doneness(raw: str | None, line_id: str) -> str | None:
 
 
 def _strip_packed_tokens(raw: str | None) -> str:
+    raw = combos.COMBO_RE.sub("", raw or "")
     return ARRIVED_RE.sub("", WAIT_RE.sub("", RECEIPT_RE.sub("", BILL_RE.sub("", HANDOFF_RE.sub("", ALLERGEN_RE.sub("", DONENESS_RE.sub("", BAY_RE.sub("", VEHICLE_RE.sub("", SOURCE_RE.sub("", DIET_RE.sub("", HIGHCHAIR_RE.sub("", PACK_RE.sub("", FIRE_RE.sub("", SPICE_RE.sub("", OCCASION_RE.sub("", EMAIL_RE.sub("", CUTLERY_RE.sub("", PAGER_RE.sub("", SEAT_RE.sub("", HOLD_RE.sub("", ITEM_NOTE_RE.sub("", RUSH_RE.sub("", READY_RE.sub("", PHONE_RE.sub("", ALLERGY_RE.sub("", COVERS_RE.sub("", CHANNEL_RE.sub("", ZONE_RE.sub("", _strip_course_tokens(raw)))))))))))))))))))))))))))))).strip()
 
 
@@ -383,7 +385,15 @@ def _kept_tokens(raw: str | None) -> list[str]:
         + [match.group(0) for match in HANDOFF_RE.finditer(text)]
         + [match.group(0) for match in EMAIL_RE.finditer(text)]
         + [match.group(0) for match in RECEIPT_RE.finditer(text)]
+        + [match.group(0) for match in combos.COMBO_RE.finditer(text)]
     )
+
+
+def line_tags(raw: str | None, line_ids) -> list[str]:
+    """The tags in a bill's notes that belong to these lines, so they can move with them."""
+    wanted = {str(x).lower() for x in line_ids}
+    patterns = (COURSE_RE, ITEM_NOTE_RE, HOLD_RE, SEAT_RE, SPICE_RE, DONENESS_RE, combos.COMBO_RE)
+    return [x.group(0) for pattern in patterns for x in pattern.finditer(raw or "") if x.group(1).lower() in wanted]
 
 
 def pack_order_notes(
@@ -2660,8 +2670,10 @@ async def create_order(db: AsyncSession, tenant_id: str, payload, *, user_id: st
         order.notes = write_order_receipt(order.notes, receipt)
     db.add(order)
     await db.flush()
-    for line in payload.lines:
+    for line, combo in await combos.expand_lines(db, tenant_id, payload.lines):
         row = await _add_order_line(db, tenant_id, order, line)
+        if combo:
+            order.notes = combos.write_line_combo(order.notes, row.id, *combo)
         course = getattr(line, "course", None)
         if course:
             order.notes = write_line_course(order.notes, row.id, str(course))
@@ -2978,6 +2990,7 @@ async def _remove_order_line(
     order.notes = drop_line_seat(order.notes, line.id)
     order.notes = drop_line_spice(order.notes, line.id)
     order.notes = drop_line_doneness(order.notes, line.id)
+    order.notes = combos.drop_line_combo(order.notes, line.id)
     await db.flush()
     return station
 
@@ -3646,9 +3659,11 @@ async def update_order(
     added_stations: set[str] = set()
     removed_stations: set[str] = set()
     for change in getattr(payload, "line_quantities", None) or []:
+        combos.refuse_single_dish_change(order.notes, change.line_id)
         await _set_order_line_quantity(db, tenant_id, order, change.line_id, change.quantity)
         changed = True
     for change in getattr(payload, "line_prices", None) or []:
+        combos.refuse_single_dish_change(order.notes, change.line_id)
         await _set_order_line_price(db, tenant_id, order, change.line_id, change.unit_price)
         changed = True
     for change in getattr(payload, "line_courses", None) or []:
@@ -3679,11 +3694,13 @@ async def update_order(
     for change in getattr(payload, "line_modifiers", None) or []:
         await _set_order_line_modifiers(db, tenant_id, order, change.line_id, list(change.modifier_ids or []))
         changed = True
-    for line_id in payload.remove_line_ids or []:
+    for line_id in combos.whole_sets(order.notes, payload.remove_line_ids or []):
         removed_stations.add(await _remove_order_line(db, tenant_id, order, line_id))
         changed = True
-    for line in payload.lines or []:
+    for line, combo in await combos.expand_lines(db, tenant_id, payload.lines or []):
         row = await _add_order_line(db, tenant_id, order, line)
+        if combo:
+            order.notes = combos.write_line_combo(order.notes, row.id, *combo)
         course = getattr(line, "course", None)
         if course:
             order.notes = write_line_course(order.notes, row.id, str(course))
@@ -4309,7 +4326,7 @@ async def split_order(
     lines = list(
         (await db.execute(select(m.RestaurantOrderLine).where(m.RestaurantOrderLine.order_id == order.id))).scalars()
     )
-    wanted = {str(x) for x in line_ids}
+    wanted = set(combos.whole_sets(order.notes, [str(x) for x in line_ids]))
     moving = [ln for ln in lines if ln.id in wanted]
     if not moving or len(moving) != len(wanted):
         raise HTTPException(status_code=422, detail="Pick dishes from this bill to move")
@@ -4410,6 +4427,9 @@ async def merge_orders(
     ).scalars().all()
     for ticket in tickets:
         ticket.order_id = target.id
+    carried = line_tags(source.notes, [ln.id for ln in lines])
+    if carried:
+        target.notes = "\n".join(part for part in [target.notes, *carried] if part)
     source_table_id = source.table_id
     source_number = source.order_number
     source.status = "cancelled"
@@ -4825,6 +4845,8 @@ async def present_orders(
                     "seat": seat_for_line(order.notes, line.id),
                     "spice": spice_for_line(order.notes, line.id),
                     "doneness": doneness_for_line(order.notes, line.id),
+                    "combo": (combos.combo_for_line(order.notes, line.id) or (None, None))[1],
+                    "combo_group": (combos.combo_for_line(order.notes, line.id) or (None, None))[0],
                     "prep_status": _item_prep_status(line, ticket_by.get((order.id, station)), has_prep=has_prep),
                 }
             )

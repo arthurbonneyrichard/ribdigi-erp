@@ -28,7 +28,7 @@ async def test_platform_owner_can_change_industry_with_reason(client):
     resp = await ac.patch(
         f"/api/v1/tenants/{tenant_id}/industry",
         headers=headers,
-        json={"industry": "pharmacy", "reason": "Tenant contracted as a pharmacy"},
+        json={"industry": "retail_wholesale", "reason": "Tenant contracted as a pharmacy"},
     )
     assert resp.status_code == 422, resp.text
 
@@ -93,7 +93,7 @@ async def test_hotel_fmcg_and_restaurant_are_selectable_for_new_companies(client
         ("retail", "Retail Co", "retail-co", "admin@retail-co.example.com"),
         ("wholesale", "Wholesale Co", "wholesale-co", "admin@wholesale-co.example.com"),
     )
-    rejected = ("pharmacy", "retail_wholesale", "hospital")
+    rejected = ("retail_wholesale", "hospital")
     for industry in rejected:
         blocked = await ac.post(
             "/api/v1/tenants",

@@ -33,6 +33,7 @@ import DeskIcon from '../../../components/DeskIcon';
 import TradeDesk from './TradeDesk';
 import SafetyDesk from './SafetyDesk';
 import RegularsDesk from './RegularsDesk';
+import ProductionDesk from './ProductionDesk';
 import { ItemDetailsPanel, ShelfPanel, SuppliersPanel, useSuppliers } from './StockExtras';
 import { printPaymentReceipt, requestReceiptPrint, type OfflineReceiptRequest } from '../../../lib/receiptPrint';
 import './bakery.css';
@@ -46,6 +47,7 @@ const SCREENS: Record<string, { title: string; sub: string; icon: string }> = {
   deliveries: { title: 'Deliveries', sub: 'Orders going out by van, and the cash that comes back.', icon: 'truck' },
   trade: { title: 'Trade customers', sub: 'Shops, hotels and schools on account: standing orders, invoices, payments, statements.', icon: 'receipt' },
   baking: { title: 'Baking', sub: 'Recipes, what one batch costs, and what was baked.', icon: 'flame' },
+  production: { title: 'Production', sub: 'Plan a bake, check the ingredients are there, then record what came out.', icon: 'check' },
   regulars: { title: 'Regulars', sub: 'Who orders often, their birthdays, and birthday texts for those who agreed.', icon: 'users' },
   safety: { title: 'Food safety', sub: 'Fridge and oven temperatures, daily checklists and the record for an inspector.', icon: 'check' },
   waste: { title: 'Waste', sub: 'What was thrown away and why. It comes off your profit.', icon: 'trash' },
@@ -64,7 +66,7 @@ function Head({ icon, title, meta }: { icon: string; title: string; meta?: React
   );
 }
 const ROLE_SCREENS: Record<string, string[]> = {
-  bakery_baker: ['today', 'baking', 'waste', 'orders', 'safety'],
+  bakery_baker: ['today', 'baking', 'production', 'waste', 'orders', 'safety'],
   bakery_cashier: ['today', 'counter', 'orders', 'deliveries', 'trade', 'waste', 'safety', 'regulars'],
   bakery_driver: ['today', 'deliveries', 'counter'],
 };
@@ -260,6 +262,9 @@ function BakeryDesk() {
         setRecipes((await soft('/bakery/recipes')) || []);
         setBatches((await soft('/bakery/batches')) || []);
         setIngredients((await soft('/bakery/ingredients')) || []);
+      }
+      if (want === 'production' && may('production')) {
+        setRecipes((await soft('/bakery/recipes')) || []);
       }
       if (want === 'counter' && may('counter') && !driver) {
         const tillsNow: Row[] = (await soft('/bakery/tills')) || [];
@@ -1316,6 +1321,8 @@ function BakeryDesk() {
       {tab === 'safety' && <SafetyDesk isManager={isManager} />}
 
       {tab === 'regulars' && <RegularsDesk isManager={isManager} />}
+
+      {tab === 'production' && <ProductionDesk recipes={recipes} />}
 
       {tab === 'baking' && (
         <>

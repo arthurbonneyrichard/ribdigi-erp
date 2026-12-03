@@ -3,9 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import FormModal from '../../../components/FormModal';
+import DispatchDetailsModal from '../../../components/DispatchDetailsModal';
+import ProofOfDeliveryModal from '../../../components/ProofOfDeliveryModal';
+import SavedFilters from '../../../components/SavedFilters';
 import CustomerGroupsWindow from '../../../components/CustomerGroupsWindow';
 import PageHeader from '../../../components/PageHeader';
 import PartyContactsPanel from '../../../components/PartyContactsPanel';
+import RetailOffers from '../../../components/RetailOffers';
 import RowActions, { type RowActionItem } from '../../../components/RowActions';
 import StatusChip from '../../../components/StatusChip';
 import { api, apiFetch } from '../../../lib/api';
@@ -138,6 +142,12 @@ export default function Page() {
   const [customerId, setCustomerId] = useState('');
   const [customerManageFilter, setCustomerManageFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [storeId, setStoreId] = useState('');
+  const [costCentreId, setCostCentreId] = useState('');
+  const [costCentres, setCostCentres] = useState<any[]>([]);
+  useEffect(() => {
+    // Optional reporting tag; people without accounting access simply do not see the choice.
+    api('/accounting/cost-centres?status=active').then((r) => setCostCentres(r.data || [])).catch(() => setCostCentres([]));
+  }, []);
   const { storeId: ctxStoreId, setStoreId: setCtxStoreId } = useStoreContext();
   const [currency, setCurrency] = useState('');
   const [exchangeRate, setExchangeRate] = useState('');
@@ -207,6 +217,8 @@ export default function Page() {
   const [saveBusy, setSaveBusy] = useState(false);
   const [returnCreateOpen, setReturnCreateOpen] = useState(false);
   const [wholesaleOps, setWholesaleOps] = useState(false);
+  const [podFor, setPodFor] = useState<{ id: string; number: string } | null>(null);
+  const [dispatchFor, setDispatchFor] = useState<{ id: string; number: string } | null>(null);
   const [hotelOps, setHotelOps] = useState(false);
   const [restaurantOps, setRestaurantOps] = useState(false);
   const [fulfillQty, setFulfillQty] = useState<Record<string, string>>({});
@@ -234,12 +246,20 @@ export default function Page() {
     if (isSalesTab(next)) setTab(next);
   }, [searchParams]);
 
+  const [canSetOffers, setCanSetOffers] = useState(false);
+
   useEffect(() => {
     getMe()
       .then((r) => {
         setWholesaleOps(usesWholesaleTrade(r.data?.industry));
         setHotelOps(isHotelIndustry(r.data?.industry));
         setRestaurantOps(normalizeIndustry(r.data?.industry) === 'restaurant');
+        // Shop offers are set by a retail manager.
+        const grants = (r.data?.permissions || {}) as Record<string, string[]>;
+        setCanSetOffers(
+          normalizeIndustry(r.data?.industry) === 'retail'
+            && [...(grants.pos || []), ...(grants['*'] || [])].some((x) => x === 'approve' || x === '*'),
+        );
       })
       .catch(() => undefined);
   }, []);
@@ -441,6 +461,7 @@ export default function Page() {
   const invoicePayload = {
     customer_id: customerId.trim(),
     store_id: storeId.trim() || null,
+    cost_centre_id: costCentreId.trim() || null,
     items: lineItems,
     discount_amount: headerDiscountType === 'percent' ? 0 : hdrDisc,
     discount_type: headerDiscountType,
@@ -1429,11 +1450,38 @@ export default function Page() {
           placeholder="Search number, customer, status…"
           aria-label="Search sales documents"
         />
+        {tab === 'invoices' ? (
+          <SavedFilters
+            scope="sales.invoices"
+            values={{ search: listSearch, status: invoiceManageFilter === 'all' ? '' : invoiceManageFilter }}
+            onApply={(v) => {
+              setListSearch(v.search || '');
+              setInvoiceManageFilter((v.status || 'all') as typeof invoiceManageFilter);
+            }}
+          />
+        ) : null}
       </nav>
       {(error || message) && !composerOpen && !selected ? (
         <p className={error ? 'sales-flash sales-flash-err' : 'sales-flash sales-flash-ok'} role={error ? 'alert' : undefined}>
           {error || message}
         </p>
+      ) : null}
+
+      {podFor ? (
+        <ProofOfDeliveryModal
+          orderId={podFor.id}
+          orderNumber={podFor.number}
+          onClose={() => setPodFor(null)}
+          onSaved={(m) => setMessage(m)}
+        />
+      ) : null}
+      {dispatchFor ? (
+        <DispatchDetailsModal
+          orderId={dispatchFor.id}
+          orderNumber={dispatchFor.number}
+          onClose={() => setDispatchFor(null)}
+          onSaved={(m) => setMessage(m)}
+        />
       ) : null}
 
       {(composerOpen || customerFormOpen) ? (
@@ -1696,6 +1744,17 @@ export default function Page() {
                 ))}
             </select>
           </div>
+          {composerKind === 'invoice' && costCentres.length > 0 ? (
+          <div className="field">
+            <label htmlFor="sale-cost-centre">Cost centre</label>
+            <select id="sale-cost-centre" value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)} aria-label="Sale cost centre">
+              <option value="">None</option>
+              {costCentres.map((c) => (
+                <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+              ))}
+            </select>
+          </div>
+          ) : null}
           {showStore && composerKind !== 'quotation' ? (
           <div className="field">
             <label htmlFor="sale-store">Store</label>
@@ -2539,6 +2598,51 @@ export default function Page() {
                     );
                   },
                 },
+                ...(wholesaleOps
+                  ? ([
+                      {
+                        key: 'proforma',
+                        label: 'Proforma',
+                        hidden: o.status === 'cancelled' || o.status === 'invoiced',
+                        ariaLabel: `Print proforma for sales order ${o.id}`,
+                        onClick: () => {
+                          openDocumentPrint(`/sales/orders/${o.id}/proforma?format=pdf`).catch((err) => setError(String(err)));
+                        },
+                      },
+                      {
+                        key: 'pick-list',
+                        label: 'Pick list',
+                        hidden: o.status !== 'confirmed' && o.status !== 'processing',
+                        ariaLabel: `Print pick list for sales order ${o.id}`,
+                        onClick: () => {
+                          openDocumentPrint(`/sales/orders/${o.id}/pick-list?format=pdf`).catch((err) => setError(String(err)));
+                        },
+                      },
+                      {
+                        key: 'dispatch',
+                        label: 'Dispatch',
+                        hidden: !['confirmed', 'processing', 'shipped'].includes(o.status),
+                        ariaLabel: `Set dispatch details for sales order ${o.id}`,
+                        onClick: () => setDispatchFor({ id: o.id, number: o.order_number }),
+                      },
+                      {
+                        key: 'pod',
+                        label: 'Proof of delivery',
+                        hidden: o.status !== 'delivered',
+                        ariaLabel: `Record proof of delivery for sales order ${o.id}`,
+                        onClick: () => setPodFor({ id: o.id, number: o.order_number }),
+                      },
+                      {
+                        key: 'delivery-note',
+                        label: 'Delivery note',
+                        hidden: o.status !== 'shipped' && o.status !== 'delivered',
+                        ariaLabel: `Print delivery note for sales order ${o.id}`,
+                        onClick: () => {
+                          openDocumentPrint(`/sales/orders/${o.id}/delivery-note?format=pdf`).catch((err) => setError(String(err)));
+                        },
+                      },
+                    ] as RowActionItem[])
+                  : []),
                 {
                   key: 'email',
                   label: 'Email',
@@ -2886,6 +2990,8 @@ export default function Page() {
         </div>
         </>
       )}
+
+      {tab === 'coupons' && canSetOffers ? <RetailOffers /> : null}
 
       {tab === 'coupons' && (
         <div className="card cat-panel">

@@ -1,11 +1,11 @@
 /** Tenant business types — keep aligned with backend VALID_INDUSTRIES. */
 
-export const INDUSTRIES = ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm'] as const;
+export const INDUSTRIES = ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm', 'pharmacy'] as const;
 
 export type IndustryKey = (typeof INDUSTRIES)[number];
 
 /** Customer industries a new company can choose. Platform software is not in this list. */
-export const PROVISION_INDUSTRIES = ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm'] as const;
+export const PROVISION_INDUSTRIES = ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm', 'pharmacy'] as const;
 
 export const INDUSTRY_LABELS: Record<string, string> = {
   retail: 'Retail',
@@ -25,8 +25,8 @@ export const INDUSTRY_LABELS: Record<string, string> = {
   hrm: 'HRM',
 };
 
-/** Stored on older companies. Not offered when creating a company and not a sidebar item. */
-export const LEGACY_INDUSTRIES = ['pharmacy'] as const;
+/** Stored on older companies only (none left now that pharmacy is a normal choice). */
+export const LEGACY_INDUSTRIES = [] as const;
 
 export function normalizeIndustry(value?: string | null): string | null {
   const raw = String(value || '')

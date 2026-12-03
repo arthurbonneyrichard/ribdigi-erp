@@ -1099,6 +1099,8 @@ async def record_supplier_payment(
     ).scalar_one_or_none()
     if not supplier:
         raise HTTPException(status_code=404, detail="Supplier not found")
+    # Serialise payments per supplier so concurrent requests cannot both apply to the same balance.
+    await db.refresh(supplier, with_for_update=True)
 
     tenant = (await db.execute(select(m.Tenant).where(m.Tenant.id == tenant_id))).scalar_one()
     from app.credit import early_pay_settings, purchase_invoice_early_discount
@@ -1861,6 +1863,7 @@ async def post_purchase_return(
     return_id: str,
 ) -> m.PurchaseReturn:
     ret = await get_purchase_return(db, tenant_id, return_id)
+    await db.refresh(ret, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if ret.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot post return in status {ret.status}")
     items = await list_purchase_return_items(db, tenant_id, ret.id)
@@ -2021,6 +2024,7 @@ async def serialize_purchase_invoice(db: AsyncSession, inv: m.PurchaseInvoice) -
         "goods_receipt_id": inv.goods_receipt_id,
         "warehouse_id": getattr(inv, "warehouse_id", None),
         "store_id": getattr(inv, "store_id", None),
+        "cost_centre_id": getattr(inv, "cost_centre_id", None),
         "supplier_invoice_number": inv.supplier_invoice_number,
         "status": status,
         "invoice_date": inv.invoice_date,
@@ -2246,7 +2250,12 @@ async def create_purchase_invoice(
     exchange_rate: float | None = None,
     warehouse_id: str | None = None,
     store_id: str | None = None,
+    cost_centre_id: str | None = None,
 ) -> m.PurchaseInvoice:
+    if cost_centre_id:
+        from app import cost_centres as cc_svc
+
+        await cc_svc.require_active(db, tenant_id, cost_centre_id)
     grn = None
     po = None
     from app.fx import resolve_rate
@@ -2357,6 +2366,7 @@ async def create_purchase_invoice(
     inv = m.PurchaseInvoice(
         tenant_id=tenant_id,
         invoice_number=await next_purchase_invoice_number(db, tenant_id),
+        cost_centre_id=cost_centre_id or None,
         supplier_id=supplier_id,
         purchase_order_id=purchase_order_id or (po.id if po else None),
         goods_receipt_id=grn.id if grn else None,
@@ -2440,6 +2450,7 @@ async def approve_purchase_invoice(
     invoice_id: str,
 ) -> m.PurchaseInvoice:
     inv = await get_purchase_invoice(db, tenant_id, invoice_id)
+    await db.refresh(inv, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if inv.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot approve invoice in status {inv.status}")
     items = await list_purchase_invoice_items(db, tenant_id, inv.id)

@@ -1640,7 +1640,7 @@ a.plat-stat{color:inherit;text-decoration:none}
 [data-theme="dark"] .pos-shift-panel-card{background:var(--forest);border-color:#0a3d30}
 .shell.is-pos .uname{display:inline;max-width:18rem}
 .tpos-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap;flex:0 0 auto}
-.tpos-top h1{margin:0}
+.tpos-top h1,.tpos-top .tpos-page-title{margin:0}
 .tpos-top .muted strong,.tpos-top .muted{font-weight:600}
 .tpos-top .muted{color:var(--muted)}
 [data-theme="dark"] .tpos-top .muted{color:var(--muted-on-dark)}
@@ -2851,7 +2851,7 @@ a.plat-stat{color:inherit;text-decoration:none}
 }
 [data-theme="dark"] .store-switcher-label{color:var(--muted-on-dark)}
 
-.side-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:auto}
+.side-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:auto}.side-foot a{display:inline-block;padding:6px 0;min-height:24px}
 .nav a:focus-visible{outline:2px solid var(--brand-light);outline-offset:-2px}
 .login-foot{line-height:1.6}
 
@@ -3964,6 +3964,7 @@ a.plat-stat{color:inherit;text-decoration:none}
   box-shadow:0 2px 6px #001A0E73,0 6px 14px #4AB01255;
   transition:left .2s ease,background-color .15s ease,box-shadow .15s ease
 }
+.side-edge-toggle::before{content:"";position:absolute;inset:-6px -7px}
 .side-edge-toggle:hover{background:var(--brand-dark);color:#fff;border-color:#fff}
 .side-edge-toggle:focus{outline:none}
 .side-edge-toggle:focus-visible{outline:3px solid var(--forest-deep);outline-offset:2px}
@@ -4460,7 +4461,7 @@ a.plat-stat{color:inherit;text-decoration:none}
 
 /* Company page layout. Scoped so other screens keep their own rules. */
 .company-page{
-  display:grid;gap:16px;min-width:0;max-width:1120px;overflow-wrap:anywhere
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;max-width:1120px;overflow-wrap:anywhere
 }
 .company-page-lead{margin:0}
 .company-page > .card,
@@ -9938,3 +9939,20 @@ td[align="right"],th[align="right"],
   font-weight:700 !important;
   font-variant-numeric:tabular-nums;
 }
+
+/* Phones: wide tables scroll inside their card instead of pushing the whole screen sideways. */
+@media (max-width:640px){
+  .main .ms-section > table.table{display:block;max-width:100%;overflow-x:auto}
+  .main .phone-scroll{max-width:100%;min-width:0;overflow-x:auto}
+}
+.gift-sell .pos-hold-panel{display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--mist)}
+.gift-sell .pos-lay-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.gift-sell .pos-lay-form > strong,.gift-sell .is-wide{grid-column:1/-1}
+.gift-sell .pos-gift-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.gift-sell input,.gift-sell select{width:100%;min-width:0;min-height:42px;margin:0;box-sizing:border-box}
+.gift-sell button{margin:0;min-height:42px}
+.main .gift-sell .pos-gift-quick button.is-on,.main .gift-sell button.pos-hold-go:not(:disabled){background:#4ab012;border-color:#4ab012;color:#10211b;font-weight:800}
+.gift-sell .pos-hold-note{margin:0}
+.gift-sell .pos-hold-note.is-bad{color:#b3261e;font-weight:700}
+.gift-sell .pos-gift-sold{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px;border-radius:12px;border:1px dashed var(--brand)}
+.gift-sell .pos-gift-sold strong{font-size:26px;letter-spacing:2px}

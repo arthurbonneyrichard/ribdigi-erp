@@ -1,15 +1,18 @@
 'use client';
 
+import CostCentrePick from '../../../components/CostCentrePick';
 import Link from 'next/link';
 import TillMomoPrompt from '../../../components/TillMomoPrompt';
 import PosHoldLayaway from '../../../components/PosHoldLayaway';
+import { useTillOffers } from '../../../lib/useTillOffers';
+import { useCustomerDisplay } from '../../../lib/customerDisplay';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, apiFetch, isAbortError } from '../../../lib/api';
 import { getMe } from '../../../lib/meCache';
 import { getPrefetched } from '../../../lib/prefetchCache';
 import { pageLoadStarted } from '../../../lib/navTiming';
 import { useStoreContext } from '../../../lib/storeContext';
-import { isHotelIndustry, tenantIsMultiStore } from '../../../lib/tenantNav';
+import { isHotelIndustry, navItemVisibleForRole, tenantIsMultiStore } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { currencySign, formatDate, formatWhen, plainLabel } from '../../../lib/format';
 import { AmountField } from '../../../components/AmountField';
@@ -193,6 +196,8 @@ type CartItem = Product & {
   quantity: number;
   /** Serial-tracked goods: the serial of each unit, typed or scanned at the till. */
   serials?: string[];
+  /** Added from a scale label: the quantity is a weight. */
+  weighed?: boolean;
 };
 
 type OpenPrescription = {
@@ -458,6 +463,8 @@ function PosTill() {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [giftCardCode, setGiftCardCode] = useState('');
   const [canCreditSale, setCanCreditSale] = useState(false);
+  // Cashiers cannot open the Customers screen, so they are not offered a link that bounces them back.
+  const [canAddCustomer, setCanAddCustomer] = useState(false);
   const [splitTender, setSplitTender] = useState(false);
   const [cashTender, setCashTender] = useState('');
   // Change handed back on the last cash sale, shown after Pay.
@@ -471,6 +478,7 @@ function PosTill() {
   const [receiptTo, setReceiptTo] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerId, setCustomerId] = useState('');
+  const [posCostCentreId, setPosCostCentreId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [creditOverrideReason, setCreditOverrideReason] = useState('');
   const [canOpenDrawer, setCanOpenDrawer] = useState(false);
@@ -578,12 +586,16 @@ function PosTill() {
     return Math.round(Number(listPrice) * (1 - groupDiscountPct / 100) * 100) / 100;
   }
 
+  // Shop offers are priced by the server; offline sales are charged without them.
+  const offers = useTillOffers(industryCode === 'retail' && online, cart, customerId);
+  const offerOff = (id: string) => offers.byLine[id]?.discount || 0;
+
   const cartTotals = useMemo(() => {
     let subtotal = 0;
     let tax = 0;
     for (const c of cart) {
       const unit = groupUnitPrice(Number(c.selling_price));
-      const taxable = Math.max(0, Math.round(unit * c.quantity * 100) / 100);
+      const taxable = Math.max(0, Math.round((unit * c.quantity - offerOff(c.id)) * 100) / 100);
       const amounts = computeLineTaxAmounts(
         taxable,
         Number(c.tax_rate_pct) || 0,
@@ -603,12 +615,40 @@ function PosTill() {
         : Math.max(0, Number(cartDiscount) || 0);
     const due = Math.max(0, Math.round((subtotal + tax - discount) * 100) / 100);
     return { subtotal, tax, maxDiscount, discount, due };
-  }, [cart, cartDiscount, cartDiscountType, groupDiscountPct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, cartDiscount, cartDiscountType, groupDiscountPct, offers.byLine]);
   const cartDiscountAmount = cartTotals.discount;
   const cartTotal = cartTotals.due;
   // The cashier who began this sale, when someone else took it over at the till.
   const [saleStartedBy, setSaleStartedBy] = useState<string | null>(null);
-  const cartCount = useMemo(() => cart.reduce((sum, c) => sum + c.quantity, 0), [cart]);
+  // A weighed line counts as one item, not 0.735 of one.
+  const cartCount = useMemo(() => cart.reduce((sum, c) => sum + (c.weighed ? 1 : c.quantity), 0), [cart]);
+  const paidSale = !cart.length && payAsReprint && lastSale ? lastSale : null;
+  useCustomerDisplay(
+    cart.length
+      ? {
+          status: 'sale',
+          shop: session?.store_name || undefined,
+          total: money(cartTotal),
+          lines: cart.map((c) => {
+            const unit = groupUnitPrice(Number(c.selling_price));
+            return {
+              name: c.name,
+              quantity: c.quantity,
+              amount: money(Math.round((unit * c.quantity - offerOff(c.id)) * 100) / 100),
+              note: offers.byLine[c.id]?.offer,
+            };
+          }),
+        }
+      : paidSale
+        ? {
+            status: 'paid',
+            shop: session?.store_name || undefined,
+            total: money(Number(paidSale.total || 0)),
+            change: lastChange ? money(lastChange) : undefined,
+          }
+        : { status: 'idle', shop: session?.store_name || undefined },
+  );
   const catalogCategories = useMemo(() => {
     const names = new Set<string>();
     for (const row of rows) {
@@ -630,7 +670,7 @@ function PosTill() {
           name: c.name,
           quantity: c.quantity,
           unit,
-          line: Math.round(unit * c.quantity * 100) / 100,
+          line: Math.round((unit * c.quantity - offerOff(c.id)) * 100) / 100,
         };
       }),
       total: cartTotal,
@@ -1063,6 +1103,7 @@ function PosTill() {
         void loadShiftHistory();
         setCashierName(meRes.data?.full_name || meRes.data?.email || '');
         setCanCreditSale(canWriteCredit(meRes.data));
+        setCanAddCustomer(navItemVisibleForRole(String(meRes.data?.role || ''), '/customers'));
         setHideStorePicker(
           isHotelIndustry(meRes.data?.industry) ||
             list.length <= 1 ||
@@ -1233,6 +1274,7 @@ function PosTill() {
         setCanWriteQuotes(hasPerm(meRes.data, 'sales', 'write'));
         setCashierName(meRes.data?.full_name || meRes.data?.email || '');
         setCanCreditSale(canWriteCredit(meRes.data));
+        setCanAddCustomer(navItemVisibleForRole(String(meRes.data?.role || ''), '/customers'));
         setError('');
         const [sess, storeRes] = await Promise.all([
           getPrefetched('/pos/sessions/current').catch(() => null),
@@ -1462,6 +1504,26 @@ function PosTill() {
     const query = raw.trim();
     if (!query) return;
     try {
+      // A weighing-scale label carries the item and its weight.
+      if (industryCode === 'retail' && serverUp.current && /^2\d{12}$/.test(query)) {
+        const label = (await api(`/pos/scale/read?code=${query}`)).data;
+        if (label?.matched) {
+          const params = new URLSearchParams();
+          params.set('barcode', String(label.item_code));
+          const posStore = (session?.store_id || storeId).trim();
+          if (posStore) params.set('store_id', posStore);
+          const hits: Product[] = (await api('/pos/products/search?' + params.toString())).data || [];
+          const hit = hits.find((h) => (h.product_id || h.id) === label.product_id);
+          if (!hit) {
+            setError('That weighed item is not on sale at this store.');
+            return;
+          }
+          skipEmptyBrowse.current = true;
+          setQ('');
+          addToCart(hit, Number(label.quantity));
+          return;
+        }
+      }
       // USB/Bluetooth wedge scanners type digits then Enter — accept as barcode.
       if (looksLikeBarcode(query) && !serverUp.current) {
         const hits = await browse(query, { barcode: true });
@@ -1528,7 +1590,7 @@ function PosTill() {
     void applyScannedBarcode(query);
   };
 
-  function addToCart(product: Product) {
+  function addToCart(product: Product, weight?: number) {
     if (!session) {
       setError('Open a POS shift before selling');
       return;
@@ -1555,8 +1617,13 @@ function PosTill() {
     }
     const pid = product.product_id || product.id;
     const existing = cart.find((p) => p.id === product.id);
+    const adding = weight ?? 1;
     if (existing && existing.quantity >= avail) {
       setError(restaurantTill ? `Only ${avail} of ${product.name} on hand at this store` : `Only ${avail} of ${product.name} in stock at this store`);
+      return;
+    }
+    if (weight !== undefined && (existing?.quantity || 0) + weight > avail + 1e-9) {
+      setError(`Only ${avail} of ${product.name} in stock at this store`);
       return;
     }
     setError('');
@@ -1565,8 +1632,9 @@ function PosTill() {
     setCart((prev) => {
       const row = prev.find((p) => p.id === product.id);
       if (row) {
-        if (row.quantity + 1 > avail) return prev;
-        return prev.map((p) => (p.id === product.id ? { ...p, quantity: p.quantity + 1 } : p));
+        if (row.quantity + adding > avail + 1e-9) return prev;
+        const quantity = Math.round((row.quantity + adding) * 1000) / 1000;
+        return prev.map((p) => (p.id === product.id ? { ...p, quantity, weighed: p.weighed || weight !== undefined } : p));
       }
       return [
         ...prev,
@@ -1575,7 +1643,8 @@ function PosTill() {
           id: product.id,
           product_id: pid,
           variant_id: product.variant_id || null,
-          quantity: 1,
+          quantity: adding,
+          weighed: weight !== undefined,
         },
       ];
     });
@@ -1604,7 +1673,9 @@ function PosTill() {
     if (!Number.isFinite(raw)) return;
     const line = cart.find((p) => p.id === id);
     if (!line) return;
-    const quantity = Math.floor(raw);
+    // Weighed goods keep their part units; everything else is counted whole.
+    const weighed = line.weighed || !Number.isInteger(line.quantity);
+    const quantity = weighed ? Math.round(raw * 1000) / 1000 : Math.floor(raw);
     if (quantity > lineLimit(line)) {
       setError(`Only ${Number(line.stock_qty)} of ${line.name} in stock at this store`);
       return;
@@ -1816,6 +1887,11 @@ function PosTill() {
       setError('Select an approved prescription before selling Rx-only products');
       return;
     }
+    if (offers.pending) {
+      setError(offers.failed ? 'Could not check the shop offers. Check the connection and press Pay again.' : 'Checking the shop offers. Press Pay again in a moment.');
+      if (offers.failed) offers.retry();
+      return;
+    }
     const missingSerial = cart.find((c) => c.tracks_serials && (c.serials || []).filter((x) => x.trim()).length !== c.quantity);
     if (missingSerial) {
       setError(`${missingSerial.name} needs a serial number for each unit (${missingSerial.quantity}). Type or scan them under the item.`);
@@ -1843,6 +1919,7 @@ function PosTill() {
       customer_name: customerName.trim() || null,
       items,
     };
+    if (posCostCentreId) body.cost_centre_id = posCostCentreId;
     if (saleStartedBy) body.started_by_user_id = saleStartedBy;
     let payments: { payment_method: string; amount: number; reference: string | null }[] | null = null;
     if (splitTender) {
@@ -2004,6 +2081,7 @@ function PosTill() {
         setCreditOverrideReason('');
         setSplitTender(false);
         setAllocationOverride(false);
+        setPaymentMethod('cash');
         setLastSale({
           id: queued.id,
           reference: queued.local_receipt_number,
@@ -2101,6 +2179,8 @@ function PosTill() {
       setSplitTender(false);
       setAmountPaidNow('');
       setDepositMethod('cash');
+      // The next customer starts on Cash, never on the last customer's card or MoMo.
+      setPaymentMethod('cash');
       setLastSale({
         id: r.data.id,
         reference: r.data.reference,
@@ -2310,9 +2390,10 @@ function PosTill() {
             Close
           </button>
         </div>
+        <h1 className="sr-only">{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h1>
         <header className="tpos-top">
           <div className="tpos-top-copy">
-            <h1>{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h1>
+            <h2 className="tpos-page-title">{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h2>
             {tradeBanner ? <p className="muted">{tradeBanner}</p> : null}
             {cashierName || !online ? (
             <p className="muted">
@@ -3012,9 +3093,11 @@ function PosTill() {
             <label className="tpos-field tpos-customer pos-ui-customer">
               <span>
                 Customer
-                <a className="pos-new-customer" href="/customers" target="_blank" rel="noreferrer">
-                  + New customer
-                </a>
+                {canAddCustomer ? (
+                  <a className="pos-new-customer" href="/customers" target="_blank" rel="noreferrer">
+                    + New customer
+                  </a>
+                ) : null}
               </span>
               <select
                 value={customerId}
@@ -3038,6 +3121,7 @@ function PosTill() {
                 ))}
               </select>
             </label>
+            <CostCentrePick value={posCostCentreId} onChange={setPosCostCentreId} ariaLabel="POS cost centre" label="Cost centre (optional)" />
             <div className="pos-cart-scroll">
               {isPharmacy ? (
                 <label className="tpos-field tpos-customer">
@@ -3107,7 +3191,7 @@ function PosTill() {
               )}
               {cart.map((c) => {
                 const unit = groupUnitPrice(Number(c.selling_price));
-                const taxable = Math.max(0, Math.round(unit * c.quantity * 100) / 100);
+                const taxable = Math.max(0, Math.round((unit * c.quantity - offerOff(c.id)) * 100) / 100);
                 const lineAmounts = computeLineTaxAmounts(
                   taxable,
                   Number(c.tax_rate_pct) || 0,
@@ -3130,6 +3214,11 @@ function PosTill() {
                           <span className="tpos-cart-flag tpos-cart-flag-low">Low</span>
                         ) : null}
                         <span className="tpos-cart-unit">{money(unit)} each</span>
+                        {offers.byLine[c.id] ? (
+                          <span className="tpos-cart-offer">
+                            {offers.byLine[c.id].offer}: {money(offerOff(c.id))} off
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                     <div className="tpos-qty pos-ui-qty">
@@ -3142,9 +3231,9 @@ function PosTill() {
                       </button>
                       <input
                         type="number"
-                        min={1}
+                        min={c.weighed ? 0.001 : 1}
                         max={Math.max(0, Number(c.stock_qty) || 0)}
-                        step={1}
+                        step={c.weighed ? 0.001 : 1}
                         value={c.quantity}
                         onChange={(e) => {
                           if (e.target.value === '') return;
@@ -3152,7 +3241,7 @@ function PosTill() {
                           if (!Number.isFinite(n)) return;
                           setLineQty(c.id, n);
                         }}
-                        inputMode="numeric"
+                        inputMode={c.weighed ? 'decimal' : 'numeric'}
                         aria-label={`Quantity for ${c.name}`}
                       />
                       <button
@@ -3209,6 +3298,7 @@ function PosTill() {
                 customerName={customerName}
                 customerId={customerId}
                 online={online}
+                giftCards={industryCode === 'retail'}
                 formatMoney={money}
                 onHeld={() => clearCart()}
                 onResume={async (lines) => {

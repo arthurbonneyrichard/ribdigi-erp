@@ -329,6 +329,9 @@
 [data-theme="dark"] .rtill-offline,[data-theme="dark"] .rtill-offline-kitchen{background:rgba(255,255,255,.05);color:inherit;border-color:rgba(255,255,255,.14)}
 [data-theme="dark"] .rtill-offline button{background:transparent;border-color:rgba(255,255,255,.2)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .rtill-offline,:root:not([data-theme="light"]) .rtill-offline-kitchen{background:rgba(255,255,255,.05);color:inherit;border-color:rgba(255,255,255,.14)}}
+.main .rtill button.rtill-set{border:2px dashed var(--rt-accent)}
+.main .rtill .rtill-set-holds{text-align:left;font-size:12px;line-height:1.35;color:var(--rt-muted);overflow-wrap:anywhere}
+.main .rtill button.rtill-line-edit:disabled{opacity:1;cursor:default}
 /* Kitchen or Bar for each dish on the ticket */
 .main .rtill .rtill-station{grid-column:2 / -1;justify-self:start;display:inline-flex;gap:3px;padding:3px;border-radius:999px;border:1px solid var(--rt-line)}
 .main .rtill .rtill-station button{min-height:34px;min-width:0;margin:0;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--rt-muted);font-size:13px;font-weight:800;box-shadow:none;cursor:pointer}

@@ -18,7 +18,8 @@ export type ReceiptSource =
   | 'gym_sale'
   | 'fmcg_payment'
   | 'customer_payment'
-  | 'layaway_payment';
+  | 'layaway_payment'
+  | 'gift_card_sale';
 
 /** What the on-screen paper shows. */
 export type ReceiptView = {

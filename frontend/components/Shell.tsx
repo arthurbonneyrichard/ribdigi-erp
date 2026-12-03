@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { openCustomerDisplay } from '../lib/customerDisplay';
 import { industryHomePath } from '../lib/industryDashboard';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -49,6 +50,7 @@ import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
 import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
 import ThemeMenu from './ThemeMenu';
+import GlobalSearch from './GlobalSearch';
 import { StoreProvider } from '../lib/storeContext';
 import {
   ACTIVITY_EVENTS,
@@ -111,6 +113,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Units', '/inventory?tab=units', 'inventory'],
   ['Variants', '/inventory?tab=variants', 'inventory'],
   ['Stock levels', '/inventory?tab=whstock', 'inventory'],
+  ['Warehouse bins', '/inventory/bins', 'inventory'],
   ['Adjust stock', '/inventory?tab=adjust', 'inventory'],
   ['Stock transfer', '/inventory?tab=transfers', 'inventory'],
   ['Stock count', '/inventory?tab=counts', 'inventory'],
@@ -120,6 +123,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Batches', '/inventory?tab=batches', 'inventory'],
   ['Sales', '/sales', 'sales'],
   ['Customers', '/customers', 'sales'],
+  ['Leads and follow-ups', '/sales/crm', 'sales'],
   ['Gift cards', '/gift-cards', 'pos'],
   ['POS', '/pos', 'pos'],
   ['Suppliers', '/purchasing?tab=suppliers', 'purchasing'],
@@ -132,6 +136,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['History', '/purchasing?tab=history', 'purchasing'],
   ['Expenses', '/expenses', 'expenses'],
   ['Accounting', '/accounting', 'accounting'],
+  ['Cost centres and budgets', '/accounting/cost-centres', 'accounting'],
   ['Payment notice', '/billing', 'accounting'],
   ['Customer credit', '/credit?kind=receivable', 'credit'],
   ['Tax', '/tax', 'tax'],
@@ -149,6 +154,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Backup', '/backup', 'backup'],
   ['Online store', '/ecommerce', 'ecommerce'],
   ['Integrations', '/integrations', 'integrations'],
+  ['Automation rules', '/company/automation', 'company'],
   ['Security', '/security', 'security'],
   ['Printers', '/printers', 'printers'],
   ['AI Assistant', '/ai', 'ai'],
@@ -165,6 +171,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     ['Products', '/inventory?tab=products', 'inventory'],
     ['Categories and brands', '/inventory?tab=categories', 'inventory'],
     ['Stock levels', '/inventory?tab=whstock', 'inventory'],
+    ['Warehouse bins', '/inventory/bins', 'inventory'],
     ['Adjust stock', '/inventory?tab=adjust', 'inventory'],
     ['Stock count', '/inventory?tab=counts', 'inventory'],
     ['Stock transfer', '/inventory?tab=transfers', 'inventory'],
@@ -178,6 +185,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     items: [
       ['Sales', '/sales', 'sales'],
       ['Customers', '/customers', 'sales'],
+      ['Leads and follow-ups', '/sales/crm', 'sales'],
       ['Gift cards', '/gift-cards', 'pos'],
       ['POS', '/pos', 'pos'],
     ],
@@ -198,6 +206,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     items: [
       ['Expenses', '/expenses', 'expenses'],
       ['Accounting', '/accounting', 'accounting'],
+      ['Cost centres and budgets', '/accounting/cost-centres', 'accounting'],
       ['Payment notice', '/billing', 'accounting'],
       ['Customer credit', '/credit?kind=receivable', 'credit'],
       ['Tax', '/tax', 'tax'],
@@ -226,6 +235,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
       ['Subscription billing', '/company/billing', 'company'],
       ['Online store', '/ecommerce', 'ecommerce'],
       ['Integrations', '/integrations', 'integrations'],
+      ['Automation rules', '/company/automation', 'company'],
       ['Security', '/security', 'security'],
       ['Printers', '/printers', 'printers'],
       ['Backup', '/backup', 'backup'],
@@ -683,6 +693,10 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/inventory?tab=lowstock': 'd:alert',
   '/inventory?tab=expiry': 'd:calendar',
   '/sales': 'd:receipt',
+  '/sales/crm': 'd:users',
+  '/inventory/bins': 'd:box',
+  '/accounting/cost-centres': 'd:chart',
+  '/company/automation': 'd:check',
   '/pos': 'd:cart',
   '/purchasing?tab=suppliers': 'd:users',
   '/purchasing?tab=orders': 'd:receipt',
@@ -752,6 +766,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/bakery?tab=deliveries': 'fmcg',
   '/bakery?tab=trade': 'customers',
   '/bakery?tab=baking': 'inventory',
+  '/bakery?tab=production': 'd:check',
   '/bakery?tab=waste': 'audit',
   '/bakery?tab=safety': 'audit',
   '/bakery?tab=regulars': 'customers',
@@ -1094,6 +1109,20 @@ function KioskTopButton({ onStart }: { onStart: () => void }) {
   return (
     <button type="button" className="tpos-btn pos-top-drawer-btn" aria-label="Start kiosk mode" onClick={onStart}>
       Kiosk
+    </button>
+  );
+}
+
+/** Opens the screen that faces the customer, for a second monitor. */
+function PosCustomerScreenButton() {
+  return (
+    <button
+      type="button"
+      className="tpos-btn pos-top-drawer-btn"
+      aria-label="Open customer screen"
+      onClick={openCustomerDisplay}
+    >
+      Customer screen
     </button>
   );
 }
@@ -2352,6 +2381,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="pos-top-tools">
                   <PosShiftTopButton />
                   <PosReturnTopButton />
+                  <PosCustomerScreenButton />
                   <PosLockTopButton />
                   <PosDrawerTopControls />
                 </div>
@@ -2398,6 +2428,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
+            {!tillOnly && !kiosk ? <GlobalSearch /> : null}
             <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">

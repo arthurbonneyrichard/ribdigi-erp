@@ -430,6 +430,11 @@ class ProductPriceTier(Base):
     )
     min_qty: Mapped[float] = mapped_column(Numeric(14, 3), default=1)
     unit_price: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    # Optional season: the tier applies from valid_from through the end of valid_to's day.
+    valid_from: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Off by default: a tier is a wholesale price unless it is explicitly shared with the retail till.
+    applies_to_retail: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -621,6 +626,9 @@ class Expense(Base):
     branch_id: Mapped[str | None] = mapped_column(ForeignKey("branches.id"), nullable=True, index=True)
     department_id: Mapped[str | None] = mapped_column(
         ForeignKey("departments.id"), nullable=True, index=True
+    )
+    cost_centre_id: Mapped[str | None] = mapped_column(
+        ForeignKey("cost_centres.id"), nullable=True, index=True
     )
     status: Mapped[str] = mapped_column(String(30), default="pending", index=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -1015,6 +1023,9 @@ class SalesInvoice(Base):
     __tablename__ = "sales_invoices"
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number"),)
 
+    # Reporting tag for the revenue and cost-of-sales lines; never changes the amounts.
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True)
+
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
     invoice_number: Mapped[str] = mapped_column(String(50), index=True)
@@ -1361,6 +1372,39 @@ class JournalEntryLine(Base):
     debit: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     credit: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Optional tag for cost/profit-centre reporting. Never changes the books themselves.
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True, index=True)
+
+
+class CostCentre(Base):
+    """A part of the business whose income and costs are reported on their own."""
+
+    __tablename__ = "cost_centres"
+    __table_args__ = (UniqueConstraint("tenant_id", "code"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    code: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str] = mapped_column(String(150))
+    kind: Mapped[str] = mapped_column(String(10), default="cost")  # cost | profit
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AccountBudget(Base):
+    """A year's monthly budget for one income/expense account, optionally for one cost centre.
+    No cost centre means the whole company."""
+
+    __tablename__ = "account_budgets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True)
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True, index=True)
+    monthly: Mapped[list] = mapped_column(JSON, default=list)  # 12 amounts, January first
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class CashTransfer(Base):
@@ -1628,6 +1672,14 @@ class SalesOrder(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     delivery_note_number: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     sales_channel: Mapped[str] = mapped_column(String(20), default="wholesale")
+    # Who is taking the goods out, shown on the delivery note.
+    driver_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    vehicle_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    dispatch_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Proof of delivery: who signed for the goods. Recorded once, after delivery.
+    pod_received_by: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    pod_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pod_recorded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -1772,6 +1824,9 @@ class PurchaseReturnItem(Base):
 class PurchaseInvoice(Base):
     __tablename__ = "purchase_invoices"
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number"),)
+
+    # Reporting tag on the stock-bought (inventory) line; shown as "purchases" in a centre's summary.
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -2691,6 +2746,10 @@ class Prescription(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     dispensed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Repeat fills the prescriber allowed. Each refill reopens the prescription once.
+    refills_allowed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    refills_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_refill_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class PrescriptionItem(Base):
@@ -2705,6 +2764,160 @@ class PrescriptionItem(Base):
     qty_dispensed: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     dosage_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class WarehouseBin(Base):
+    """A shelf/rack position inside one warehouse."""
+
+    __tablename__ = "warehouse_bins"
+    __table_args__ = (UniqueConstraint("tenant_id", "warehouse_id", "code"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), index=True)
+    code: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WarehouseBinStock(Base):
+    """How much of a product sits in a bin. Warehouse stock stays the source of truth."""
+
+    __tablename__ = "warehouse_bin_stocks"
+    __table_args__ = (UniqueConstraint("tenant_id", "bin_id", "product_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    bin_id: Mapped[str] = mapped_column(ForeignKey("warehouse_bins.id"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    quantity: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
+
+
+class UserDashboardPref(Base):
+    """Which dashboard widgets a person wants, and in what order."""
+
+    __tablename__ = "user_dashboard_prefs"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    widgets: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CrmLead(Base):
+    """A possible customer being followed up. Won leads become a customer (Party)."""
+
+    __tablename__ = "crm_leads"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    company_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="other")
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new contacted qualified proposal won lost
+    expected_value: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    next_follow_up: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lost_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True, index=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CrmInteraction(Base):
+    """A call, visit, message or note about a lead or an existing customer."""
+
+    __tablename__ = "crm_interactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    lead_id: Mapped[str | None] = mapped_column(ForeignKey("crm_leads.id"), nullable=True, index=True)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    summary: Mapped[str] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class AutomationRule(Base):
+    """A company-defined alert: when a condition holds, notify these roles (with a cooldown)."""
+
+    __tablename__ = "automation_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    trigger: Mapped[str] = mapped_column(String(40), index=True)
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    recipient_roles: Mapped[list] = mapped_column(JSON, default=list)
+    cooldown_hours: Mapped[int] = mapped_column(Integer, default=24)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AutomationRun(Base):
+    """One evaluation of a rule: what it found, what it did, or why it failed."""
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    rule_id: Mapped[str] = mapped_column(ForeignKey("automation_rules.id"), index=True)
+    source: Mapped[str] = mapped_column(String(12))  # schedule | manual | preview
+    status: Mapped[str] = mapped_column(String(12), index=True)  # notified | unchanged | nothing | failed | preview
+    matched_count: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class PharmacyMedicineProfile(Base):
+    """Medicine master data for one product (generic/active ingredient/strength, control class)."""
+
+    __tablename__ = "pharmacy_medicine_profiles"
+    __table_args__ = (UniqueConstraint("tenant_id", "product_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    generic_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    brand_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    active_ingredient: Mapped[str | None] = mapped_column(String(150), nullable=True, index=True)
+    dosage_form: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    strength: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    manufacturer: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    storage_requirements: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    control_class: Mapped[str] = mapped_column(String(20), default="none")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PharmacyControlledEntry(Base):
+    """Append-only register line: every dispense of a controlled medicine."""
+
+    __tablename__ = "pharmacy_controlled_entries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    prescription_id: Mapped[str] = mapped_column(ForeignKey("prescriptions.id"), index=True)
+    rx_number: Mapped[str] = mapped_column(String(50))
+    prescriber_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    quantity: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
+    dispensed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
 class BatchHold(Base):
@@ -3330,6 +3543,7 @@ class EcommerceStorefront(Base):
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     banner_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     favicon_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    site_design: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     reservation_minutes: Mapped[int] = mapped_column(Integer, default=30)
     preview_token: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -3964,6 +4178,40 @@ class BakeryBatch(Base):
     best_before: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class BakeryProductionOrder(Base):
+    """A planned bake: what, how much, when, who. Completing it runs the real bake."""
+
+    __tablename__ = "bakery_production_orders"
+    __table_args__ = (UniqueConstraint("tenant_id", "order_number", name="uq_bakery_prod_order_number"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    order_number: Mapped[str] = mapped_column(String(40))
+    recipe_id: Mapped[str] = mapped_column(ForeignKey("bakery_recipes.id"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    planned_date: Mapped[date] = mapped_column(Date, index=True)
+    planned_batches: Mapped[float] = mapped_column(Numeric(14, 3))
+    planned_qty: Mapped[float] = mapped_column(Numeric(14, 3))
+    status: Mapped[str] = mapped_column(String(20), default="planned", index=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    actual_qty: Mapped[float | None] = mapped_column(Numeric(14, 3), nullable=True)
+    yield_pct: Mapped[float | None] = mapped_column(Numeric(7, 2), nullable=True)
+    labour_minutes: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    labour_cost: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    ingredient_cost: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    qc_status: Mapped[str] = mapped_column(String(10), default="none")
+    qc_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    batch_id: Mapped[str | None] = mapped_column(ForeignKey("bakery_batches.id"), nullable=True, index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    oven: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    oven_start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    oven_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class BakeryItemSettings(Base):
@@ -6237,6 +6485,8 @@ class HrmPayrollRun(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
     run_number: Mapped[str] = mapped_column(String(40))
     period: Mapped[str] = mapped_column(String(7), index=True)
+    # Reporting tag for the wage and employer-SSNIT cost lines; never changes amounts.
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     gross: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     net: Mapped[float] = mapped_column(Numeric(14, 2), default=0)

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import FormModal from '../../../components/FormModal';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
+import RetailScaleSettings from '../../../components/RetailScaleSettings';
 import RestaurantTicketDelivery from '../../../components/RestaurantTicketDelivery';
 import TillPrinterSettings from '../../../components/TillPrinterSettings';
 import { openReceiptPrintWindow } from '../../../lib/posReceiptPrint';
@@ -45,6 +46,7 @@ export default function PrinterSettingsPage() {
   const [stores, setStores] = useState<{ id: string; name: string }[]>([]);
   const [hideStoreUx, setHideStoreUx] = useState(false);
   const [industry, setIndustry] = useState<string | null>(null);
+  const [canSetScale, setCanSetScale] = useState(false);
   const [purposeOptions, setPurposeOptions] = useState<string[]>(() => printerPurposesForIndustry(null));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -87,6 +89,11 @@ export default function PrinterSettingsPage() {
       const savedIndustry = (me.data?.industry as string | null | undefined) || null;
       const options = resolvePrinterPurposes(savedIndustry, caps.data?.purposes || null);
       setIndustry(savedIndustry);
+      const grants = ((me.data as { permissions?: Record<string, string[]> })?.permissions || {}) as Record<string, string[]>;
+      setCanSetScale(
+        normalizeIndustry(savedIndustry) === 'retail'
+          && [...(grants.pos || []), ...(grants['*'] || [])].some((x) => x === 'approve' || x === '*'),
+      );
       setPurposeOptions(options);
       setRows(
         (printers.data || []).filter((row: Printer) => printerRowVisible(row.purposes, options))
@@ -528,6 +535,7 @@ export default function PrinterSettingsPage() {
         </label>
       </div>
       <TillPrinterSettings printers={rows} />
+      {canSetScale ? <RetailScaleSettings /> : null}
       {restaurantPrint ? (
         <div className="card">
           <section className="rdesk" aria-label="Kitchen and bar orders setting">

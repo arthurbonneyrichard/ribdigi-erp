@@ -1,0 +1,18 @@
+.cdisp{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:#003d1f;color:#fff}
+.cdisp header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 28px;border-bottom:3px solid #4ab012}
+.cdisp h1{margin:0;font-size:clamp(22px,3.4vw,40px);color:#fff;overflow-wrap:anywhere}
+.cdisp header button{margin:0;padding:8px 14px;border-radius:999px;border:1px solid #ffffff55;background:transparent;color:#fff;font-weight:700;cursor:pointer}
+.cdisp ul{flex:1;overflow:auto;margin:0;padding:8px 28px;list-style:none}
+.cdisp li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid #ffffff26;font-size:clamp(18px,2.6vw,30px)}
+.cdisp li:first-child{color:#c8e86a}
+.cdisp li span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.cdisp li small{font-size:.65em;color:#cde8d3}
+.cdisp li b{white-space:nowrap}
+.cdisp footer{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:20px 28px;background:#c8e86a;color:#003d1f}
+.cdisp footer span{font-size:clamp(20px,3vw,34px);font-weight:700}
+.cdisp footer strong{font-size:clamp(40px,8vw,96px);line-height:1;font-variant-numeric:tabular-nums}
+.cdisp-paid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px}
+.cdisp-paid p{margin:0;font-size:clamp(34px,7vw,80px);font-weight:800}
+.cdisp-paid strong{font-size:clamp(40px,8vw,96px);color:#c8e86a}
+.cdisp-paid em{font-style:normal;font-size:clamp(24px,4vw,48px);background:#ffd257;color:#10211b;border-radius:16px;padding:10px 24px}
+.cdisp-paid small{font-size:20px;color:#cde8d3}

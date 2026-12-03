@@ -15,7 +15,9 @@ import { moduleEnabledForTenant } from '../../../lib/industryModules';
 import { whereWords as deskWhere } from '../../../lib/restaurantDesk';
 import { sentWhere } from '../../../lib/restaurantStations';
 import KitchenPrintTool from './KitchenPrintTool';
+import RestaurantCombos from '../../../components/RestaurantCombos';
 import RestaurantHappyHours from '../../../components/RestaurantHappyHours';
+import RestaurantTableCodes from '../../../components/RestaurantTableCodes';
 import RestaurantTicketDelivery from '../../../components/RestaurantTicketDelivery';
 import './restaurant-desk.css';
 
@@ -2314,6 +2316,8 @@ export default function RestaurantPage() {
             </div>
           </div>
 
+          <RestaurantTableCodes />
+
           {addingTable ? (
             <form className="rd-panel rd-form-grid" onSubmit={async (event) => {
               await createTable(event);
@@ -3081,6 +3085,7 @@ export default function RestaurantPage() {
           </form>
           </details>
           <RestaurantTicketDelivery />
+          <RestaurantCombos dishes={menuItems.map((row) => ({ id: String(row.id), name: String(row.name || ''), price: Number(row.selling_price || 0) }))} />
           <RestaurantHappyHours dishes={menuItems.map((row) => ({ id: String(row.id), name: String(row.name || '') }))} />
           <details className="rd-panel rd-domain">
             <summary>

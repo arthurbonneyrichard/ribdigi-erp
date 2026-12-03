@@ -9,13 +9,19 @@ here: the guest pays when they collect, on delivery, or at the table.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
-from app import site_favicon as _site_favicon
 from app import restaurant as rs
+from app import site_favicon as _site_favicon
+from app.barcodes import render_qr_png
+from app.config import settings
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 
 MAX_LINES = 30
@@ -173,13 +179,79 @@ class _SiteOrder:
             setattr(self, key, value)
 
 
+# ---------------------------------------------------------------- ordering from the table
+
+# Orders from one table that staff have not sent yet. Past this, somebody is playing with the code.
+MAX_WAITING_PER_TABLE = 5
+
+
+def table_token(tenant_id: str, table_id: str) -> str:
+    """What a table's QR code carries. Signed, so a guest cannot make one up for another table."""
+    secret = (settings.JWT_SECRET_KEY or "").encode()
+    mark = hmac.new(secret, f"table:{tenant_id}:{table_id}".encode(), hashlib.sha256).hexdigest()[:20]
+    return f"{table_id}.{mark}"
+
+
+async def _table_for_token(db: AsyncSession, tenant: m.Tenant, token: str) -> m.RestaurantTable:
+    table_id, _, _mark = str(token or "").partition(".")
+    table = None
+    if table_id and hmac.compare_digest(table_token(tenant.id, table_id).encode(), str(token).encode()):
+        table = await db.get(m.RestaurantTable, table_id)
+    if table is None or table.tenant_id != tenant.id or not table.is_active:
+        raise HTTPException(status_code=404, detail="This table code is no longer in use. Please ask a member of staff.")
+    return table
+
+
+async def site_table(db: AsyncSession, slug: str, token: str) -> dict:
+    tenant, _booking, ordering_open = await _site_tenant(db, slug)
+    if not ordering_open:
+        raise HTTPException(status_code=404, detail="Online food orders are closed")
+    table = await _table_for_token(db, tenant, token)
+    return {"code": table.code}
+
+
+async def table_qr_codes(db: AsyncSession, tenant_id: str, *, user_id: str | None) -> dict:
+    """One QR per table for staff to print."""
+    tenant = await db.get(m.Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    base = (settings.FRONTEND_URL or "http://localhost:3000").rstrip("/")
+    tables = []
+    for row in await rs.list_tables(db, tenant_id, user_id=user_id):
+        if not row.is_active:
+            continue
+        url = f"{base}/order/{tenant.slug}?table={table_token(tenant.id, row.id)}"
+        png = render_qr_png(url, box_size=8, border=3)
+        tables.append({"id": row.id, "code": row.code, "url": url, "qr": "data:image/png;base64," + base64.b64encode(png).decode("ascii")})
+    return {"ordering_open": rs._online_orders_open(tenant), "company_name": tenant.company_name, "tables": tables}
+
+
 async def create_site_order(db: AsyncSession, slug: str, payload) -> m.RestaurantOrder:
     tenant, _booking, ordering_open = await _site_tenant(db, slug)
     if not ordering_open:
         raise HTTPException(status_code=404, detail="Online food orders are closed")
-    name = require_honest_narrative(payload.customer_name, label="name", max_length=180)
+    table = await _table_for_token(db, tenant, payload.table) if payload.table else None
+    if table is not None:
+        waiting = [
+            row for row in (
+                await db.execute(
+                    select(m.RestaurantOrder.notes).where(
+                        m.RestaurantOrder.tenant_id == tenant.id,
+                        m.RestaurantOrder.table_id == table.id,
+                        m.RestaurantOrder.status == "open",
+                    )
+                )
+            ).scalars() if rs.channel_for_order(row)
+        ]
+        if len(waiting) >= MAX_WAITING_PER_TABLE:
+            raise HTTPException(status_code=429, detail="This table already has orders waiting. Please ask a member of staff.")
+    name = (
+        require_honest_narrative(payload.customer_name, label="name", max_length=180)
+        if payload.customer_name
+        else f"Table {table.code}"
+    )
     picked = await _public_lines(db, tenant, payload.lines)
-    service = "delivery" if payload.service == "delivery" else "takeaway"
+    service = "dine_in" if table is not None else "delivery" if payload.service == "delivery" else "takeaway"
     address = None
     if service == "delivery":
         address = optional_honest_narrative(payload.delivery_address, label="delivery address")
@@ -190,6 +262,8 @@ async def create_site_order(db: AsyncSession, slug: str, payload) -> m.Restauran
         db,
         tenant.id,
         _SiteOrder(
+            store_id=table.store_id if table is not None else None,
+            table_id=table.id if table is not None else None,
             service_mode=service,
             payment_method=method,
             customer_name=name,
@@ -246,7 +320,7 @@ async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
         "order_number": order.order_number,
         "status": order.status,
         "status_words": TRACK_WORDS.get(order.status, order.status),
-        "service": "delivery" if order.service_mode == "delivery" else "pickup",
+        "service": {"delivery": "delivery", "dine_in": "table"}.get(order.service_mode, "pickup"),
         "total_amount": money_json(order.total_amount),
         "delivery_status": order.delivery_status,
         "delivery_words": DELIVERY_WORDS.get(order.delivery_status or "", ""),

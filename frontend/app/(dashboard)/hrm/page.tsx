@@ -13,6 +13,7 @@ import { getMe } from '../../../lib/meCache';
 import { hrTabAllowed } from '../../../lib/tenantNav';
 import DeskDashboard from '../../../components/DeskDashboard';
 import DeskIcon from '../../../components/DeskIcon';
+import CostCentrePick from '../../../components/CostCentrePick';
 import { MyMore, PEOPLE_WORK_SCREENS, PeopleWork } from './PeopleWork';
 import { MyClock, TIME_SCREENS, TimeWork } from './TimeWork';
 import LeavePay from './LeavePay';
@@ -261,6 +262,7 @@ function HrmDesk() {
   const [marks, setMarks] = useState<Row[]>([]);
   const [runs, setRuns] = useState<Row[]>([]);
   const [period, setPeriod] = useState(thisMonth());
+  const [runCentreId, setRunCentreId] = useState('');
   const [openRun, setOpenRun] = useState('');
   const [report, setReport] = useState<Row | null>(null);
   const [settings, setSettings] = useState<Row | null>(null);
@@ -1064,7 +1066,8 @@ function HrmDesk() {
             <Head title="Draw up a month" />
             <div className="hr-row">
               <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Payroll month" style={{ maxWidth: 200 }} />
-              <button type="button" className="hr-primary" disabled={busy || !period} onClick={() => void run('/hrm/payroll', { period }, 'Payroll drawn up')}>Draw up payroll</button>
+              <CostCentrePick value={runCentreId} onChange={setRunCentreId} ariaLabel="Payroll cost centre" />
+              <button type="button" className="hr-primary" disabled={busy || !period} onClick={() => void run('/hrm/payroll', { period, ...(runCentreId ? { cost_centre_id: runCentreId } : {}) }, 'Payroll drawn up')}>Draw up payroll</button>
             </div>
             <p className="hr-muted">Check the SSNIT and PAYE rates under Settings against the current official tables before you approve.</p>
           </section>

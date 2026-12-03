@@ -73,6 +73,76 @@ async def test_layaway_holds_goods_and_money_until_paid_in_full(client, db_sessi
 
 
 @pytest.mark.asyncio
+async def test_layaway_cash_is_expected_in_the_cashiers_drawer(client, db_session):
+    ac, seed = client
+    h = await _admin(ac, seed)
+    product = seed["p1"]
+    product.stock_qty = 10
+    product.selling_price = 100
+    await db_session.commit()
+    session_id = await _fresh_shift(ac, h)  # opens with 100 in the drawer
+
+    async def drawer() -> float:
+        res = await ac.get("/api/v1/pos/sessions/current", headers=h)
+        return round(float(res.json()["data"]["expected_cash"]), 2)
+
+    assert await drawer() == 100
+    opened = await ac.post(
+        "/api/v1/pos/layaways",
+        headers=h,
+        json={"customer_name": "Efua", "phone": "+233241234500", "items": [{"product_id": product.id, "quantity": 2}], "deposit": 50},
+    )
+    assert opened.status_code == 200, opened.text
+    lay = opened.json()["data"]
+    assert await drawer() == 150
+    by_card = await ac.post(f"/api/v1/pos/layaways/{lay['id']}/payments", headers=h, json={"amount": 20, "method": "card"})
+    assert by_card.status_code == 200, by_card.text
+    assert await drawer() == 150  # card money is not in the drawer
+
+    cancelled = await ac.post(
+        f"/api/v1/pos/layaways/{lay['id']}/cancel", headers=h, json={"reason": "Changed their mind", "keep": 10}
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert await drawer() == 90  # 70 paid, 10 kept, 60 handed back in cash
+    moves = (await db_session.execute(select(m.PosCashMovement).where(m.PosCashMovement.session_id == session_id))).scalars().all()
+    assert sorted((mv.movement_type, float(mv.amount)) for mv in moves) == [("cash_in", 50.0), ("cash_out", 60.0)]
+
+
+@pytest.mark.asyncio
+async def test_layaway_refund_bigger_than_the_drawer_says_what_to_do(client, db_session):
+    ac, seed = client
+    h = await _admin(ac, seed)
+    product = seed["p1"]
+    product.stock_qty = 5
+    product.selling_price = 500
+    await db_session.commit()
+    await _fresh_shift(ac, h)  # opens with 100 in the drawer
+    lay = (
+        await ac.post(
+            "/api/v1/pos/layaways",
+            headers=h,
+            json={"customer_name": "Kojo", "phone": "+233241234501", "items": [{"product_id": product.id, "quantity": 1}], "deposit": 200, "deposit_method": "card"},
+        )
+    ).json()["data"]
+    url = f"/api/v1/pos/layaways/{lay['id']}/cancel"
+    refused = await ac.post(url, headers=h, json={"reason": "Changed their mind"})
+    assert refused.status_code == 409, refused.text
+    assert "cash in" in refused.json()["detail"]
+    await db_session.refresh(product)
+    assert float(product.stock_qty) == 4  # nothing changed: still set aside
+    session_id = (await ac.get("/api/v1/pos/sessions/current", headers=h)).json()["data"]["session_id"]
+    added = await ac.post(
+        f"/api/v1/pos/sessions/{session_id}/movements",
+        headers=h,
+        json={"movement_type": "cash_in", "amount": 100, "reason": "From the safe for a refund"},
+    )
+    assert added.status_code == 200, added.text
+    done = await ac.post(url, headers=h, json={"reason": "Changed their mind"})
+    assert done.status_code == 200, done.text
+    assert done.json()["data"]["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_cancelled_layaway_puts_goods_back_and_keeps_only_the_fee(client, db_session):
     ac, seed = client
     h = await _admin(ac, seed)
