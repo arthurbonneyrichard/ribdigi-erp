@@ -473,7 +473,18 @@ async def job_run_integrity_checks() -> dict:
     return await _for_each_tenant(work)
 
 
+async def job_scan_activity_controls() -> dict:
+    """Raise review alerts for each company. Never acts against anyone."""
+    from app import controls as controls_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await controls_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "scan_activity_controls": job_scan_activity_controls,
     "run_integrity_checks": job_run_integrity_checks,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,

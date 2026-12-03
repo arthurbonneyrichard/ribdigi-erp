@@ -2903,6 +2903,57 @@ class IdempotencyRecord(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class ControlSetting(Base):
+    """A company's review thresholds and approval limits."""
+
+    __tablename__ = "control_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_control_settings_tenant"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    values: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlert(Base):
+    """Activity worth a second look. A prompt for review, not a finding of wrongdoing."""
+
+    __tablename__ = "control_alerts"
+    __table_args__ = (UniqueConstraint("tenant_id", "dedupe_key", name="uq_control_alert_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    rule: Mapped[str] = mapped_column(String(40), index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(160))
+    severity: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | reviewing | closed
+    outcome: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    detail: Mapped[str] = mapped_column(Text)
+    entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    subject_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlertDecision(Base):
+    """One review step on an alert. Rows are only ever added."""
+
+    __tablename__ = "control_alert_decisions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    alert_id: Mapped[str] = mapped_column(ForeignKey("control_alerts.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class PharmacyMedicineProfile(Base):
     """Medicine master data for one product (generic/active ingredient/strength, control class)."""
 

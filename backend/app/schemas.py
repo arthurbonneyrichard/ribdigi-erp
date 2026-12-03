@@ -4343,6 +4343,7 @@ JobNameValue = Annotated[
         "send_gym_renewal_reminders",
         "run_automation_rules",
         "run_integrity_checks",
+        "scan_activity_controls",
     ],
     BeforeValidator(coerce_package_code_value),
 ]

@@ -532,6 +532,9 @@ api.include_router(automation_api_mod.router)
 from app import integrity_api as integrity_api_mod  # noqa: E402
 
 api.include_router(integrity_api_mod.router)
+from app import controls_api as controls_api_mod  # noqa: E402
+
+api.include_router(controls_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)
@@ -6330,6 +6333,10 @@ async def adjust(
         user_id=claims["sub"],
         warehouse_id=payload.warehouse_id or None,
     )
+    if money_json(payload.quantity) < 0:
+        from app import controls as controls_svc
+
+        await controls_svc.require_stock_write_off(db, claims, product_id, abs(money_json(payload.quantity)))
     product = await apply_stock_change(
         db,
         tenant_id=claims["tenant_id"],
@@ -6513,6 +6520,12 @@ async def stock_out(
         user_id=claims["sub"],
         warehouse_id=payload.warehouse_id,
     )
+    if ref not in {"sale", "transfer"}:
+        from app import controls as controls_svc
+
+        await controls_svc.require_stock_write_off(
+            db, claims, payload.product_id, money_json(payload.quantity), unit_id=payload.unit_id
+        )
     result = await catalog_svc.stock_out_with_batch(
         db,
         tenant_id=claims["tenant_id"],
@@ -12354,6 +12367,15 @@ async def pos_sale_return(
         refund_method=payload.refund_method,
         notes=payload.notes,
     )
+    from app import controls as controls_svc
+
+    try:
+        await controls_svc.require_within_limit(
+            db, claims, "refund_limit", money_json(ret.total_amount), "refund"
+        )
+    except HTTPException:
+        await db.rollback()
+        raise
     await db.commit()
     data = await serialize_return(db, ret)
     session = await db.get(m.PosSession, ret.session_id) if ret.session_id else None
@@ -14044,7 +14066,11 @@ async def create_journal(
     db: AsyncSession = Depends(get_db),
 ):
     from app import accounting as accounting_svc
+    from app import controls as controls_svc
 
+    await controls_svc.require_within_limit(
+        db, claims, "journal_limit", sum(money_json(ln.debit or 0) for ln in payload.lines), "journal entry"
+    )
     entry = await accounting_svc.post_journal_entry(
         db,
         tenant_id=claims["tenant_id"],
