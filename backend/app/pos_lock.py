@@ -62,6 +62,7 @@ OPERATOR_PATHS = (
     f"{API}/restaurant/till/",
     f"{API}/hotel/momo",
     f"{API}/bakery/till/momo",
+    f"{API}/gift-cards/sell",
 )
 OPERATOR_EXACT_PATHS = (f"{API}/me",)
 
@@ -69,6 +70,7 @@ OPERATOR_EXACT_PATHS = (f"{API}/me",)
 # open: the sign-out screen closes it from outside the till, under the cashier's own login.
 _LOCKED_WRITES = (
     re.compile(rf"^{API}/pos/sales(/[^/]+/returns)?$"),
+    re.compile(rf"^{API}/gift-cards/sell$"),
     re.compile(rf"^{API}/pos/sessions/open$"),
     re.compile(rf"^{API}/pos/sessions/[^/]+/(movements|opening-cash|drawer/open)$"),
     re.compile(rf"^{API}/restaurant/orders/[^/]+/complete$"),
@@ -109,6 +111,7 @@ _TILL_ONLY_READ_PREFIXES = (
     f"{API}/tax/rates",
     f"{API}/restaurant/tables",
     f"{API}/restaurant/modifiers",
+    f"{API}/restaurant/combos",
     f"{API}/restaurant/recipes",
     f"{API}/restaurant/sold-out",
 )

@@ -1538,6 +1538,12 @@ async def enqueue_restaurant_prep_prints(
         ).scalars()
     }
     extras: dict[str, list[str]] = {}
+    from app import restaurant_combos
+
+    for line in lines:
+        combo = restaurant_combos.combo_for_line(order.notes, line.id)
+        if combo:
+            extras.setdefault(line.id, []).append(combo[1])
     for mod in (
         await db.execute(
             select(m.RestaurantOrderModifier).where(

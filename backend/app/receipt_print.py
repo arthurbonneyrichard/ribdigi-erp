@@ -31,6 +31,7 @@ MAX_TERMINALS = 200
 SOURCE_MODULES: dict[str, tuple[str, ...]] = {
     "pos_sale": ("pos",),
     "layaway_payment": ("pos",),
+    "gift_card_sale": ("pos",),
     "restaurant_order": ("restaurant",),
     "bakery_sale": ("bakery",),
     "bakery_order_payment": ("bakery",),
@@ -228,6 +229,15 @@ async def _b_pos_sale(db, tenant, source_id):
     )
 
 
+def _dish_name(notes: str | None, line: Any, names: dict[str, str]) -> str:
+    """The set a dish came with goes first, so it still reads on narrow paper."""
+    from app import restaurant_combos
+
+    name = names.get(line.product_id, "Item")
+    combo = restaurant_combos.combo_for_line(notes, line.id)
+    return f"{combo[1]}: {name}" if combo else name
+
+
 async def _b_restaurant_order(db, tenant, source_id):
     from app import restaurant as restaurant_svc
 
@@ -252,7 +262,7 @@ async def _b_restaurant_order(db, tenant, source_id):
     receipt.update(
         customer_name=order.customer_name,
         cashier_name=await _name_of(db, m.User, tenant.id, order.completed_by, "full_name"),
-        items=[_item(names.get(x.product_id, "Item"), x.quantity, x.line_total) for x in lines],
+        items=[_item(_dish_name(order.notes, x, names), x.quantity, x.line_total) for x in lines],
         subtotal=subtotal,
         # What sits between the dishes and the bill: tax and service, after any discount.
         tax=money_json(max(0.0, round(total - subtotal + discount, 2))),
@@ -424,6 +434,47 @@ async def _b_layaway_payment(db, tenant, source_id):
     return receipt
 
 
+async def _b_gift_card_sale(db, tenant, source_id):
+    from app import loyalty_gift
+
+    card = await _owned(db, m.GiftCard, tenant.id, source_id, "Gift card")
+    entry = (
+        await db.execute(
+            select(m.JournalEntry).where(
+                m.JournalEntry.tenant_id == tenant.id,
+                m.JournalEntry.source_type == loyalty_gift.SALE_SOURCE,
+                m.JournalEntry.source_id == card.id,
+                m.JournalEntry.status == "posted",
+            )
+        )
+    ).scalar_one_or_none()
+    if entry is None:
+        raise _not_paid()
+    # The shop whose till sold it, so the slip goes to that shop's printer and not every printer.
+    shift_store = (
+        await db.execute(
+            select(m.PosSession.store_id)
+            .where(
+                m.PosSession.tenant_id == tenant.id,
+                m.PosSession.user_id == entry.created_by,
+                m.PosSession.opened_at <= entry.created_at,
+            )
+            .order_by(m.PosSession.opened_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    store = await _store(db, tenant.id, shift_store)
+    receipt = _base(tenant, store, reference=card.code, created_at=card.created_at, title="GIFT CARD")
+    receipt["cashier_name"] = await _name_of(db, m.User, tenant.id, entry.created_by, "full_name")
+    method = next(
+        (key for key, word in loyalty_gift.SALE_METHODS.items() if f"({word})" in (entry.description or "")), "cash"
+    )
+    _payment_only(receipt, what="Gift card", amount=entry.total_debit, method=method)
+    note = f"Pay with this code: {card.code}"
+    receipt["print_footer"] = f"{note}. {receipt['print_footer']}" if receipt.get("print_footer") else note
+    return receipt
+
+
 _BUILDERS = {
     "pos_sale": _b_pos_sale,
     "restaurant_order": _b_restaurant_order,
@@ -437,6 +488,7 @@ _BUILDERS = {
     "fmcg_payment": _b_fmcg_payment,
     "customer_payment": _b_customer_payment,
     "layaway_payment": _b_layaway_payment,
+    "gift_card_sale": _b_gift_card_sale,
 }
 
 

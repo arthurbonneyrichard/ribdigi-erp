@@ -543,7 +543,7 @@ export default function Page() {
         <option value="active">Active only</option>
         <option value="inactive">Inactive only</option>
       </select>
-      <div className={restaurantOps ? 'list-table-wrap rest-tax-table' : undefined}>
+      <div className={restaurantOps ? 'list-table-wrap rest-tax-table' : 'phone-scroll'}>
       <table className="table">
         {restaurantOps ? (
           <colgroup>

@@ -410,6 +410,7 @@ async def bake(
     batches: float,
     user_id: str | None,
     notes: str | None = None,
+    made_qty: float | None = None,
 ) -> m.BakeryBatch:
     """Bake: ingredients leave stock, finished goods arrive, and the item's cost follows the flour.
     With a shelf life set, the bake gets its best-before date."""
@@ -438,7 +439,10 @@ async def bake(
             status_code=409,
             detail={"code": "INGREDIENT_SHORT", "message": f"Not enough to bake this: {names}", "short": short},
         )
-    made = _qty(float(recipe.yield_qty) * float(batches))
+    # A production order passes what really came out of the oven; otherwise the recipe yield.
+    made = _qty(made_qty) if made_qty is not None else _qty(float(recipe.yield_qty) * float(batches))
+    if made <= 0:
+        raise HTTPException(status_code=422, detail="A bake must make something")
     conf = await items_svc.settings_for(db, tenant_id, recipe.product_id)
     today = await bakery_today(db, tenant_id)
     row = m.BakeryBatch(

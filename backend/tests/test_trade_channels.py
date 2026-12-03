@@ -23,13 +23,13 @@ async def _super(ac, seed):
 
 def test_customer_industries_are_the_seven_desks():
     # Wholesale came back on 13 Nov 2026, on the retail desk.
-    assert VALID_INDUSTRIES == frozenset({"retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm"})
+    assert VALID_INDUSTRIES == frozenset({"retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm", "pharmacy"})
     assert "retail_wholesale" not in VALID_INDUSTRIES
     assert canonicalize_industry("Retail + Wholesale") is None
     assert canonicalize_industry("hospitality") == "hotel"
     with pytest.raises(Exception):
         normalize_industry("RETAIL_WHOLESALE")
-    assert PROVISION_INDUSTRIES == ("retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm")
+    assert PROVISION_INDUSTRIES == ("retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm", "pharmacy")
     assert default_sales_channel("retail", source="invoice") == "retail"
     assert default_sales_channel("retail", source="pos") == "retail"
 

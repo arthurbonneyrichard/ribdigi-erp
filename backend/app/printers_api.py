@@ -208,6 +208,7 @@ ReceiptSource = Literal[
     "fmcg_payment",
     "customer_payment",
     "layaway_payment",
+    "gift_card_sale",
 ]
 
 # The hotel request each hotel receipt belongs to, for the hotel staff job rules.

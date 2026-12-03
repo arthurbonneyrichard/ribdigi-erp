@@ -3,6 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  STORE_DESIGN_MESSAGE,
+  STORE_READY_MESSAGE,
+  storeDesignClass,
+  storeDesignVars,
+  whatsappLink,
+  type StoreDesign,
+} from '../../lib/storeDesign';
 import { cartToken, storefrontAssetUrl, storefrontFetch, storefrontHref } from '../../lib/storefrontApi';
 
 export type StorefrontMeta = {
@@ -21,6 +29,7 @@ export type StorefrontMeta = {
   has_logo?: boolean;
   has_banner?: boolean;
   has_favicon?: boolean;
+  design?: StoreDesign;
 };
 
 type ShellContext = {
@@ -51,7 +60,21 @@ export function previewHref(href: string) {
 
 export default function StorefrontShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [meta, setMeta] = useState<StorefrontMeta>({});
+  const [loaded, setMeta] = useState<StorefrontMeta>({});
+  const [draft, setDraft] = useState<StoreDesign | null>(null);
+  // In the staff preview the Design tab sends each choice here, so it shows at once.
+  const meta = useMemo(() => (draft && loaded.preview ? { ...loaded, design: draft } : loaded), [loaded, draft]);
+
+  useEffect(() => {
+    if (window.parent === window) return;
+    const onDesign = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== window.parent) return;
+      if (e.data?.type === STORE_DESIGN_MESSAGE) setDraft(e.data.design);
+    };
+    window.addEventListener('message', onDesign);
+    window.parent.postMessage({ type: STORE_READY_MESSAGE }, window.location.origin);
+    return () => window.removeEventListener('message', onDesign);
+  }, []);
   const [cartCount, setCartCount] = useState(0);
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState('');
@@ -104,6 +127,7 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
   // Blank until the store loads, so a shopper never sees a generic name flash before the shop's own name.
   const company = meta.company_name || (ready ? 'Online store' : '');
   const currency = meta.currency || 'GHS';
+  const whatsapp = meta.design?.show_whatsapp ? whatsappLink(meta.support_phone, company) : '';
   const value = useMemo(
     () => ({ meta, currency, cartCount, ready, unavailable, refreshCart }),
     [meta, currency, cartCount, ready, unavailable, refreshCart],
@@ -129,7 +153,8 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
 
   return (
     <Ctx.Provider value={value}>
-      <div className="sf-shell">
+      {/* Hidden until the shop's own design arrives, so the default colours never flash first. */}
+      <div className={`${storeDesignClass(meta.design)}${ready ? '' : ' sf-loading'}`} style={storeDesignVars(meta.design)}>
         <header className="sf-bar">
           <Link href={previewHref('/storefront')} className="sf-brand-block">
             {meta.has_logo ? (
@@ -172,6 +197,11 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
             Your order is confirmed once the shop receives payment.
           </p>
         </footer>
+        {whatsapp ? (
+          <a className="sf-whatsapp" href={whatsapp} target="_blank" rel="noreferrer">
+            Chat on WhatsApp
+          </a>
+        ) : null}
       </div>
     </Ctx.Provider>
   );

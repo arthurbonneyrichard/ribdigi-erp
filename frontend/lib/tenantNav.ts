@@ -317,6 +317,7 @@ export const BAKERY_NAV_GROUPS: NavGroup[] = [
     label: 'Kitchen',
     items: [
       ['Baking', '/bakery?tab=baking', 'bakery'],
+      ['Production', '/bakery?tab=production', 'bakery'],
       ['Waste', '/bakery?tab=waste', 'bakery'],
       ['Food safety', '/bakery?tab=safety', 'bakery'],
     ],
@@ -704,6 +705,7 @@ export function industryNavHrefOk(href: string, industry: string | null | undefi
   // A restaurant keeps its bills and guests on its own screens (/restaurant/bills, /restaurant/guests).
   // Restaurant and hotel keep bills and guests on their own screens
   // (/restaurant/bills, /restaurant/guests; /hotel/invoices, Guests and CRM).
+  if (path.startsWith('/sales/')) return ind === 'retail' || ind === 'pharmacy' || ind === 'wholesale';
   if (path === '/sales' || path === '/customers') {
     return ind === 'retail' || ind === 'pharmacy' || ind === 'wholesale';
   }
@@ -1039,7 +1041,7 @@ export const HRM_ROLE_HREFS: Record<string, string[]> = {
 };
 
 export const BAKERY_ROLE_HREFS: Record<string, string[]> = {
-  bakery_baker: ['/hrm?tab=me', '/bakery', '/bakery?tab=baking', '/bakery?tab=waste', '/bakery?tab=safety', '/bakery?tab=orders', '/notifications', '/security', '/support'],
+  bakery_baker: ['/hrm?tab=me', '/bakery', '/bakery?tab=baking', '/bakery?tab=production', '/bakery?tab=waste', '/bakery?tab=safety', '/bakery?tab=orders', '/notifications', '/security', '/support'],
   bakery_cashier: ['/hrm?tab=me', '/bakery', '/bakery?tab=counter', '/bakery?tab=orders', '/bakery?tab=deliveries', '/bakery?tab=trade', '/bakery?tab=regulars', '/bakery?tab=waste', '/bakery?tab=safety', '/notifications', '/security', '/support'],
   bakery_driver: ['/hrm?tab=me', '/bakery', '/bakery?tab=deliveries', '/bakery?tab=counter', '/notifications', '/security', '/support'],
 };
@@ -1122,6 +1124,7 @@ export function navItemVisibleForRole(role: string, href: string, menu = false):
   const path = (href.split('?')[0] || '').split('#')[0];
   if (path === '/gift-cards' || path.startsWith('/gift-cards/')) return false;
   if (path === '/customers' || path.startsWith('/customers/')) return false;
+  if (path === '/sales/crm') return false;
   return true;
 }
 

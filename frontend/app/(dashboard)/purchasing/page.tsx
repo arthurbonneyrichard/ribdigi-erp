@@ -1,5 +1,6 @@
 'use client';
 
+import CostCentrePick from '../../../components/CostCentrePick';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -557,6 +558,7 @@ export default function Page() {
   const [returnNotes, setReturnNotes] = useState('');
   const [invoiceGrnId, setInvoiceGrnId] = useState('');
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [piCostCentreId, setPiCostCentreId] = useState('');
   const [invNotes, setInvNotes] = useState('');
   const [invAttachmentUrl, setInvAttachmentUrl] = useState('');
   const [grnNotes, setGrnNotes] = useState('');
@@ -1209,6 +1211,7 @@ export default function Page() {
           exchange_rate: invExchangeRate === '' ? null : Number(invExchangeRate),
           warehouse_id: billWarehouseId.trim() || null,
           store_id: storeId || null,
+          cost_centre_id: piCostCentreId.trim() || null,
           items: lines.map((line) => ({
             product_id: line.productId.trim(),
             quantity: Number(line.qty),
@@ -4155,6 +4158,7 @@ export default function Page() {
             aria-label="Supplier invoice number"
             title="Optional supplier invoice #"
           />
+          <CostCentrePick value={piCostCentreId} onChange={setPiCostCentreId} ariaLabel="Purchase invoice cost centre" />
           <input
             value={invNotes}
             onChange={(e) => setInvNotes(e.target.value)}

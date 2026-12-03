@@ -21,7 +21,7 @@ TRADE_INDUSTRIES = frozenset({"retail", "pharmacy", "wholesale", "retail_wholesa
 WHOLESALE_INDUSTRIES = frozenset({"wholesale", "retail_wholesale"})
 # Platform Owner provision list — other canonical industries remain valid for
 # existing tenants (hotel/fmcg/…) but these four are the trade ERP surface.
-PROVISION_INDUSTRIES: tuple[str, ...] = ("retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm")
+PROVISION_INDUSTRIES: tuple[str, ...] = ("retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm", "pharmacy")
 
 
 def normalize_sales_channel(value: str | None) -> str | None:
@@ -118,8 +118,21 @@ def serialize_tier(row: m.ProductPriceTier) -> dict:
         "customer_group_id": row.customer_group_id,
         "min_qty": money_json(row.min_qty),
         "unit_price": money_json(row.unit_price),
+        "valid_from": row.valid_from.date().isoformat() if row.valid_from else None,
+        "valid_to": row.valid_to.date().isoformat() if row.valid_to else None,
+        "applies_to_retail": bool(row.applies_to_retail),
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
+
+
+def tier_is_current(row: m.ProductPriceTier, now: datetime | None = None) -> bool:
+    """A tier with no dates always applies; otherwise today must fall inside the season."""
+    today = (now or datetime.utcnow()).date()
+    if row.valid_from and today < row.valid_from.date():
+        return False
+    if row.valid_to and today > row.valid_to.date():
+        return False
+    return True
 
 
 async def list_price_tiers(
@@ -151,6 +164,9 @@ async def create_price_tier(
     min_qty: float,
     unit_price: float,
     customer_group_id: str | None = None,
+    valid_from: datetime | None = None,
+    valid_to: datetime | None = None,
+    applies_to_retail: bool = False,
 ) -> m.ProductPriceTier:
     from app import schema_compat as schema_compat_svc
     from app.catalog import get_product
@@ -169,12 +185,20 @@ async def create_price_tier(
         from app.customer_groups import get_group
 
         await get_group(db, tenant_id, group_id)
+    if valid_from and valid_to and valid_to.date() < valid_from.date():
+        raise HTTPException(status_code=400, detail="valid_to cannot be before valid_from")
     existing = (
         await db.execute(
             select(m.ProductPriceTier).where(
                 m.ProductPriceTier.tenant_id == tenant_id,
                 m.ProductPriceTier.product_id == product_id,
                 m.ProductPriceTier.min_qty == qty,
+                (m.ProductPriceTier.valid_from == valid_from)
+                if valid_from
+                else m.ProductPriceTier.valid_from.is_(None),
+                (m.ProductPriceTier.valid_to == valid_to)
+                if valid_to
+                else m.ProductPriceTier.valid_to.is_(None),
                 (
                     m.ProductPriceTier.customer_group_id == group_id
                     if group_id
@@ -185,6 +209,7 @@ async def create_price_tier(
     ).scalar_one_or_none()
     if existing:
         existing.unit_price = price
+        existing.applies_to_retail = bool(applies_to_retail)
         await db.flush()
         return existing
     row = m.ProductPriceTier(
@@ -193,6 +218,9 @@ async def create_price_tier(
         customer_group_id=group_id,
         min_qty=qty,
         unit_price=price,
+        valid_from=valid_from,
+        valid_to=valid_to,
+        applies_to_retail=bool(applies_to_retail),
     )
     db.add(row)
     await db.flush()
@@ -224,15 +252,19 @@ async def best_tier_price(
     product_id: str,
     quantity: float,
     customer_group_id: str | None,
+    retail: bool = False,
 ) -> float | None:
-    """Highest min_qty tier that the line qualifies for. Group-specific wins over open."""
+    """Highest min_qty tier that the line qualifies for. Group-specific wins over open.
+
+    ``retail=True`` (till and retail documents) considers only tiers explicitly shared with retail."""
     from app import schema_compat as schema_compat_svc
 
     if not await schema_compat_svc.table_column_names(db, "product_price_tiers"):
         return None
     qty = money_json(quantity or 0)
     rows = await list_price_tiers(db, tenant_id=tenant_id, product_id=product_id)
-    eligible = [r for r in rows if money_json(r.min_qty) - 1e-9 <= qty]
+    eligible = [r for r in rows if money_json(r.min_qty) - 1e-9 <= qty and tier_is_current(r)
+                and (not retail or r.applies_to_retail)]
     if not eligible:
         return None
     group_id = (customer_group_id or "").strip() or None
@@ -289,3 +321,27 @@ async def allocate_delivery_note_number(db: AsyncSession, tenant_id: str) -> str
         if not exists:
             return candidate
     raise HTTPException(status_code=500, detail="Unable to allocate delivery note number")
+
+
+async def group_price_list(db: AsyncSession, *, tenant_id: str, group_id: str) -> dict:
+    """Every tier set for one customer group, with the product and whether it applies today."""
+    from app import schema_compat as schema_compat_svc
+    from app.customer_groups import get_group
+
+    group = await get_group(db, tenant_id, group_id)
+    items: list[dict] = []
+    if await schema_compat_svc.table_column_names(db, "product_price_tiers"):
+        rows = (
+            await db.execute(
+                select(m.ProductPriceTier, m.Product.name, m.Product.sku)
+                .join(m.Product, m.Product.id == m.ProductPriceTier.product_id)
+                .where(
+                    m.ProductPriceTier.tenant_id == tenant_id,
+                    m.ProductPriceTier.customer_group_id == group_id,
+                )
+                .order_by(m.Product.name, m.ProductPriceTier.min_qty)
+            )
+        ).all()
+        for tier, name, sku in rows:
+            items.append({**serialize_tier(tier), "product_name": name, "sku": sku, "current": tier_is_current(tier)})
+    return {"group_id": group.id, "group_name": group.name, "count": len(items), "items": items}

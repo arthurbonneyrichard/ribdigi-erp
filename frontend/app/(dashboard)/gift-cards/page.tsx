@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import PageHeader from '../../../components/PageHeader';
+import PosGiftCardSale from '../../../components/PosGiftCardSale';
 import { api } from '../../../lib/api';
+import { getMe } from '../../../lib/meCache';
 import { AmountField } from '../../../components/AmountField';
 import { formatMoney } from '../../../lib/format';
 
@@ -24,6 +26,9 @@ export default function GiftCardsPage() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
+  // Giving a card away is a promotion cost, so only a manager sees it.
+  const [canGive, setCanGive] = useState(false);
+
   async function loadCards() {
     try {
       const res = await api('/gift-cards');
@@ -35,6 +40,15 @@ export default function GiftCardsPage() {
 
   useEffect(() => {
     void loadCards();
+    getMe()
+      .then((me) => {
+        const grants = (me.data?.permissions || {}) as Record<string, string[]>;
+        setCanGive([...(grants.pos || []), ...(grants['*'] || [])].some((x) => x === 'approve' || x === '*'));
+      })
+      .catch(() => setCanGive(false));
+    // A slip printed or a sale made in the panel above changes the list.
+    const timer = window.setInterval(() => void loadCards(), 15000);
+    return () => window.clearInterval(timer);
   }, []);
 
   async function issue(e: FormEvent) {
@@ -84,7 +98,7 @@ export default function GiftCardsPage() {
     <main className="page gift-page">
       <PageHeader
         title="Gift cards"
-        subtitle="Give a customer a gift card, as a promotion or a thank-you. They spend it at the till: choose Gift card as the payment and type the code. The card's value is booked as a promotion cost, and what is left stays owed to the customer until it is spent."
+        subtitle="Sell a gift card for money, or give one away. The customer spends it at the till: choose Gift card as the payment and type the code. What is left on a card stays owed to the customer until it is spent."
       />
       {error ? (
         <p className="list-toast err" role="alert">
@@ -92,8 +106,13 @@ export default function GiftCardsPage() {
         </p>
       ) : null}
       <div className="gift-grid">
+        <section className="gift-sell">
+          <PosGiftCardSale formatMoney={formatMoney} />
+        </section>
+        {canGive ? (
         <section className="card gift-box">
-          <h3>Issue a gift card</h3>
+          <h3>Give a card away</h3>
+          <p className="muted">No money is taken. The value is booked as a promotion cost.</p>
           <form onSubmit={issue} className="gift-form">
             <div className="field">
               <label htmlFor="gift-amount">Amount on the card</label>
@@ -109,7 +128,7 @@ export default function GiftCardsPage() {
               />
             </div>
             <button type="submit" className="btn-primary" disabled={busy || !(Number(amount) > 0)}>
-              {busy ? 'Issuing…' : 'Issue gift card'}
+              {busy ? 'Creating…' : 'Give gift card'}
             </button>
           </form>
           {issued ? (
@@ -123,6 +142,7 @@ export default function GiftCardsPage() {
             </div>
           ) : null}
         </section>
+        ) : null}
         <section className="card gift-box">
           <h3>Check a card</h3>
           <form onSubmit={find} className="gift-form">
@@ -149,7 +169,7 @@ export default function GiftCardsPage() {
         </section>
       </div>
       <section className="card gift-box">
-        <h3>Cards issued</h3>
+        <h3>Gift cards</h3>
         <div className="list-table-wrap">
           <table className="table">
             <thead>
@@ -172,7 +192,7 @@ export default function GiftCardsPage() {
               {cards.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="muted">
-                    No gift cards yet. Issue one above.
+                    No gift cards yet. Sell or give one above.
                   </td>
                 </tr>
               ) : null}

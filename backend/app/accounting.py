@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
@@ -35,6 +36,7 @@ DEFAULT_ACCOUNTS = [
     ("4400", "Other Income", "income", False, False),
     ("5000", "Cost of Goods Sold", "expense", False, False),
     ("6000", "Operating Expenses", "expense", False, False),
+    ("6050", "Inventory Shrinkage & Write-offs", "expense", False, False),
     ("6100", "Gift Card Promotions", "expense", False, False),
     ("6110", "Loyalty Promotions", "expense", False, False),
 ]
@@ -195,6 +197,11 @@ def assert_account_active(account: m.Account) -> None:
 
 async def ensure_default_accounts(db: AsyncSession, tenant_id: str) -> None:
     existing_codes = await schema_compat.existing_codes(db, "accounts", tenant_id)
+    if any(code not in existing_codes for code, *_ in DEFAULT_ACCOUNTS):
+        # accounts has no unique (tenant_id, code): serialise first-use seeding on the
+        # tenant row, then re-read so a racing request does not insert the chart twice.
+        await db.execute(select(m.Tenant.id).where(m.Tenant.id == tenant_id).with_for_update())
+        existing_codes = await schema_compat.existing_codes(db, "accounts", tenant_id)
     for code, name, account_type, is_cash, is_bank in DEFAULT_ACCOUNTS:
         if code in existing_codes:
             continue
@@ -486,6 +493,10 @@ async def post_journal_entry(
         line["description"] = optional_honest_narrative(
             line.get("description"), label="journal line description"
         )
+        if line.get("cost_centre_id"):
+            from app import cost_centres as cc_svc
+
+            await cc_svc.require_active(db, tenant_id, line["cost_centre_id"])
     # OpenAPI JournalReferenceValue → 422; service defense-in-depth → 400.
     reference = optional_honest_narrative(
         reference, label="journal reference", max_length=100
@@ -540,6 +551,7 @@ async def post_journal_entry(
                 debit=line["debit"],
                 credit=line["credit"],
                 description=line.get("description"),
+                cost_centre_id=line.get("cost_centre_id") or None,
             )
         )
         account.balance = money_json(account.balance or 0) + _signed_balance_delta(
@@ -898,6 +910,15 @@ async def post_sales_invoice_journal(
     # COGS is in base currency terms (cost_price is tenant base)
     append_cogs_lines(lines, cogs, reverse=False)
 
+    # Tag revenue and cost of sales for the cost centre's result (skipped if it was switched off).
+    centre_id = getattr(invoice, "cost_centre_id", None)
+    if centre_id:
+        centre = await db.get(m.CostCentre, centre_id)
+        if centre is not None and centre.tenant_id == tenant_id and centre.is_active:
+            for ln in lines:
+                if ln["account_code"] in ("4000", "5000"):
+                    ln["cost_centre_id"] = centre_id
+
     return await post_journal_entry(
         db,
         tenant_id=tenant_id,
@@ -1210,6 +1231,48 @@ async def post_grn_journal(
     )
 
 
+async def post_stock_adjustment_journal(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    user_id: str | None,
+    product_id: str,
+    quantity_delta: float,
+    reason: str,
+    variant_id: str | None = None,
+) -> m.JournalEntry | None:
+    """Value a coded stock adjustment at standard cost so GL inventory follows stock.
+
+    Loss (damage/theft/expiry/lost): Dr 6050 Shrinkage / Cr 1200 Inventory.
+    Gain (found): Dr 1200 Inventory / Cr 6050 Shrinkage. Zero-cost items post nothing.
+    """
+    unit_cost = await unit_cost_for_line(
+        db, tenant_id=tenant_id, product_id=product_id, variant_id=variant_id
+    )
+    value = round(abs(money_json(quantity_delta)) * unit_cost, 2)
+    if value <= 0:
+        return None
+    await ensure_default_accounts(db, tenant_id)
+    loss = money_json(quantity_delta) < 0
+    shrink = {"account_code": "6050", "description": f"Stock adjustment ({reason})"}
+    inv = {"account_code": "1200", "description": f"Stock adjustment ({reason})"}
+    lines = (
+        [{**shrink, "debit": value, "credit": 0}, {**inv, "debit": 0, "credit": value}]
+        if loss
+        else [{**inv, "debit": value, "credit": 0}, {**shrink, "debit": 0, "credit": value}]
+    )
+    return await post_journal_entry(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        description=f"Stock adjustment {reason}",
+        reference=f"ADJ-{reason}",
+        source_type="stock_adjustment",
+        source_id=str(uuid.uuid4()),
+        lines=lines,
+    )
+
+
 async def post_opening_stock_journal(
     db: AsyncSession,
     *,
@@ -1309,6 +1372,15 @@ async def post_purchase_invoice_journal(
                 {"account_code": "1200", "debit": total, "credit": 0, "description": "Inventory/purchases"},
                 {"account_code": "2000", "debit": 0, "credit": total, "description": "AP"},
             ]
+    # Tag the stock-bought line if the centre is still switched on.
+    centre_id = getattr(purchase_invoice, "cost_centre_id", None)
+    if centre_id:
+        centre = await db.get(m.CostCentre, centre_id)
+        if centre is not None and centre.tenant_id == tenant_id and centre.is_active:
+            for ln in lines:
+                if ln["account_code"] == "1200":
+                    ln["cost_centre_id"] = centre_id
+
     return await post_journal_entry(
         db,
         tenant_id=tenant_id,
@@ -1419,6 +1491,13 @@ async def post_expense_journal(
             ):
                 debit_code = account.code
                 debit_desc = f"{expense.category} ({account.code})"
+    # Tag the cost line with the expense's cost centre, if it is still switched on. A centre
+    # that was turned off after the expense was entered must not block approval.
+    centre_id = getattr(expense, "cost_centre_id", None)
+    if centre_id:
+        centre = await db.get(m.CostCentre, centre_id)
+        if centre is None or centre.tenant_id != tenant_id or not centre.is_active:
+            centre_id = None
     return await post_journal_entry(
         db,
         tenant_id=tenant_id,
@@ -1433,6 +1512,7 @@ async def post_expense_journal(
                 "debit": amount,
                 "credit": 0,
                 "description": debit_desc,
+                **({"cost_centre_id": centre_id} if centre_id else {}),
             },
             {
                 "account_code": liquid_code,
@@ -1526,6 +1606,15 @@ async def post_pos_sale_journal(
         ],
     )
     append_cogs_lines(lines, cogs, reverse=False)
+
+    # Tag revenue and cost of sales if the sale named a cost centre that is still switched on.
+    centre_id = payload.get("cost_centre_id")
+    if centre_id:
+        centre = await db.get(m.CostCentre, centre_id)
+        if centre is not None and centre.tenant_id == tenant_id and centre.is_active:
+            for ln in lines:
+                if ln["account_code"] in ("4000", "5000"):
+                    ln["cost_centre_id"] = centre_id
 
     return await post_journal_entry(
         db,

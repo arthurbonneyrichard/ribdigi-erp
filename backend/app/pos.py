@@ -758,6 +758,31 @@ async def record_cash_movement(
     return row
 
 
+async def record_till_cash(
+    db: AsyncSession, *, tenant_id: str, user_id: str | None, movement_type: str, amount: float, reason: str
+) -> m.PosCashMovement | None:
+    """Cash taken or handed back outside a sale (layaway, gift card): the open shift must expect it.
+
+    Someone with no open shift (office staff) has no drawer to count; only the books change.
+    """
+    session = await get_open_session_for_user(db, tenant_id, user_id) if user_id else None
+    if session is None:
+        return None
+    if movement_type == "cash_out":
+        held = expected_cash_for_session(session)
+        if money_json(amount) > money_json(round(held + 0.009, 2)):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Your drawer should hold {held:.2f}, not enough to refund {money_json(amount):.2f}. "
+                    "Record the extra money as cash in on your shift, then cancel again."
+                ),
+            )
+    return await record_cash_movement(
+        db, session=session, user_id=user_id, movement_type=movement_type, amount=amount, reason=reason
+    )
+
+
 def _session_unused(session: m.PosSession) -> bool:
     return (
         int(session.sale_count or 0) == 0

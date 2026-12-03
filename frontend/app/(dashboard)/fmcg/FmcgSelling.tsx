@@ -121,13 +121,16 @@ export function FmcgToday() {
         { label: 'Record a payment', href: '/fmcg?tab=collections', icon: 'cash', hint: 'Money from outlets' },
         ...(rep || driver ? [] : [{ label: 'Add an outlet', href: '/fmcg?tab=outlets', icon: 'map', hint: 'Shops you supply' }]),
       ]}
+      counts={[
+        { name: 'Orders to load', n: data.orders_to_load, tag: data.orders_to_load ? 'Load' : 'Clear', tone: data.orders_to_load ? 'warn' : 'good', href: '/fmcg?tab=orders' },
+        { name: 'On trucks now', n: data.orders_on_trucks, tag: 'Out', href: '/fmcg?tab=orders' },
+        { name: 'Delivered today', n: data.delivered_today, tag: 'Done', tone: 'good', href: '/fmcg?tab=orders' },
+      ]}
       tiles={[
         ...('sales_today' in data
-          ? [{ label: 'Delivered sales today', icon: 'cash', spark: (data.trend?.points || []).map((p: Row) => Number(p.value)), value: money(data.sales_today), before: { now: Number(data.sales_today), value: Number(data.sales_yesterday || 0), word: 'yesterday' } }]
+          ? [{ label: 'Delivered sales today', highlight: true, icon: 'cash', spark: (data.trend?.points || []).map((p: Row) => Number(p.value)), value: money(data.sales_today), before: { now: Number(data.sales_today), value: Number(data.sales_yesterday || 0), word: 'yesterday' } }]
           : []),
-        { label: 'Collected today', icon: 'wallet', value: money(data.collected_today), href: '/fmcg?tab=collections' },
-        { label: 'To load', icon: 'box', value: data.orders_to_load, sub: `${data.orders_on_trucks} on trucks now`, href: '/fmcg?tab=orders' },
-        { label: 'Delivered today', icon: 'truck', value: data.delivered_today, href: '/fmcg?tab=orders' },
+        { label: 'Collected today', highlight: !('sales_today' in data), icon: 'wallet', value: money(data.collected_today), href: '/fmcg?tab=collections' },
         ...('owed_total' in data
           ? [{ label: 'Outlets owe', icon: 'receipt', value: money(data.owed_total), sub: Number(data.owed_late) > 0 ? `${money(data.owed_late)} of it late` : 'Nothing late', warn: Number(data.owed_late) > 0, href: '/fmcg?tab=reports' }]
           : []),

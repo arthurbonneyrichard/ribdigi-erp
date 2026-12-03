@@ -283,13 +283,17 @@ function GymDesk() {
             ...(role === 'gym_trainer' ? [] : [{ label: 'Add a member', href: '/gym?tab=members', icon: 'users', hint: 'Sell or renew a plan' }]),
             { label: 'Classes', href: '/gym?tab=classes', icon: 'calendarCheck', hint: 'Book a place' },
           ]}
+          counts={[
+            { name: 'Ending this week', n: today.expiring.length, tag: today.expiring.length ? 'To call' : 'Clear', tone: today.expiring.length ? 'warn' : 'good', href: role === 'gym_trainer' ? undefined : '/gym?tab=members' },
+            { name: 'Classes today', n: today.classes.length, tag: 'Today', href: '/gym?tab=classes' },
+            { name: 'Class places booked', n: today.classes.reduce((sum: number, c: Row) => sum + Number(c.booked || 0), 0), tag: today.classes.length ? `of ${today.classes.reduce((sum: number, c: Row) => sum + Number(c.capacity || 0), 0)}` : 'No classes', href: '/gym?tab=classes' },
+          ]}
           tiles={[
-            { label: 'Visits today', icon: 'door', spark: (today.trend?.points || []).map((p: Row) => Number(p.value)), value: today.visits_today, before: { now: Number(today.visits_today), value: Number(today.visits_yesterday || 0), word: 'yesterday' }, href: '/gym?tab=door' },
+            { label: 'Visits today', highlight: true, icon: 'door', spark: (today.trend?.points || []).map((p: Row) => Number(p.value)), value: today.visits_today, before: { now: Number(today.visits_today), value: Number(today.visits_yesterday || 0), word: 'yesterday' }, href: '/gym?tab=door' },
             { label: 'Active members', icon: 'users', value: today.active_members, href: role === 'gym_trainer' ? undefined : '/gym?tab=members' },
             ...('takings_today' in today
               ? [{ label: 'Taken today', icon: 'cash', value: money(today.takings_today), before: { now: Number(today.takings_today), value: Number(today.takings_yesterday || 0), word: 'yesterday' } }]
               : []),
-            { label: 'Ending this week', icon: 'calendar', value: today.expiring.length, sub: 'members to call', warn: today.expiring.length > 0 },
             ...('takings_today' in today
               ? [{ label: 'Till', icon: 'wallet', value: today.till_open ? 'Open' : 'Closed', sub: today.till_open ? 'Selling plans' : 'Open it to sell plans', warn: !today.till_open, href: role === 'gym_trainer' ? undefined : '/gym?tab=members' }]
               : []),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timedelta
 from typing import Any, Callable, Awaitable
@@ -14,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import audit as audit_svc
 from app import models as m
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.packages import canonicalize_industry, module_allowed
@@ -157,6 +159,148 @@ async def require_storefront(db: AsyncSession, tenant_id: str) -> m.EcommerceSto
     return row
 
 
+STORE_DESIGN_DEFAULTS: dict[str, Any] = {
+    "primary": None,  # header, top of the page and footer
+    "accent": None,  # buttons and badges
+    "background": None,  # page background
+    "header_color": None,  # top bar, when it should differ from the main colour
+    "card_color": None,  # product cards and boxes
+    "text_color": None,  # writing (used only where it can be read)
+    "price_color": None,
+    "footer_color": None,
+    "font": "sans",  # sans | serif | elegant | modern | rounded
+    "corners": "round",  # round | soft | sharp
+    "cards": "shadow",  # shadow | outline | flat
+    "header": "solid",  # solid (main colour) | light
+    "hero": "full",  # full (banner behind the title) | split (banner beside it) | plain
+    "layout": "grid",  # grid | large | list
+    "image_shape": "square",  # square | portrait | wide
+    "align": "left",  # left | center
+    "show_stock": True,
+    "show_description": True,
+    "show_whatsapp": False,  # chat button that uses the support phone
+    "headline": None,
+    "intro": None,
+}
+_HEX_COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+STORE_COLOUR_FIELDS = (
+    "primary", "accent", "background", "header_color", "card_color", "text_color", "price_color", "footer_color",
+)
+# What a saved template keeps: colours and layout, not the shop's words or show/hide switches.
+STORE_LOOK_FIELDS = STORE_COLOUR_FIELDS + (
+    "font", "corners", "cards", "header", "hero", "layout", "image_shape", "align",
+)
+MAX_STORE_TEMPLATES = 12
+_SAVED_KEY = "saved_templates"  # kept beside the design; never part of the public design
+
+
+def store_templates_of(row: m.EcommerceStorefront | None) -> list[dict[str, Any]]:
+    """The company's own saved looks (staff only)."""
+    saved = (row.site_design if row is not None else None) or {}
+    return [
+        {"id": item["id"], "name": item["name"], "look": {k: item["look"].get(k, STORE_DESIGN_DEFAULTS[k]) for k in STORE_LOOK_FIELDS}}
+        for item in saved.get(_SAVED_KEY) or []
+    ]
+
+
+async def save_store_template(
+    db: AsyncSession, *, tenant: m.Tenant, name: str, user_id: str | None
+) -> m.EcommerceStorefront:
+    """Keep the current look under a name. The same name replaces the older one."""
+    assert_ecommerce_entitled(tenant)
+    row = await require_storefront(db, tenant.id)
+    clean = require_honest_narrative(name, label="template name", max_length=40)
+    design = store_design_of(row)
+    templates = store_templates_of(row)
+    look = {k: design[k] for k in STORE_LOOK_FIELDS}
+    same = next((t for t in templates if t["name"].casefold() == clean.casefold()), None)
+    if same is not None:
+        same.update(name=clean, look=look)
+    elif len(templates) >= MAX_STORE_TEMPLATES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You can keep {MAX_STORE_TEMPLATES} templates. Delete one first.",
+        )
+    else:
+        templates.append({"id": new_secret_token(9), "name": clean, "look": look})
+    await _store_templates(db, row, design, templates, user_id=user_id, action="storefront_template_saved")
+    return row
+
+
+async def delete_store_template(
+    db: AsyncSession, *, tenant: m.Tenant, template_id: str, user_id: str | None
+) -> m.EcommerceStorefront:
+    assert_ecommerce_entitled(tenant)
+    row = await require_storefront(db, tenant.id)
+    templates = store_templates_of(row)
+    left = [t for t in templates if t["id"] != template_id]
+    if len(left) == len(templates):
+        raise HTTPException(status_code=404, detail="Template not found")
+    await _store_templates(db, row, store_design_of(row), left, user_id=user_id, action="storefront_template_deleted")
+    return row
+
+
+async def _store_templates(db, row, design, templates, *, user_id, action) -> None:
+    row.site_design = {**design, _SAVED_KEY: templates}
+    row.updated_at = datetime.utcnow()
+    await audit_svc.record_event(
+        db,
+        tenant_id=row.tenant_id,
+        user_id=user_id,
+        module="settings",
+        action=action,
+        entity="ecommerce_storefront",
+        entity_id=row.id,
+        details={"templates": len(templates)},
+    )
+    await db.flush()
+
+
+def store_design_of(row: m.EcommerceStorefront | None) -> dict[str, Any]:
+    """The online store design with every missing choice filled in."""
+    saved = (row.site_design if row is not None else None) or {}
+    return {**STORE_DESIGN_DEFAULTS, **{k: v for k, v in saved.items() if k in STORE_DESIGN_DEFAULTS}}
+
+
+async def save_store_design(
+    db: AsyncSession,
+    *,
+    tenant: m.Tenant,
+    payload: dict[str, Any],
+    user_id: str | None,
+) -> m.EcommerceStorefront:
+    """Only the sent choices change. Null clears a colour or text; null elsewhere is ignored."""
+    assert_ecommerce_entitled(tenant)
+    row = await require_storefront(db, tenant.id)
+    design = store_design_of(row)
+    for field, value in payload.items():
+        if field in STORE_COLOUR_FIELDS:
+            raw = str(value or "").strip()
+            if raw and not _HEX_COLOUR.match(raw):
+                raise HTTPException(status_code=422, detail="Choose a colour like #4AB012.")
+            design[field] = raw.upper() or None
+        elif field in ("headline", "intro"):
+            design[field] = optional_honest_narrative(
+                value, label=field, max_length=80 if field == "headline" else 240
+            )
+        elif field in STORE_DESIGN_DEFAULTS and value is not None:
+            design[field] = value
+    row.site_design = {**design, _SAVED_KEY: store_templates_of(row)}
+    row.updated_at = datetime.utcnow()
+    await audit_svc.record_event(
+        db,
+        tenant_id=tenant.id,
+        user_id=user_id,
+        module="settings",
+        action="storefront_design_saved",
+        entity="ecommerce_storefront",
+        entity_id=row.id,
+        details={"fields": sorted(payload)},
+    )
+    await db.flush()
+    return row
+
+
 def serialize_storefront(row: m.EcommerceStorefront, tenant: m.Tenant) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -182,6 +326,7 @@ def serialize_storefront(row: m.EcommerceStorefront, tenant: m.Tenant) -> dict[s
         "has_logo": bool(row.logo_url),
         "has_banner": bool(row.banner_url),
         "has_favicon": bool(row.favicon_url),
+        "design": store_design_of(row),
     }
 
 

@@ -28,12 +28,12 @@
   font-size:15px;
 }
 [data-theme="dark"] .main .rtill{
-  --rt-bg:#0F1A14;
-  --rt-panel:#16241C;
-  --rt-ink:#E8F2E4;
-  --rt-muted:#A3B5AA;
-  --rt-line:#2A3D31;
-  --rt-paper:#1C2C22;
+  --rt-bg:var(--ws-page,#0F1A14);
+  --rt-panel:var(--ws-card,#16241C);
+  --rt-ink:var(--ws-text,#E8F2E4);
+  --rt-muted:var(--ws-muted,#A3B5AA);
+  --rt-line:var(--ws-line,#2A3D31);
+  --rt-paper:var(--ws-panel,#1C2C22);
   --rt-shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3);
 }
 .main .rtill.rtill-loading{align-items:center;justify-content:center;font-weight:700;color:var(--rt-muted)}
@@ -77,7 +77,7 @@
 .main .rtill .rtill-menu{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
 .main .rtill .rtill-search{min-height:48px;border-radius:14px;border:2px solid var(--rt-line);background:var(--rt-panel);color:var(--rt-ink);padding:0 16px;font-size:16px}
 .main .rtill .rtill-search:focus{outline:none;border-color:var(--rt-accent)}
-.main .rtill .rtill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow:auto;min-height:0;padding:2px 2px 8px}
+.main .rtill .rtill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:max-content;align-content:start;gap:12px;overflow:auto;min-height:0;padding:2px 2px 8px}
 .main .rtill button.rtill-dish{
   position:relative;display:flex;flex-direction:column;align-items:stretch;gap:6px;
   min-height:150px;padding:10px;border-radius:18px;border:0;cursor:pointer;text-align:left;
@@ -90,7 +90,10 @@
   display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;
   font-family:Georgia,'Times New Roman',serif;color:var(--rt-accent);background:#E4F2D6
 }
-[data-theme="dark"] .main .rtill .rtill-dish-initial{background:#1F3A26}
+[data-theme="dark"] .main .rtill .rtill-dish-initial{background:var(--ws-panel,#1F3A26)}
+/* The usual green is too faint on the dark cards */
+[data-theme="dark"] .main .rtill :is(.rtill-dish-price,.rtill-dish-initial){color:#8FD94F}
+[data-theme="dark"] .main .rtill button.rtill-dish.out .rtill-dish-price{color:var(--rt-muted)}
 .main .rtill .rtill-dish-name{font-weight:800;font-size:15px;line-height:1.2}
 .main .rtill .rtill-dish-price{margin-top:auto;font-weight:800;color:var(--rt-accent)}
 .main .rtill .rtill-dish-qty{
@@ -132,7 +135,7 @@
   width:40px;height:40px;border-radius:12px;border:0;cursor:pointer;font-size:22px;font-weight:800;line-height:1;
   background:#E4F2D6;color:var(--rt-accent-dark)
 }
-[data-theme="dark"] .main .rtill .rtill-stepper button{background:#1F3A26;color:#B9E39A}
+[data-theme="dark"] .main .rtill .rtill-stepper button{background:var(--ws-panel,#1F3A26);color:#B9E39A}
 .main .rtill .rtill-stepper span{min-width:24px;text-align:center;font-weight:800}
 .main .rtill .rtill-divider{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--rt-accent);padding:6px 4px 0}
 .main .rtill .rtill-empty-ticket{padding:30px 10px;text-align:center;color:var(--rt-muted);font-weight:600}
@@ -173,7 +176,7 @@
 .main .rtill button.rtill-table.st-available{border-color:#4AB012}
 .main .rtill button.rtill-table.st-occupied{border-color:var(--rt-accent);background:#EAF5E0}
 .main .rtill button.rtill-table.st-reserved,.main .rtill button.rtill-table.st-held{border-color:var(--rt-wait)}
-[data-theme="dark"] .main .rtill button.rtill-table.st-occupied{background:#1F3A26}
+[data-theme="dark"] .main .rtill button.rtill-table.st-occupied{background:var(--ws-panel,#1F3A26)}
 .main .rtill .rtill-bills{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .main .rtill button.rtill-bill{
   display:grid;grid-template-columns:1fr auto;gap:4px 8px;text-align:left;padding:14px;border-radius:16px;cursor:pointer;
@@ -203,11 +206,11 @@
 .main .rtill .rtill-cash input{font-size:22px;font-weight:800;min-height:56px}
 .main .rtill .rtill-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .main .rtill .rtill-quick button{min-height:50px;border-radius:12px;border:0;background:#E4F2D6;color:var(--rt-accent-dark);font-weight:800;cursor:pointer}
-[data-theme="dark"] .main .rtill .rtill-quick button{background:#1F3A26;color:#B9E39A}
+[data-theme="dark"] .main .rtill .rtill-quick button{background:var(--ws-panel,#1F3A26);color:#B9E39A}
 .main .rtill .rtill-change{display:flex;justify-content:space-between;align-items:baseline;padding:10px 14px;border-radius:14px;background:#E4F2D6;color:var(--rt-olive);font-weight:800}
 .main .rtill .rtill-change strong{font-size:24px}
 .main .rtill .rtill-change.big strong{font-size:34px}
-[data-theme="dark"] .main .rtill .rtill-change{background:#1F3A26;color:#C8E86A}
+[data-theme="dark"] .main .rtill .rtill-change{background:var(--ws-panel,#1F3A26);color:#C8E86A}
 .main .rtill .rtill-mod-group h3{margin:4px 0 6px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--rt-muted)}
 .main .rtill .rtill-mods{display:flex;flex-wrap:wrap;gap:8px}
 .main .rtill .rtill-mods button{
@@ -262,7 +265,7 @@
 .main .rtill button.rtill-shift-btn.on{border:2px solid var(--rt-line)}
 .main .rtill .rtill-shift-dot{width:12px;height:12px;border-radius:50%;background:var(--rt-wait);flex:0 0 auto}
 .main .rtill button.rtill-shift-btn.on .rtill-shift-dot{background:var(--rt-amber);box-shadow:0 0 0 4px #E4F2D6}
-[data-theme="dark"] .main .rtill button.rtill-shift-btn.on .rtill-shift-dot{box-shadow:0 0 0 4px #1F3A26}
+[data-theme="dark"] .main .rtill button.rtill-shift-btn.on .rtill-shift-dot{box-shadow:0 0 0 4px var(--ws-panel,#1F3A26)}
 .main .rtill .rtill-explain{margin:0;padding:10px 12px;border-radius:12px;background:#FFF4E0;color:#6B4300;font-weight:700}
 [data-theme="dark"] .main .rtill .rtill-explain{background:#3A2C10;color:#F6D9A0}
 .main .rtill .rtill-note input{min-height:52px;border-radius:12px;border:2px solid var(--rt-line);background:var(--rt-paper);color:var(--rt-ink);padding:0 12px;font-size:18px;font-weight:700}
@@ -285,7 +288,7 @@
 .main .rtill .rtill-variance.even{background:#E4F2D6;color:var(--rt-olive)}
 .main .rtill .rtill-variance.over{background:#FFF4E0;color:#6B4300}
 .main .rtill .rtill-variance.short{background:#FCE7E2;color:#8A2A12}
-[data-theme="dark"] .main .rtill .rtill-variance.even{background:#1F3A26;color:#C8E86A}
+[data-theme="dark"] .main .rtill .rtill-variance.even{background:var(--ws-panel,#1F3A26);color:#C8E86A}
 [data-theme="dark"] .main .rtill .rtill-variance.over{background:#3A2C10;color:#F6D9A0}
 [data-theme="dark"] .main .rtill .rtill-variance.short{background:#4A2219;color:#FFD3C6}
 .main .rtill button.rtill-ghost{min-height:64px;border-radius:16px;border:2px solid var(--rt-line);background:var(--rt-paper);color:var(--rt-ink);font-weight:800;font-size:17px;cursor:pointer}
@@ -326,3 +329,12 @@
 [data-theme="dark"] .rtill-offline,[data-theme="dark"] .rtill-offline-kitchen{background:rgba(255,255,255,.05);color:inherit;border-color:rgba(255,255,255,.14)}
 [data-theme="dark"] .rtill-offline button{background:transparent;border-color:rgba(255,255,255,.2)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .rtill-offline,:root:not([data-theme="light"]) .rtill-offline-kitchen{background:rgba(255,255,255,.05);color:inherit;border-color:rgba(255,255,255,.14)}}
+.main .rtill button.rtill-set{border:2px dashed var(--rt-accent)}
+.main .rtill .rtill-set-holds{text-align:left;font-size:12px;line-height:1.35;color:var(--rt-muted);overflow-wrap:anywhere}
+.main .rtill button.rtill-line-edit:disabled{opacity:1;cursor:default}
+/* Kitchen or Bar for each dish on the ticket */
+.main .rtill .rtill-station{grid-column:2 / -1;justify-self:start;display:inline-flex;gap:3px;padding:3px;border-radius:999px;border:1px solid var(--rt-line)}
+.main .rtill .rtill-station button{min-height:34px;min-width:0;margin:0;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--rt-muted);font-size:13px;font-weight:800;box-shadow:none;cursor:pointer}
+.main .rtill .rtill-station button.on.is-kitchen{background:#2F7A0C!important;color:#FFFFFF!important}
+.main .rtill .rtill-station button.on.is-bar{background:#5B4BC4!important;color:#FFFFFF!important}
+.main .rtill .rtill-station button:disabled{opacity:.5;cursor:default}

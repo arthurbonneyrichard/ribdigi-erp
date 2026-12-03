@@ -1,5 +1,5 @@
-/* Receipt printer panel. Drops in at the top of the screen with no backdrop, so the till stays usable. Below the till lock. */
-.rprint{position:fixed;left:0;right:0;top:12px;margin:0 auto;z-index:8000;width:320px;max-width:calc(100vw - 24px);
+/* Receipt printer panel. Always in the middle of the screen, with no backdrop. Below the till lock. */
+.rprint{position:fixed;inset:0;margin:auto;height:fit-content;z-index:8000;width:320px;max-width:calc(100vw - 24px);
   max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:14px 16px 16px;border-radius:20px;color:#fff;
   background:linear-gradient(165deg,#0b4a28,#001a0e);border:1px solid rgba(200,232,106,.28);
   box-shadow:0 24px 60px -18px rgba(0,0,0,.6);animation:rprint-in .22s ease-out both}
@@ -59,7 +59,7 @@
 .rprint .rprint-actions button.rprint-primary{background:#4ab012;border-color:#4ab012;color:#10211b}
 
 @media (max-width:640px){
-  .rprint{left:12px;right:12px;width:auto}
+  .rprint{left:12px;right:12px;width:auto;max-width:340px}
 }
 @media print{.rprint{display:none}}
 @media (prefers-reduced-motion:reduce){

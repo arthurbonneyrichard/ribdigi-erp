@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Path, Query, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,6 +64,38 @@ class StorefrontUpdate(BaseModel):
     policy_privacy: StorefrontPolicyValue | None = None
     reservation_minutes: int | None = Field(default=None, ge=5, le=1440)
     rotate_preview_token: bool | None = None
+
+
+class StoreDesignBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    primary: Annotated[str, Field(max_length=7)] | None = None
+    accent: Annotated[str, Field(max_length=7)] | None = None
+    background: Annotated[str, Field(max_length=7)] | None = None
+    header_color: Annotated[str, Field(max_length=7)] | None = None
+    card_color: Annotated[str, Field(max_length=7)] | None = None
+    text_color: Annotated[str, Field(max_length=7)] | None = None
+    price_color: Annotated[str, Field(max_length=7)] | None = None
+    footer_color: Annotated[str, Field(max_length=7)] | None = None
+    font: Literal["sans", "serif", "elegant", "modern", "rounded"] | None = None
+    corners: Literal["round", "soft", "sharp"] | None = None
+    cards: Literal["shadow", "outline", "flat"] | None = None
+    header: Literal["solid", "light"] | None = None
+    hero: Literal["full", "split", "plain"] | None = None
+    layout: Literal["grid", "large", "list"] | None = None
+    image_shape: Literal["square", "portrait", "wide"] | None = None
+    align: Literal["left", "center"] | None = None
+    show_stock: bool | None = None
+    show_description: bool | None = None
+    show_whatsapp: bool | None = None
+    headline: Annotated[str, Field(max_length=80)] | None = None
+    intro: Annotated[str, Field(max_length=240)] | None = None
+
+
+class StoreTemplateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class DomainCreate(BaseModel):
@@ -175,6 +207,7 @@ async def staff_get_storefront(
     return env(
         {
             "storefront": ecom.serialize_storefront(row, tenant),
+            "saved_templates": ecom.store_templates_of(row),
             "domains": domains,
             "gateway": payments_svc.serialize_gateway(await payments_svc.get_gateway(db, tenant.id)),
         }
@@ -191,6 +224,44 @@ async def staff_update_storefront(
     row = await ecom.update_storefront(db, tenant=tenant, payload=payload.model_dump(exclude_unset=True))
     await db.commit()
     return env(ecom.serialize_storefront(row, tenant))
+
+
+@staff.patch("/design")
+async def staff_update_store_design(
+    payload: StoreDesignBody,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    tenant = await _staff_tenant(db, claims)
+    row = await ecom.save_store_design(
+        db, tenant=tenant, payload=payload.model_dump(exclude_unset=True), user_id=claims.get("sub")
+    )
+    await db.commit()
+    return env(ecom.store_design_of(row), "Store design saved")
+
+
+@staff.post("/design/templates")
+async def staff_save_store_template(
+    payload: StoreTemplateBody,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    tenant = await _staff_tenant(db, claims)
+    row = await ecom.save_store_template(db, tenant=tenant, name=payload.name, user_id=claims.get("sub"))
+    await db.commit()
+    return env(ecom.store_templates_of(row), "Template saved")
+
+
+@staff.delete("/design/templates/{template_id}")
+async def staff_delete_store_template(
+    template_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{8,24}$")],
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    tenant = await _staff_tenant(db, claims)
+    row = await ecom.delete_store_template(db, tenant=tenant, template_id=template_id, user_id=claims.get("sub"))
+    await db.commit()
+    return env(ecom.store_templates_of(row), "Template deleted")
 
 
 @staff.get("/shoppers/sign-in-security")

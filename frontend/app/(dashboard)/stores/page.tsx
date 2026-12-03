@@ -289,11 +289,19 @@ export default function Page() {
     }
   }
 
+  // Branches and departments are changed with the user-management permission; others only read them.
+  const [canManageOrg, setCanManageOrg] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     getMe()
       .then((me) => {
         if (cancelled) return;
+        const grants = (me.data?.permissions || {}) as Record<string, string[]>;
+        setCanManageOrg(
+          ['company_admin', 'super_admin', 'platform_owner'].includes(String(me.data?.role || ''))
+            || [...(grants.users || []), ...(grants['*'] || [])].some((x) => x === 'write' || x === '*'),
+        );
         if (isHotelIndustry(me.data?.industry)) {
           setHotelHome(true);
           router.replace('/hotel');
@@ -1756,6 +1764,7 @@ export default function Page() {
               <td>{b.address || '—'}</td>
               <td>{b.is_active === false ? 'Inactive' : 'Active'}</td>
               <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ display: canManageOrg ? 'contents' : 'none' }}>
                 <button type="button" onClick={() => startEditBranch(b)} aria-label={`Edit branch ${b.id}`}>
                   Edit
                 </button>
@@ -1768,12 +1777,13 @@ export default function Page() {
                     Deactivate
                   </button>
                 )}
+                </span>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-        <details className="ms-add" open={editBrId ? true : undefined}>
+        <details className="ms-add" style={canManageOrg ? undefined : { display: 'none' }} open={editBrId ? true : undefined}>
           <summary>Add a branch</summary>
         <div className="card">
           <h3>{editBrId ? 'Edit branch' : 'New branch'}</h3>
@@ -1883,6 +1893,7 @@ export default function Page() {
               <td>{d.head_user_id ? userLabel(d.head_user_id) : '—'}</td>
               <td>{d.is_active === false ? 'Inactive' : 'Active'}</td>
               <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ display: canManageOrg ? 'contents' : 'none' }}>
                 <button type="button" onClick={() => startEditDepartment(d)} aria-label={`Edit department ${d.id}`}>
                   Edit
                 </button>
@@ -1905,12 +1916,13 @@ export default function Page() {
                     Deactivate
                   </button>
                 )}
+                </span>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-        <details className="ms-add" open={editDeptId ? true : undefined}>
+        <details className="ms-add" style={canManageOrg ? undefined : { display: 'none' }} open={editDeptId ? true : undefined}>
           <summary>Add a department</summary>
         <div className="card">
           <h3>{editDeptId ? 'Edit department' : 'New department'}</h3>

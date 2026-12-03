@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import audit as audit_svc
 from app import hospital as hospital_svc
 from app import loyalty_gift as loyalty_gift_svc
 from app import models as m
 from app.db import get_db
 from app.honesty import money_json
+from app.schemas import UuidIdValue
 from app.security import require_permission
 
 router = APIRouter(tags=["commerce-extras"])
@@ -25,6 +29,15 @@ class GiftCardIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: float = Field(gt=0)
     party_id: str | None = None
+
+
+class GiftCardSale(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    amount: float = Field(gt=0, le=1_000_000, allow_inf_nan=False)
+    method: Literal["cash", "card", "mobile_money", "bank_transfer"] = "cash"
+    reference: str | None = Field(default=None, max_length=80)
+    # Sent by the screen so a repeated press sells one card.
+    request_id: UuidIdValue | None = None
 
 
 class LoyaltyAdjust(BaseModel):
@@ -53,10 +66,39 @@ class PaymentNoticeCreate(BaseModel):
     note: str | None = None
 
 
+@router.post("/gift-cards/sell")
+async def sell_gift_card(
+    payload: GiftCardSale,
+    claims=Depends(require_permission("pos", "write")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.industry_dashboard import assert_gift_cards_for_industry
+
+    assert_gift_cards_for_industry(claims)
+    row, created = await loyalty_gift_svc.sell_gift_card(
+        db,
+        tenant_id=claims["tenant_id"],
+        user_id=claims.get("sub"),
+        amount=payload.amount,
+        method=payload.method,
+        reference=payload.reference,
+        request_id=payload.request_id,
+    )
+    if created:
+        await audit_svc.record_event(
+            db, tenant_id=claims["tenant_id"], user_id=claims.get("sub"), module="pos", action="gift_card_sold",
+            entity="gift_card", entity_id=row.id,
+            details={"code": row.code, "amount": payload.amount, "method": payload.method},
+        )
+    await db.commit()
+    return _env(loyalty_gift_svc.serialize_card(row), "Gift card sold")
+
+
 @router.post("/gift-cards")
 async def issue_gift_card(
     payload: GiftCardIssue,
-    claims=Depends(require_permission("pos", "write")),
+    # Giving a card away costs the company money, so it needs a manager.
+    claims=Depends(require_permission("pos", "approve")),
     db: AsyncSession = Depends(get_db),
 ):
     from app.industry_dashboard import assert_gift_cards_for_industry

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import FormModal from '../../../components/FormModal';
 import PageHeader from '../../../components/PageHeader';
+import PharmacyCompliance from '../../../components/PharmacyCompliance';
 import { api } from '../../../lib/api';
 import { uploadAttachment } from '../../../lib/attachments';
 import { getMe } from '../../../lib/meCache';
@@ -44,6 +45,8 @@ type Prescription = {
   prescriber_name?: string | null;
   notes?: string | null;
   status: string;
+  refills_allowed?: number;
+  refills_used?: number;
   created_at?: string | null;
   items: PrescriptionItem[];
   attachments?: Attachment[];
@@ -243,6 +246,26 @@ export default function PrescriptionsPage() {
     }
   }
 
+  const [refillError, setRefillError] = useState('');
+
+  async function refillSelected() {
+    if (!selected || busy || !canWrite) return;
+    setBusy(true);
+    setError('');
+    setRefillError('');
+    setMessage('');
+    try {
+      await api(`/pharmacy/prescriptions/${selected.id}/refill`, { method: 'POST' });
+      setMessage('Refill opened. The prescription is approved for another fill.');
+      setSelected(null);
+      await refresh();
+    } catch (err: unknown) {
+      setRefillError(err instanceof Error ? err.message : 'Could not open a refill');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function dispenseSelected() {
     if (!selected || busy || !canWrite) return;
     const line = (selected.items || [])[0];
@@ -360,6 +383,8 @@ export default function PrescriptionsPage() {
         </p>
       </section>
 
+      <PharmacyCompliance />
+
       <section className="card" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>Rx-only products</h2>
         <p className="muted">
@@ -430,7 +455,7 @@ export default function PrescriptionsPage() {
                 <td>{row.sale_number || '—'}</td>
                 <td>{row.status}</td>
                 <td>
-                  <button type="button" onClick={() => setSelected(row)}>
+                  <button type="button" onClick={() => { setRefillError(''); setSelected(row); }}>
                     View
                   </button>
                 </td>
@@ -630,6 +655,9 @@ export default function PrescriptionsPage() {
           <p className="muted">Customer: {selected.customer_name || '—'}</p>
           <p className="muted">Sale: {selected.sale_number || selected.sale_id || '—'}</p>
           <p className="muted">Prescriber: {selected.prescriber_name || '—'}</p>
+          <p className="muted">
+            Refills: {selected.refills_used ?? 0} of {selected.refills_allowed ?? 0} used
+          </p>
           <ul>
             {(selected.items || []).map((item, i) => (
               <li key={item.id || i}>
@@ -651,6 +679,20 @@ export default function PrescriptionsPage() {
                   {action.label}
                 </button>
               ))}
+            </div>
+          ) : null}
+          {canWrite &&
+          selected.status === 'dispensed' &&
+          (selected.refills_used ?? 0) < (selected.refills_allowed ?? 0) ? (
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="btn-ok" onClick={refillSelected} disabled={busy} aria-label="Open prescription refill">
+                Open refill
+              </button>
+              {refillError ? (
+                <p role="alert" style={{ color: '#b91c1c' }}>{refillError}</p>
+              ) : (
+                <p className="muted">Controlled medicines cannot be refilled; they need a new prescription.</p>
+              )}
             </div>
           ) : null}
           {canWrite && canDispense ? (

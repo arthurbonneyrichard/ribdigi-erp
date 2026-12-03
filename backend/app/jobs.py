@@ -453,7 +453,18 @@ async def job_sample_server_health() -> dict:
             return {"ok": False, "error": "job_failed"}
 
 
+async def job_run_automation_rules() -> dict:
+    """Evaluate every company's active automation rules (duplicate-protected by cooldown)."""
+    from app import automation as automation_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await automation_svc.run_due_rules(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "scan_low_stock": job_scan_low_stock,
     "scan_payment_due": job_scan_payment_due,
