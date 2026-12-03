@@ -8,6 +8,7 @@ import {
   rehydrateAuth,
   setAuthTokens,
 } from './authStorage';
+import { RETRY_HEADER, isGuardedWrite, keyFor, settle, slotFor } from './retryKey';
 import { POS_OPERATOR_HEADER, notePosLockedResponse, noteTillOnlyResponse, tillOperatorToken } from './posLock';
 
 /** Browser calls the Next.js origin; Next rewrites /api/v1 to the backend (avoids CORS Failed to fetch). */
@@ -371,6 +372,12 @@ export async function apiFetch(path: string, opts: RequestInit = {}, retryOn401 
   if (operatorToken) headers[POS_OPERATOR_HEADER] = operatorToken;
   // Let the browser set multipart boundary for FormData
   if (isFormData) delete headers['Content-Type'];
+  // Payments and stock actions carry a retry key, so sending one again never books it twice.
+  const retrySlot =
+    typeof window !== 'undefined' && !headers[RETRY_HEADER] && isGuardedWrite(requestMethod(opts), path)
+      ? slotFor(tenantId || '', path, opts.body)
+      : null;
+  if (retrySlot) headers[RETRY_HEADER] = keyFor(retrySlot);
 
   const timeoutMs = isFormData ? 60000 : 20000;
   const merged = mergeAbortSignals(timeoutMs, opts.signal ?? null);
@@ -411,6 +418,14 @@ export async function apiFetch(path: string, opts: RequestInit = {}, retryOn401 
       return apiFetch(path, opts, false);
     }
     clearSessionAndRedirect();
+  }
+
+  if (retrySlot) {
+    const code =
+      response.status === 409
+        ? await response.clone().json().then((b) => b?.detail?.code as string | undefined).catch(() => undefined)
+        : undefined;
+    settle(retrySlot, response.status, code);
   }
 
   return response;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import AttachmentPreview from '../../../components/AttachmentPreview';
+import BooksHealthPanel from '../../../components/BooksHealthPanel';
 import FormModal from '../../../components/FormModal';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
@@ -95,7 +96,7 @@ function journalSourceHref(sourceType?: string | null): string | null {
   }
 }
 
-type Tab = 'overview' | 'ledger' | 'cash' | 'reconcile' | 'cheques';
+type Tab = 'overview' | 'ledger' | 'cash' | 'reconcile' | 'cheques' | 'health';
 
 export default function Page() {
   const currency = '';
@@ -1135,7 +1136,16 @@ export default function Page() {
         >
           Cheques
         </button>
+        <button
+          onClick={() => setTab('health')}
+          disabled={tab === 'health'}
+          aria-label="Show accounting books health tab"
+        >
+          Books health
+        </button>
       </div>
+
+      {tab === 'health' && <BooksHealthPanel />}
 
       {tab === 'overview' && (
         <>
