@@ -144,6 +144,9 @@ server errors, backups, website, certificate; alerts to platform staff), metrics
 - Job results are kept in Redis (in memory without it, which the worker and API do not share). They start empty
   after Redis is cleared, and keep the latest state, not a history of every run.
 - A job that stops running altogether is caught only by the existing scheduler check.
+- A job counts as failed when it crashes, as a whole or for a company. A company's failed backup is reported by the
+  existing Backups check instead. All 26 jobs ran once on a fresh company with default settings; none counted as
+  failed.
 - Payment gateways, email and SMS sending are not checked, and RabbitMQ has no check of its own.
 
 ## 11. Data migration and onboarding
