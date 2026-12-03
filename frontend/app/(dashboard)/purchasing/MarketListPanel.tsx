@@ -350,7 +350,7 @@ function BoughtList({
       });
       if (!canPay) {
         await onDone(
-          `Market list ${amended.po_number} is in stock. ${Number(amended.total_amount).toFixed(2)} is still owed to ${seller}: someone who records payments can pay it from Credit.`,
+          `Market list ${amended.po_number} is in stock. ${Number(amended.total_amount).toFixed(2)} is still owed to ${seller}: someone who records payments can pay it under Purchases, Balances.`,
         );
         return;
       }
