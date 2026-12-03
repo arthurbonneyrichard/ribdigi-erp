@@ -1742,7 +1742,7 @@ def market_list_print_html(
     def _money(value: object) -> str:
         if value is None or value == "":
             return ""
-        return f"{currency} {money_json(value):,.2f}".strip()
+        return f"{currency} {money_json(value):.2f}".strip()
 
     items = po.get("items") or []
     has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
