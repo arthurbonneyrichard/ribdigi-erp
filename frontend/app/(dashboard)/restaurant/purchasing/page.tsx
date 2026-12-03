@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../../lib/api';
+import { CANNOT_PAY_NOTICE, CHECK_FAILED_NOTICE, useCanPaySuppliers } from '../../../../lib/useCanPaySuppliers';
 import { openDocumentPrint } from '../../../../lib/documentPrint';
 import { dayAndTime, money, problem, type Row } from '../../../../lib/restaurantDesk';
 import '../restaurant-desk.css';
@@ -666,6 +667,7 @@ function MarketRunSheet({
 }) {
   const [where, setWhere] = useState(() => (list ? String(suppliers.find((s) => s.id === list.supplier_id)?.name || 'Market') : 'Market'));
   const [method, setMethod] = useState('cash');
+  const { canPay, failed } = useCanPaySuppliers();
   const [lines, setLines] = useState<Line[]>(() =>
     list
       ? ((list.items as Row[]) || []).map((i) => ({
@@ -694,6 +696,7 @@ function MarketRunSheet({
   }
 
   async function save() {
+    if (canPay === null) return;
     const ready = lines.filter((l) => l.product_id && Number(l.quantity) > 0);
     if (!where.trim()) return setError('Say where you bought it.');
     if (!ready.length) return setError('Add at least one ingredient with a quantity.');
@@ -729,6 +732,10 @@ function MarketRunSheet({
           items: (po.items as Row[]).map((i) => ({ po_item_id: i.id, received_qty: Number(i.quantity), accepted_qty: Number(i.quantity) })),
         }),
       });
+      if (!canPay) {
+        await onDone(`${po.po_number} is in stock. ${money(po.total_amount)} is still owed to ${where.trim()}: someone who records payments can pay it from Pay suppliers.`);
+        return;
+      }
       step = `recording the payment for ${po.po_number}`;
       await api(`/suppliers/${seller.id}/payments`, {
         method: 'POST',
@@ -756,8 +763,9 @@ function MarketRunSheet({
             <h2>{list ? `Market list ${list.po_number}` : 'Market run'}</h2>
             <p>
               {list
-                ? 'Write in what each item really cost. Anything you did not buy, remove. It goes into stock and the money comes off your cash.'
-                : 'Ingredients bought and paid for on the spot. They go into stock and the money comes off your cash.'}
+                ? 'Write in what each item really cost. Anything you did not buy, remove. It goes into stock'
+                : 'Ingredients bought on the spot. They go into stock'}
+              {canPay ? ' and the money comes off your cash.' : '.'}
             </p>
           </div>
           <button type="button" className="rd-link" onClick={onClose}>Close</button>
@@ -772,17 +780,21 @@ function MarketRunSheet({
               ))}
             </datalist>
           </label>
-          <div>
-            <span className="rd-field-label">Paid with</span>
-            <div className="rd-chips" role="radiogroup" aria-label="Market run paid with">
-              {([['cash', 'Cash'], ['mobile_money', 'MoMo']] as const).map(([key, label]) => (
-                <button key={key} type="button" role="radio" aria-checked={method === key} className={method === key ? 'on' : ''} onClick={() => setMethod(key)}>
-                  {label}
-                </button>
-              ))}
+          {canPay ? (
+            <div>
+              <span className="rd-field-label">Paid with</span>
+              <div className="rd-chips" role="radiogroup" aria-label="Market run paid with">
+                {([['cash', 'Cash'], ['mobile_money', 'MoMo']] as const).map(([key, label]) => (
+                  <button key={key} type="button" role="radio" aria-checked={method === key} className={method === key ? 'on' : ''} onClick={() => setMethod(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
+        {canPay === false ? <div className="rd-error" role="status">{CANNOT_PAY_NOTICE}</div> : null}
+        {failed ? <div className="rd-error" role="alert">{CHECK_FAILED_NOTICE}</div> : null}
         <div className="rd-po-lines">
           <div className="rd-po-head">
             <span>Ingredient</span>
@@ -815,14 +827,14 @@ function MarketRunSheet({
           </button>
         </div>
         <div className="rd-po-total">
-          <span>Paid</span>
+          <span>{canPay === false ? 'To be paid' : 'Paid'}</span>
           <strong>{money(total)}</strong>
         </div>
         {error ? <div className="rd-error" role="alert">{error}</div> : null}
         <div className="rd-actions">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button type="button" className="rd-primary" aria-label="Save market run" disabled={busy} onClick={() => void save()}>
-            {busy ? 'Saving…' : `Save ${money(total)}`}
+          <button type="button" className="rd-primary" aria-label="Save market run" disabled={busy || canPay === null} onClick={() => void save()}>
+            {busy ? 'Saving…' : canPay === false ? `Receive only, leave ${money(total)} owing` : `Save ${money(total)}`}
           </button>
         </div>
       </aside>

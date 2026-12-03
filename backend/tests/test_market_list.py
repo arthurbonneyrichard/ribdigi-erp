@@ -6,6 +6,7 @@ import pyotp
 import pytest
 
 from app import models as m
+from app.security import hash_password
 from tests.conftest import auth_headers
 
 pytestmark = pytest.mark.asyncio
@@ -202,3 +203,57 @@ async def test_i_bought_these_puts_goods_in_stock_and_pays_the_seller(client, db
     assert done["status"] == "received"
     owed = (await ac.get(f"/api/v1/suppliers/{seller['id']}", headers=h)).json()["data"]["balance"]
     assert owed == 0
+
+
+async def test_a_user_who_cannot_pay_is_told_so_and_can_receive_only(client, db_session):
+    ac, seed = client
+    admin = await _admin(ac, seed)
+    assert (await ac.get("/api/v1/me", headers=admin)).json()["data"]["can_pay_suppliers"] is True
+
+    role = await ac.post(
+        "/api/v1/roles",
+        headers=admin,
+        json={"key": "buyer", "label": "Market buyer", "permissions": {"purchasing": ["read", "write"], "suppliers": ["read", "write"]}},
+    )
+    assert role.status_code == 200, role.text
+    db_session.add(
+        m.User(
+            tenant_id=seed["t1"].id,
+            email="buyer@alpha.example.com",
+            full_name="Alpha Buyer",
+            password_hash=hash_password("SecurePass123!"),
+            role="buyer",
+            email_verified=True,
+            permissions={"purchasing": ["read", "write"], "suppliers": ["read", "write"]},
+        )
+    )
+    await db_session.commit()
+    buyer = await auth_headers(ac, email="buyer@alpha.example.com", tenant_slug="alpha")
+    assert (await ac.get("/api/v1/me", headers=buyer)).json()["data"]["can_pay_suppliers"] is False
+
+    seller = (await ac.post("/api/v1/suppliers", headers=buyer, json={"name": "Agbogbloshie Market"})).json()["data"]
+    po = (
+        await ac.post(
+            "/api/v1/purchasing/orders",
+            headers=buyer,
+            json={"supplier_id": seller["id"], "notes": "Market list",
+                  "items": [{"product_id": seed["p1"].id, "quantity": 2, "unit_price": 8, "tax_rate": 0}]},
+        )
+    ).json()["data"]
+    assert (await ac.post(f"/api/v1/purchasing/orders/{po['id']}/issue", headers=buyer)).status_code == 200
+    grn = await ac.post(
+        "/api/v1/purchasing/grn",
+        headers=buyer,
+        json={"purchase_order_id": po["id"], "notes": "Market list",
+              "items": [{"po_item_id": po["items"][0]["id"], "received_qty": 2, "accepted_qty": 2}]},
+    )
+    assert grn.status_code == 200, grn.text
+    payment = {"supplier_id": seller["id"], "amount": 16, "payment_method": "cash", "purchase_order_id": po["id"]}
+    assert (await ac.post(f"/api/v1/suppliers/{seller['id']}/payments", headers=buyer, json=payment)).status_code == 403
+
+    # The money stays owing, shows on the payables list, and someone who can pay clears it.
+    assert (await ac.get(f"/api/v1/suppliers/{seller['id']}", headers=admin)).json()["data"]["balance"] == 16
+    aging = (await ac.get("/api/v1/credit/aging?kind=payable", headers=admin)).text
+    assert seller["id"] in aging
+    assert (await ac.post(f"/api/v1/suppliers/{seller['id']}/payments", headers=admin, json=payment)).status_code == 200
+    assert (await ac.get(f"/api/v1/suppliers/{seller['id']}", headers=admin)).json()["data"]["balance"] == 0
