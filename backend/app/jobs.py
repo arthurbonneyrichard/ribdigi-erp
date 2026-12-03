@@ -463,7 +463,18 @@ async def job_run_automation_rules() -> dict:
     return await _for_each_tenant(work)
 
 
+async def job_run_integrity_checks() -> dict:
+    """Check each company's books and stock, report errors, tidy old retry keys. Never repairs."""
+    from app import integrity as integrity_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await integrity_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "run_integrity_checks": job_run_integrity_checks,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "scan_low_stock": job_scan_low_stock,

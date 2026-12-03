@@ -4342,6 +4342,7 @@ JobNameValue = Annotated[
         "sync_hotel_channels",
         "send_gym_renewal_reminders",
         "run_automation_rules",
+        "run_integrity_checks",
     ],
     BeforeValidator(coerce_package_code_value),
 ]

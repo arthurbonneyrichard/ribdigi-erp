@@ -177,6 +177,13 @@ def run_automation_rules() -> dict:
     return jobs_svc.run_async(jobs_svc.job_run_automation_rules())
 
 
+@celery.task(name="app.tasks.run_integrity_checks")
+def run_integrity_checks() -> dict:
+    if not settings.CELERY_ENABLED:
+        return {"skipped": True, "reason": "CELERY_ENABLED=false"}
+    return jobs_svc.run_async(jobs_svc.job_run_integrity_checks())
+
+
 @celery.task(name="app.tasks.send_gym_renewal_reminders")
 def send_gym_renewal_reminders() -> dict:
     if not settings.CELERY_ENABLED:

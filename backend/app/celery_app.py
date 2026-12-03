@@ -115,6 +115,10 @@ celery.conf.update(
             "task": "app.tasks.run_automation_rules",
             "schedule": crontab(minute="*/15"),
         },
+        "run-integrity-checks": {
+            "task": "app.tasks.run_integrity_checks",
+            "schedule": crontab(minute=40, hour=3),
+        },
         "send-gym-renewal-reminders": {
             "task": "app.tasks.send_gym_renewal_reminders",
             "schedule": crontab(minute=10, hour=7),

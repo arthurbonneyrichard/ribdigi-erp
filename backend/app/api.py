@@ -18,6 +18,7 @@ from app.email_design import EmailDesignPreview, EmailDesignUpdate
 
 from app import models as m
 from app.db import get_db
+from app.idempotency import idempotent
 from app.inventory import apply_line_items_stock, apply_stock_change
 from app.rbac import (
     RECORD_SCOPE_KEY,
@@ -528,6 +529,9 @@ api.include_router(gym_crm_api_mod.router)
 api.include_router(pharmacy_api_mod.router)
 api.include_router(wholesale_docs_api_mod.router)
 api.include_router(automation_api_mod.router)
+from app import integrity_api as integrity_api_mod  # noqa: E402
+
+api.include_router(integrity_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)
@@ -6302,6 +6306,7 @@ async def cancel_stock_count(
 
 
 @api.post("/inventory/adjust/{product_id}")
+@idempotent("/inventory/adjust/{id}")
 async def adjust(
     product_id: UuidIdValue,
     payload: StockAdjust,
@@ -6361,6 +6366,7 @@ async def adjust(
 
 
 @api.post("/inventory/stock-in")
+@idempotent("/inventory/stock-in")
 async def stock_in(
     payload: StockMove,
     claims=Depends(require_permission("inventory", "write")),
@@ -6424,6 +6430,7 @@ async def stock_in(
 
 
 @api.post("/inventory/opening-stock")
+@idempotent("/inventory/opening-stock")
 async def opening_stock_post(
     payload: OpeningStockCreate,
     claims=Depends(require_permission("inventory", "write")),
@@ -6477,6 +6484,7 @@ async def opening_stock_list(
 
 
 @api.post("/inventory/stock-out")
+@idempotent("/inventory/stock-out")
 async def stock_out(
     payload: StockOut,
     claims=Depends(require_permission("inventory", "write")),
@@ -8073,6 +8081,7 @@ async def update_purchasing_settings(
 
 
 @api.post("/sales/invoices")
+@idempotent("/sales/invoices")
 async def create_sales_invoice(
     payload: SalesInvoiceCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -8262,6 +8271,7 @@ async def print_sales_invoice(
 
 
 @api.post("/sales/invoices/{invoice_id}/post")
+@idempotent("/sales/invoices/{id}/post")
 async def post_sales_invoice(
     invoice_id: UuidIdValue,
     payload: CreditLimitOverrideBody | None = None,
@@ -9024,6 +9034,7 @@ async def list_sales_returns(
 
 
 @api.post("/sales/returns")
+@idempotent("/sales/returns")
 async def create_sales_return(
     payload: SalesReturnCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -9127,6 +9138,7 @@ async def send_sales_return(
 
 
 @api.post("/sales/returns/{return_id}/post")
+@idempotent("/sales/returns/{id}/post")
 async def post_sales_return(
     return_id: UuidIdValue,
     payload: SalesReturnPost = SalesReturnPost(),
@@ -9187,6 +9199,7 @@ async def cancel_sales_return(
 
 
 @api.post("/sales/payments")
+@idempotent("/sales/payments")
 async def record_sales_payment(
     payload: CustomerPaymentCreate,
     claims=Depends(current_claims),
@@ -9926,6 +9939,7 @@ async def list_grns(
 
 
 @api.post("/purchasing/grn")
+@idempotent("/purchasing/grn")
 async def create_grn(
     payload: GrnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10090,6 +10104,7 @@ async def list_purchase_returns(
 
 
 @api.post("/purchasing/returns")
+@idempotent("/purchasing/returns")
 async def create_purchase_return(
     payload: PurchaseReturnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10189,6 +10204,7 @@ async def send_purchase_return(
 
 
 @api.post("/purchasing/returns/{return_id}/post")
+@idempotent("/purchasing/returns/{id}/post")
 async def post_purchase_return(
     return_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10264,6 +10280,7 @@ async def list_purchase_invoices(
 
 
 @api.post("/purchasing/invoices")
+@idempotent("/purchasing/invoices")
 async def create_purchase_invoice(
     payload: PurchaseInvoiceCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10426,6 +10443,7 @@ async def purchase_invoice_ocr_suggest(
 
 
 @api.post("/purchasing/invoices/{invoice_id}/approve")
+@idempotent("/purchasing/invoices/{id}/approve")
 async def approve_purchase_invoice(
     invoice_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -12315,6 +12333,7 @@ async def pos_sale_returnable(
 
 
 @api.post("/pos/sales/{sale_id}/returns")
+@idempotent("/pos/sales/{id}/returns")
 async def pos_sale_return(
     sale_id: UuidIdValue,
     payload: PosTillReturnCreate,
@@ -12901,6 +12920,7 @@ async def expenses(
 
 
 @api.post("/expenses")
+@idempotent("/expenses")
 async def add_expense(
     payload: ExpenseCreate,
     claims=Depends(require_permission("expenses", "write")),
@@ -13114,6 +13134,7 @@ async def delete_expense_attachment(
 
 
 @api.post("/expenses/{expense_id}/approve")
+@idempotent("/expenses/{id}/approve")
 async def approve_expense(
     expense_id: UuidIdValue,
     payload: ExpenseDecision = ExpenseDecision(),
@@ -13324,6 +13345,7 @@ async def coa_opening_status(
 
 
 @api.post("/accounting/opening-balances")
+@idempotent("/accounting/opening-balances")
 async def coa_opening_post(
     payload: OpeningBalanceCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -13374,6 +13396,7 @@ async def list_cash_transfers(
 
 
 @api.post("/accounting/transfers")
+@idempotent("/accounting/transfers")
 async def create_cash_transfer(
     payload: CashTransferCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -14014,6 +14037,7 @@ async def list_journals(
 
 
 @api.post("/accounting/journal-entries")
+@idempotent("/accounting/journal-entries")
 async def create_journal(
     payload: JournalCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -15926,6 +15950,7 @@ async def customer_outstanding(
 
 
 @api.post("/customers/{customer_id}/payments")
+@idempotent("/customers/{id}/payments")
 async def customer_payment_alias(
     customer_id: UuidIdValue,
     payload: CustomerPaymentCreate,
@@ -16050,6 +16075,7 @@ async def supplier_payment_schedule(
 
 
 @api.post("/suppliers/{supplier_id}/payments")
+@idempotent("/suppliers/{id}/payments")
 async def supplier_payment(
     supplier_id: UuidIdValue,
     payload: SupplierPaymentCreate,
