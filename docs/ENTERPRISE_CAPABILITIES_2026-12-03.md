@@ -171,9 +171,11 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Evidence
 
-- Full backend suite (SQLite) on commit `426cd11f26`: 4,298 passed, 6 skipped, 0 failed.
+- Full backend suite (SQLite) on commit `241aa18cbf`, which includes the import work: 4,304 passed, 6 skipped,
+  2 failed (`test_simultaneous_wrong_tries_lock_once`, `test_c1_capacity_evidence_artifact`). Both are timing
+  tests, ran while the machine was busy, and passed when run on their own.
 - Postgres: the migration chain from empty to head; five concurrent payments with one key booked once; the
-  activity review tests (6) pass.
+  activity review tests (6) and the import tests (8) pass.
 - Dry run of both nightly jobs on a copy of the local demo database (28 companies, about 650 ledger entries; retail,
   restaurant, hotel and bakery): no health findings, 4 access-change review items. Demo data only. The review scan
   looks back 30 days, so it says little about how many items a busy company would get. Run `GET /integrity/check`
@@ -181,14 +183,16 @@ invoice and receipt design, industry configuration, HR custom fields.
 - Frontend: type check clean, offline library tests 67 of 67.
 - Browser walk-through (Chrome, throwaway Postgres): Activity review scan, open, close with a note, save limits;
   Books health on a deliberately unposted expense, findings and record trail. No page errors, no failed calls.
-- Not done: no production build, no load test, no walk-through on a phone-sized screen.
+- Import walk-through (Chrome, temporary Postgres): a bad customer file refused, a good one imported and
+  undone, a supplier file imported, template downloaded. No page errors, no failed calls.
+- Not done: no production build, no walk-through on a phone-sized screen.
 
 ## Deploy notes
 
 - Run `alembic upgrade head` (and the same for each desk database if `DESK_DATABASE_URLS` is set), then restart the
   API, Celery worker and beat.
 - The customer portal work (not committed when this was written) adds `20261203_0253` and `20261203_0254`, chained
-  from `0252`. This branch's `20261203_0260` (revises `0252`) and `0261` use different numbers on purpose. Whichever
+  from `0252`. This branch's `20261203_0260` (revises `0252`), `0261` and `0262` use different numbers on purpose. Whichever
   merges second must change one `down_revision` so there is a single head: for this branch, point `0260` at `0254`.
 - `tests/test_celery_jobs.py` and `tests/test_celery_reliability_r1.py` list every job name; the two new jobs were
   added to those lists.
