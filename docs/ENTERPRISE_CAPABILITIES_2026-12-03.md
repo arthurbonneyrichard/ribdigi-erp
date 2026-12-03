@@ -20,7 +20,7 @@ A capability is only partly done unless it says otherwise.
 | 8 | CRM and loyalty | Partial (existing); no change |
 | 9 | Communication centre | Partial (existing); no unified centre |
 | 10 | Observability and operations | Largely existing; gaps below |
-| 11 | Data migration and onboarding | Partial (existing); most imports missing |
+| 11 | Data migration and onboarding | Partial; customer and supplier import built now |
 | 12 | Configuration and extensibility | Partial (existing); custom fields only in HR |
 
 ## 1. Data integrity and business continuity
@@ -138,11 +138,27 @@ providers), a direct RabbitMQ check.
 
 ## 11. Data migration and onboarding
 
+**Built now** (`app/party_import.py`, migration `20261203_0262`; Sales, Customers and Purchasing, Suppliers)
+- Customer and supplier import from CSV or Excel, with templates. Common column headings are recognised and each
+  field can be pointed at another column.
+- Check first: errors and possible duplicates are listed by row number and can be downloaded. Rows follow the same
+  rules as adding one record. Any error stops the whole import.
+- Possible duplicates (same name, email or phone) are skipped unless asked for. A code already in use is an error.
+  The same file cannot be imported twice while its first import stands.
+- History of imports, and undo with a reason. Undo is refused, and deletes nothing, once any of the records has a
+  balance, loyalty points or appears on another record. Needs `sales:write` or `purchasing:write`.
+
 **Existing:** product and user CSV import with templates and validation, bank statement import, opening stock,
 opening account balances, onboarding checklist.
 
-**Not built:** customer, supplier, employee and historical transaction import, Excel upload, field mapping, import
-history and rollback.
+**Limits and not built**
+- Balances and loyalty points are not imported; opening balances are posted in Accounting.
+- Contact people are not imported. Import only adds; it does not update existing records.
+- Phone numbers need the international form, or a default country code for numbers starting with 0. Excel drops
+  leading zeros from cells typed as numbers; the template formats the first 500 rows as text.
+- Up to 2,000 rows and 5 MB per file, first sheet only. Imports do not send `customer.created` or
+  `supplier.created` webhooks.
+- Employee and historical transaction import, Excel for products and users, undo for those imports.
 
 ## 12. Configuration and extensibility
 
@@ -179,8 +195,7 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Suggested order for what is left
 
-1. Customer and supplier import with preview, duplicate detection, history and undo (11).
-2. Failed-job and integration checks on the platform monitor (10).
-3. Submit-and-release approval queue for limited actions (2, 3).
-4. Supplier lead time and performance for retail and wholesale (4).
-5. Report builder (5), document library (7), communication centre (9): each is a project of its own.
+1. Failed-job and integration checks on the platform monitor (10).
+2. Submit-and-release approval queue for limited actions (2, 3).
+3. Supplier lead time and performance for retail and wholesale (4).
+4. Report builder (5), document library (7), communication centre (9): each is a project of its own.

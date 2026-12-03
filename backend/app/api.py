@@ -535,6 +535,10 @@ api.include_router(integrity_api_mod.router)
 from app import controls_api as controls_api_mod  # noqa: E402
 
 api.include_router(controls_api_mod.router)
+
+from app import party_import_api as party_import_api_mod  # noqa: E402
+
+api.include_router(party_import_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)

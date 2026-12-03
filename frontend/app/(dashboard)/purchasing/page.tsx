@@ -1,5 +1,6 @@
 'use client';
 
+import PartyImportPanel from '../../../components/PartyImportPanel';
 import CostCentrePick from '../../../components/CostCentrePick';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -2256,6 +2257,7 @@ export default function Page() {
 
       {tab === 'suppliers' && (
         <>
+        <PartyImportPanel kind="supplier" onChanged={() => void refresh()} />
         <div className="card cat-panel">
           <div className="cat-head">
             <h2>Suppliers</h2>
