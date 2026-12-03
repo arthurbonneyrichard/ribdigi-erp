@@ -9828,6 +9828,40 @@ async def print_purchase_order(
     return Response(content=html_page, media_type="text/html; charset=utf-8")
 
 
+@api.get("/purchasing/orders/{po_id}/market-list")
+async def print_market_list(
+    po_id: UuidIdValue,
+    claims=Depends(require_permission("purchasing", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Printable shopping sheet (HTML) for buying the items yourself. Does not change status."""
+    po = await purchasing_svc.get_po(db, claims["tenant_id"], po_id)
+    assert_record_access(claims, po.created_by)
+    data = await purchasing_svc.serialize_po(db, po)
+    supplier = await purchasing_svc.get_supplier(db, claims["tenant_id"], po.supplier_id)
+    tenant = await tenants_svc.get_tenant(db, claims["tenant_id"])
+    product_ids = [str(i.get("product_id") or "") for i in (data.get("items") or []) if i.get("product_id")]
+    labels: dict[str, str] = {}
+    if product_ids:
+        rows = (
+            await db.execute(
+                select(m.Product).where(m.Product.tenant_id == claims["tenant_id"], m.Product.id.in_(product_ids))
+            )
+        ).scalars().all()
+        labels = {p.id: (p.name or p.sku or p.id) for p in rows}
+    store_name = await purchasing_svc.po_print_store_name(db, tenant_id=claims["tenant_id"], warehouse_id=po.warehouse_id)
+    html_page = purchasing_svc.market_list_print_html(
+        data,
+        supplier_name=supplier.name,
+        company_name=tenant.company_name or "",
+        currency=(tenant.currency if tenant else None) or "GHS",
+        product_labels=labels,
+        tenant=tenant,
+        store_name=store_name,
+    )
+    return Response(content=html_page, media_type="text/html; charset=utf-8")
+
+
 @api.post("/purchasing/orders/{po_id}/amend")
 async def amend_purchase_order(
     po_id: UuidIdValue,
