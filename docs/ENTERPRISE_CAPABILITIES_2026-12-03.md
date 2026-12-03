@@ -26,7 +26,7 @@ A capability is only partly done unless it says otherwise.
 ## 1. Data integrity and business continuity
 
 **Built now**
-- Retry protection (`app/idempotency.py`, table `idempotency_records`, migration `20261203_0254`) on 31 payment,
+- Retry protection (`app/idempotency.py`, table `idempotency_records`, migration `20261203_0260`) on 33 payment,
   document and stock routes. The key commits in the same transaction as the work. The web app sends it
   (`frontend/lib/retryKey.ts`) and reuses it for 15 minutes when no clear answer arrived.
 - Books health check (`app/integrity.py`, `GET /integrity/check`): unbalanced entries, account balance drift,
@@ -53,7 +53,7 @@ offline sale idempotency (`client_request_id`, `offline_ref`), webhook retries, 
 
 ## 2. Fraud detection and internal controls
 
-**Built now** (`app/controls.py`, migration `20261203_0255`, Audit page, Activity review)
+**Built now** (`app/controls.py`, migration `20261203_0261`, Audit page, Activity review)
 - Review items from: large returns, many till returns by one person in a day, high POS and invoice discounts, stock
   written off, till count differences, large selling price changes, access and role changes, new administrators,
   unposted ledger entries, changes to these settings.
@@ -159,17 +159,21 @@ invoice and receipt design, industry configuration, HR custom fields.
 - Postgres: the migration chain from empty to head; five concurrent payments with one key booked once; the
   activity review tests (6) pass.
 - Dry run of both nightly jobs on a copy of the local demo database (28 companies, about 650 ledger entries; retail,
-  restaurant, hotel and bakery): no health findings, 4 access-change review items. Demo data only. Older live data
-  may produce findings; run `GET /integrity/check` for a few real companies before relying on the nightly notice.
+  restaurant, hotel and bakery): no health findings, 4 access-change review items. Demo data only. The review scan
+  looks back 30 days, so it says little about how many items a busy company would get. Run `GET /integrity/check`
+  for a few real companies before relying on the nightly notice.
 - Frontend: type check clean, offline library tests 67 of 67.
-- Not done: no browser walk-through of the two new screens, no production build, no load test.
+- Browser walk-through (Chrome, throwaway Postgres): Activity review scan, open, close with a note, save limits;
+  Books health on a deliberately unposted expense, findings and record trail. No page errors, no failed calls.
+- Not done: no production build, no load test, no walk-through on a phone-sized screen.
 
 ## Deploy notes
 
 - Run `alembic upgrade head` (and the same for each desk database if `DESK_DATABASE_URLS` is set), then restart the
   API, Celery worker and beat.
-- The customer portal migration `20261203_0253` (separate work, not committed when this was written) and
-  `20261203_0254` both revise `0252`. Whichever merges second must be re-pointed to keep one head.
+- The customer portal work (not committed when this was written) adds `20261203_0253` and `20261203_0254`, chained
+  from `0252`. This branch's `20261203_0260` (revises `0252`) and `0261` use different numbers on purpose. Whichever
+  merges second must change one `down_revision` so there is a single head: for this branch, point `0260` at `0254`.
 - `tests/test_celery_jobs.py` and `tests/test_celery_reliability_r1.py` list every job name; the two new jobs were
   added to those lists.
 

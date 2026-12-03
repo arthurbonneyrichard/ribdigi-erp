@@ -1,7 +1,7 @@
 """Activity review alerts, review decisions and approval limits.
 
-Revision ID: 20261203_0255
-Revises: 20261203_0254
+Revision ID: 20261203_0261
+Revises: 20261203_0260
 Create Date: 2026-12-03
 """
 
@@ -10,8 +10,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261203_0255"
-down_revision = "20261203_0254"
+revision = "20261203_0261"
+down_revision = "20261203_0260"
 branch_labels = None
 depends_on = None
 

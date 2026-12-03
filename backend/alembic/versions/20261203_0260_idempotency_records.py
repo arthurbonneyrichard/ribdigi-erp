@@ -1,6 +1,6 @@
 """Retry keys so payments and stock actions are never booked twice.
 
-Revision ID: 20261203_0254
+Revision ID: 20261203_0260
 Revises: 20261203_0252
 Create Date: 2026-12-03
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261203_0254"
+revision = "20261203_0260"
 down_revision = "20261203_0252"
 branch_labels = None
 depends_on = None
