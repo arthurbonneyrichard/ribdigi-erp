@@ -197,6 +197,9 @@ invoice and receipt design, industry configuration, HR custom fields.
 - `tests/test_celery_jobs.py` and `tests/test_celery_reliability_r1.py` list every job name; the two new jobs were
   added to those lists.
 
+- The uncommitted portal work also edits `models.py`, `backup.py`, `sales.py` and `purchasing.py`. This branch adds
+  to the end of `models.py` and to `DATASET_SPECS` in `backup.py`, so expect small text conflicts there.
+
 ## Suggested order for what is left
 
 1. Failed-job and integration checks on the platform monitor (10).

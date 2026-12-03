@@ -14,7 +14,7 @@ from datetime import datetime
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -343,7 +343,9 @@ async def commit(
     tenant_id = claims["tenant_id"]
     headers, rows = read_table(filename, raw)
     # One import per company at a time, so two copies of one upload cannot both pass the checks.
-    await db.execute(select(m.Tenant.id).where(m.Tenant.id == tenant_id).with_for_update())
+    # Its own lock, not the company row: sales and journals lock that row and must not wait for an import.
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"party-import:{tenant_id}"})
     digest = hashlib.sha256(raw).hexdigest()
     earlier = (
         await db.execute(

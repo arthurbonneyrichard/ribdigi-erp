@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
+import os
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -205,6 +207,24 @@ async def test_permissions_and_company_walls(client, db_session):
     assert got.status_code == 404
     listed = (await ac.get("/api/v1/imports/customers/batches", headers=headers)).json()["data"]["items"]
     assert all(b["id"] != other_id for b in listed)
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs Postgres")
+@pytest.mark.asyncio
+async def test_two_copies_of_one_upload_import_once_and_leave_the_company_row_free(client, db_session):
+    ac, seed = client
+    headers = await _admin(ac, seed)
+    tenant_id = seed["t1"].id
+    before = await _count(db_session, tenant_id)
+
+    # Someone else holds the company row the way document numbering does; the import must not wait for it.
+    await db_session.execute(
+        select(m.Tenant.id).where(m.Tenant.id == tenant_id).with_for_update(key_share=True))
+    results = await asyncio.wait_for(
+        asyncio.gather(*[_send(ac, headers, "name\nOnly Once\n", commit=True) for _ in range(2)]), timeout=120)
+    await db_session.rollback()
+    assert sorted(r.status_code for r in results) == [200, 409], [r.text[:200] for r in results]
+    assert await _count(db_session, tenant_id) == before + 1
 
 
 def test_every_column_holding_a_party_id_is_checked_before_undo():
