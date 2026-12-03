@@ -58,7 +58,7 @@ Competitors: Wherefour, Cybake, Craftybase ([overview](https://www.restaurant365
 | Feature | Competitors | Ribdigi | Gap | Priority |
 |---|---|---|---|---|
 | Recipes, batches, waste | all | Present | None known | done |
-| Production orders, yield, labour cost, quality | Wherefour, Cybake | `bakery_production.py` (uncommitted, tested) | Oven schedule and batch sheets not built; UI not checked | HIGH |
+| Production orders, yield, labour cost, quality | Wherefour, Cybake | `bakery_production.py` (uncommitted, tested) | Oven schedule (oven, start time, minutes; double-booking refused) and a printable batch sheet per bake are built, tested and browser-checked (migration 0252, unapplied). No oven temperature tracking or capacity per oven | done (basic) |
 | Demand-based production plan | Restaurant365 claim | `GET /bakery/production/suggestions` and a "What to bake" panel: same-weekday average of recent sales less what is planned, in whole batches (tested; screen compiles, not browser-checked) | Rule of thumb only; no holidays or promotions | done (basic) |
 | Lot traceability | Wherefour | Shelf life, allergens, safety checks | Full lot trace report not confirmed | MEDIUM |
 | Standing and trade orders | several | Present | None known | done |

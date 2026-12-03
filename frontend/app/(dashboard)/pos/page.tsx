@@ -2390,9 +2390,10 @@ function PosTill() {
             Close
           </button>
         </div>
+        <h1 className="sr-only">{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h1>
         <header className="tpos-top">
           <div className="tpos-top-copy">
-            <h1>{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h1>
+            <h2 className="tpos-page-title">{hotelTill ? 'Shop till' : restaurantTill ? 'Restaurant till' : 'Point of Sale'}</h2>
             {tradeBanner ? <p className="muted">{tradeBanner}</p> : null}
             {cashierName || !online ? (
             <p className="muted">
