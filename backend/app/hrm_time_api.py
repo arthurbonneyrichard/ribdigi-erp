@@ -21,7 +21,35 @@ from app.security import require_permission
 
 router = APIRouter(prefix="/hrm", tags=["hrm"])
 # ZKTeco terminals call these at the server root, with no login (see hrm_biometric).
-device_router = APIRouter(tags=["hrm-devices"])
+async def _device_guard(request: Request) -> None:
+    """Terminals carry no login: limit each source IP and, when set, only accept listed addresses."""
+    import ipaddress
+
+    from fastapi import HTTPException
+
+    from app import auth_guard
+    from app.config import settings
+
+    allowed = [x.strip() for x in (settings.BIOMETRIC_ALLOWED_IPS or "").split(",") if x.strip()]
+    if allowed:
+        try:
+            ip = ipaddress.ip_address(auth_guard.client_ip_from_request(request))
+            ok = any(ip in ipaddress.ip_network(a, strict=False) for a in allowed)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise HTTPException(status_code=403, detail="Device address not allowed")
+    await auth_guard.check_ip(request, "device")
+
+
+async def _unknown_device(request: Request) -> PlainTextResponse:
+    from app import auth_guard
+
+    await auth_guard.check_ip(request, "device_unknown")
+    return PlainTextResponse("UNKNOWN DEVICE", status_code=404)
+
+
+device_router = APIRouter(tags=["hrm-devices"], dependencies=[Depends(_device_guard)])
 
 HHMM = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Period = Annotated[str, Field(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")]
@@ -310,11 +338,11 @@ async def link_check(link_id: UuidIdValue, claims=_w(), db: AsyncSession = Depen
 
 
 @device_router.get("/iclock/cdata", response_class=PlainTextResponse)
-async def zk_handshake(SN: str = "", db: AsyncSession = Depends(get_db)):  # noqa: N803 - ZKTeco's name
+async def zk_handshake(request: Request, SN: str = "", db: AsyncSession = Depends(get_db)):  # noqa: N803 - ZKTeco's name
     link = await bio.device_for(db, SN)
     await db.commit()
     if link is None:
-        return PlainTextResponse("UNKNOWN DEVICE", status_code=404)
+        return await _unknown_device(request)
     return PlainTextResponse(bio.handshake_text(link.device_serial))
 
 
@@ -322,7 +350,7 @@ async def zk_handshake(SN: str = "", db: AsyncSession = Depends(get_db)):  # noq
 async def zk_upload(request: Request, SN: str = "", table: str = "", db: AsyncSession = Depends(get_db)):  # noqa: N803
     link = await bio.device_for(db, SN)
     if link is None:
-        return PlainTextResponse("UNKNOWN DEVICE", status_code=404)
+        return await _unknown_device(request)
     raw = (await request.body())[:1_000_000].decode("utf-8", errors="replace")
     stored = 0
     if table.upper() == "ATTLOG":
@@ -334,10 +362,12 @@ async def zk_upload(request: Request, SN: str = "", table: str = "", db: AsyncSe
 
 
 @device_router.get("/iclock/getrequest", response_class=PlainTextResponse)
-async def zk_poll(SN: str = "", db: AsyncSession = Depends(get_db)):  # noqa: N803
+async def zk_poll(request: Request, SN: str = "", db: AsyncSession = Depends(get_db)):  # noqa: N803
     link = await bio.device_for(db, SN)
     await db.commit()
-    return PlainTextResponse("OK" if link is not None else "UNKNOWN DEVICE", status_code=200 if link else 404)
+    if link is None:
+        return await _unknown_device(request)
+    return PlainTextResponse("OK")
 
 
 @device_router.post("/iclock/devicecmd", response_class=PlainTextResponse)
