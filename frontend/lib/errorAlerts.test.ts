@@ -112,6 +112,17 @@ test('only till screens and offline queues stay quiet about a save', () => {
   assert.equal(alertState().dialogs[0].saved, TILL_UNCONFIRMED);
 });
 
+test('a till sale that can carry on offline shows only a bar; other failures still pop up', () => {
+  const pay = save(undefined, { path: '/restaurant/orders', network: 'unreachable', message: 'The server did not respond.' });
+  resetAlerts();
+  reportFailure(pay, 'sells-offline', '/restaurant/till');
+  assert.equal(alertState().dialogs.length, 0);
+  assert.deepEqual(alertState().banners.map((n) => n.key), [CONNECTION_KEY]);
+  resetAlerts();
+  reportFailure(save(409, { path: '/pos/sales', message: 'Not enough stock.' }), 'sells-offline', '/pos');
+  assert.equal(alertState().dialogs.length, 1);
+});
+
 test('loads a role may not see make one quiet bar; a refused save still pops up', () => {
   resetAlerts();
   const refused = (path: string, method = 'GET'): Failure => ({ path, method, status: 403, message: 'Missing permission: stores:read' });

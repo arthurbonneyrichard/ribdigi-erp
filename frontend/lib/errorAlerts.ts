@@ -162,8 +162,11 @@ export type Failure = {
   reference?: string;
 };
 
-/** 'queues-offline': the caller keeps the work on the device when the browser is offline. */
-export type DialogMode = false | 'banner' | 'queues-offline' | undefined;
+/**
+ * 'queues-offline': the caller keeps the work on the device when the browser is offline.
+ * 'sells-offline': a till sale that can carry on without the server, so a lost connection only shows a bar.
+ */
+export type DialogMode = false | 'banner' | 'queues-offline' | 'sells-offline' | undefined;
 
 const isWrite = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 export const UNCONFIRMED = 'Not confirmed as saved. Check the list before trying again.';
@@ -222,7 +225,7 @@ export function reportFailure(f: Failure, mode: DialogMode = undefined, screen =
     // device and say so themselves, so there the connection notice is enough.
     const queued = mode === 'queues-offline' && f.network === 'offline';
     const unconfirmed = write && !isTillScreen(screen) && !queued && (mode === undefined || mode === 'queues-offline');
-    connectionLost(f.network, f.message, unconfirmed || mode === false || mode === 'banner');
+    connectionLost(f.network, f.message, unconfirmed || mode === false || mode === 'banner' || mode === 'sells-offline');
     if (!unconfirmed) return;
   }
   if (mode === false) return;
