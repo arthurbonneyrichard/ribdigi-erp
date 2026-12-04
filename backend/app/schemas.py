@@ -171,6 +171,11 @@ InvoicePrintFormatValue = Annotated[
     Literal["pdf", "text", "json", "html"],
     BeforeValidator(coerce_invoice_template_value),
 ]
+# Market list sheet: A4 page or narrow receipt-printer slip.
+MarketListPaperValue = Annotated[
+    Literal["a4", "80mm"],
+    BeforeValidator(coerce_receipt_paper_value),
+]
 # Purchase-order / document HTML print (BR-6.3) — omit → html; blank/invalid → 422.
 DocumentPrintFormatValue = Annotated[
     Literal["html", "pdf"],

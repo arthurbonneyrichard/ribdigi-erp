@@ -159,6 +159,7 @@ from app.schemas import (
     ReceiptPaperValue,
     InvoicePrintFormatValue,
     DocumentPrintFormatValue,
+    MarketListPaperValue,
     ReceiptPrintFormatValue,
     ReceiptChannelValue,
     E164PhoneValue,
@@ -9844,10 +9845,11 @@ async def print_purchase_order(
 @api.get("/purchasing/orders/{po_id}/market-list")
 async def print_market_list(
     po_id: UuidIdValue,
+    paper: Annotated[MarketListPaperValue, Query()] = "a4",
     claims=Depends(require_permission("purchasing", "read")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Printable shopping sheet (HTML) for buying the items yourself. Does not change status."""
+    """Printable shopping sheet (HTML) for buying the items yourself, on A4 or 80mm. Does not change status."""
     po = await purchasing_svc.get_po(db, claims["tenant_id"], po_id)
     assert_record_access(claims, po.created_by)
     data = await purchasing_svc.serialize_po(db, po)
@@ -9863,7 +9865,8 @@ async def print_market_list(
         ).scalars().all()
         labels = {p.id: (p.name or p.sku or p.id) for p in rows}
     store_name = await purchasing_svc.po_print_store_name(db, tenant_id=claims["tenant_id"], warehouse_id=po.warehouse_id)
-    html_page = purchasing_svc.market_list_print_html(
+    render = purchasing_svc.market_list_thermal_html if paper == "80mm" else purchasing_svc.market_list_print_html
+    html_page = render(
         data,
         supplier_name=supplier.name,
         company_name=tenant.company_name or "",
