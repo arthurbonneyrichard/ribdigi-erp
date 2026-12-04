@@ -61,6 +61,16 @@ Desktop, signed in, counted until the network was quiet.
 
 About two thirds are the sidebar warming about 30 other pages in advance, which makes the next click fast. From this change it is skipped when the browser reports data saver, 2G or 3G (`lib/slowLink.ts`); a screen is then loaded when it is hovered, touched or opened. Safari and Firefox report nothing, so they keep the advance loading.
 
+Measured after merging `main` at `3b9061f91c`, with the browser's link type simulated:
+
+| Page | Fast link | 3G or data saver | Page prefetches (fast / lean) |
+|---|---|---|---|
+| POS | 135 | 46 | 90 / 1 |
+| Sales | 132 | 42 | 90 / 0 |
+| Dashboard | 119 | 54 | 86 / 21 (links on the page itself) |
+
+A sidebar click still opened its page in all three. The phone sale (35/35) and retail pop-up checks were repeated on the merged build; 66 frontend tests, a clean type check and the 198 backend tests around the sidebar passed.
+
 ## Still open
 - **Rate limit:** the read limit is counted per network address and company, and a few sign-ins and dashboard loads from one address hit it; `/me` returned 429 and pages sat on "Checking your account…" when captured. Worth testing with several tills behind one shop connection.
 - **Not tested:** a screen reader, a real phone, browser zoom, and the pop-ups listed above.
