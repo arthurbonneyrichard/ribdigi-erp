@@ -65,8 +65,9 @@ offline sale idempotency (`client_request_id`, `offline_ref`), webhook retries, 
 - Wording is "needs review". Nothing is blocked or reported automatically on the strength of an item.
 
 - Approval queue (`app/approvals.py`, migration `20261203_0263`): someone over a limit can send the write-off, manual
-  journal or till refund for approval, with a reason. An administrator or approver role, never the author (nor the
-  account signed in on the till the author used), approves or rejects with a note. Write-offs and journals are entered
+  journal or till refund for approval, with a reason. An administrator, or an approver role that also has write
+  permission for that work, never the author (nor the account signed in on the till the author used), approves or
+  rejects with a note. Write-offs and journals are entered
   at approval, in the author's name, with the author's account and permission checked again and today's stock and
   period rules applied; if that fails, the request stays waiting. A till refund is only authorised: the cashier gives
   it from their own open shift within 72 hours, once, for no more than the approved amount. Waiting requests expire
@@ -195,7 +196,8 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Evidence
 
-- Approval queue: its tests pass on SQLite and Postgres (8, including two approvals arriving together entering the
+- Approval queue: 9 tests pass on SQLite; 8 of them also ran on Postgres (before the approver permission check was
+  added), including two approvals arriving together entering the
   write-off once); browser walk-through of all three kinds as officer, accountant, cashier and administrator.
 - Full backend suite (SQLite) on commit `38e93a6b6b`, the latest code: 4,308 passed, 7 skipped, 1 failed
   (`test_c1_capacity_evidence_artifact`, a load timing test). On its own it also failed (health reply about 8 s

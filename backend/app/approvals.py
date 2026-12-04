@@ -1,7 +1,7 @@
 """Approval queue for actions above a company limit.
 
-One person sends the request; someone else, who is an administrator or holds an approver role,
-decides. Stock write-offs and journals are entered at the moment of approval, in the author's name
+One person sends the request; someone else, who is an administrator or holds an approver role and
+could do that kind of work themselves, decides. Stock write-offs and journals are entered at the moment of approval, in the author's name
 and with the author's permissions checked again. A till refund is only authorised by the approval:
 the cashier gives it afterwards from their own shift, so the drawer shows cash leaving when it
 really leaves. Limits set to 0 mean nothing here is ever needed.
@@ -154,12 +154,36 @@ async def request_till_refund(
 
 # ---- reading ------------------------------------------------------------------------------
 
+async def _has_write(db: AsyncSession, claims: dict, kind: str) -> bool:
+    """The permission the direct route asks for, with the same package and industry rules."""
+    from app.security import require_permission
+
+    try:
+        await require_permission(KINDS[kind][1], "write")(None, claims, db)
+    except HTTPException:
+        return False
+    return True
+
+
+def _as_user(company: dict, user: m.User) -> dict:
+    """Claims for a stored user, taking company-wide facts from the current request."""
+    claims = {
+        k: company.get(k)
+        for k in ("tenant_id", "industry", "enabled_modules", "package_code", "read_only", "tenant_status")
+    }
+    claims.update(sub=user.id, role=user.role, permissions=user.permissions or rbac.permissions_for_role(user.role))
+    return claims
+
+
 async def _may_decide(db: AsyncSession, claims: dict, row: m.ApprovalRequest, settings: dict) -> str | None:
     """None when this person may decide; otherwise why not."""
     if not controls_svc.can_approve(claims, settings):
         return "Only an administrator or an approver role can decide."
     if _who(claims) & {i for i in (row.requested_by, row.requested_login) if i}:
         return "Someone else must decide on your own request."
+    # An approver role covers amounts, not work the person has no permission to do.
+    if not await _has_write(db, {**claims, "read_only": False}, row.kind):
+        return "You do not have permission for this kind of work."
     allowed = await store_access_svc.assigned_store_ids(db, tenant_id=claims["tenant_id"], user_id=claims["sub"])
     if allowed is not None and row.store_id and row.store_id not in allowed:
         return "This belongs to a store you are not assigned to."
@@ -288,11 +312,7 @@ async def _author_claims(db: AsyncSession, approver: dict, row: m.ApprovalReques
     ).scalar_one_or_none()
     if user is None or not user.is_active:
         raise _bad("AUTHOR_NOT_ACTIVE", "The person who asked no longer has an active account. Reject the request.")
-    claims = {
-        k: approver.get(k)
-        for k in ("tenant_id", "industry", "enabled_modules", "package_code", "read_only", "tenant_status")
-    }
-    claims.update(sub=user.id, role=user.role, permissions=user.permissions or rbac.permissions_for_role(user.role))
+    claims = _as_user(approver, user)
     await require_permission(KINDS[row.kind][1], "write")(None, claims, db)
     return claims
 
@@ -388,17 +408,19 @@ async def _log(db: AsyncSession, claims: dict, row: m.ApprovalRequest, action: s
 async def _tell_approvers(db: AsyncSession, claims: dict, row: m.ApprovalRequest, label: str) -> None:
     settings = await controls_svc.get_settings(db, row.tenant_id)
     roles = (*controls_svc.ADMIN_ROLES, *settings["approver_roles"])
-    ids = (
+    users = (
         await db.execute(
-            select(m.User.id).where(
+            select(m.User).where(
                 m.User.tenant_id == row.tenant_id, m.User.is_active.is_(True), m.User.role.in_(roles),
                 m.User.id.not_in(list(_who(claims))),
             )
         )
     ).scalars().all()
-    for user_id in ids:
+    for user in users:
+        if not await _has_write(db, {**_as_user(claims, user), "read_only": False}, row.kind):
+            continue
         await notifications_svc.create_notification(
-            db, tenant_id=row.tenant_id, user_id=user_id, category="system",
+            db, tenant_id=row.tenant_id, user_id=user.id, category="system",
             title=f"{label} waiting for approval",
             message=f"{row.summary}. Amount {money_json(row.amount):,.2f}. Open Notifications to decide.",
             entity_type="approval_request", entity_id=row.id,

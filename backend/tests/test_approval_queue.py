@@ -119,6 +119,30 @@ async def test_approver_roles_own_requests_and_other_companies(client, db_sessio
 
 
 @pytest.mark.asyncio
+async def test_an_approver_role_does_not_cover_work_the_person_may_not_do(client, db_session):
+    ac, seed, admin, accountant, user_id, pid, tenant_id = await _setup(
+        client, db_session, role="accountant", journal_limit=1000)
+    await ac.patch("/api/v1/controls/settings", headers=admin, json={"approver_roles": ["store_manager"]})
+    accounts = (await ac.get("/api/v1/accounting/accounts", headers=admin)).json()["data"]
+    codes = {a["account_type"]: a["code"] for a in accounts if a["is_active"]}
+    entry = {"description": "Large accrual", "lines": [
+        {"account_code": codes["expense"], "debit": 5000, "credit": 0},
+        {"account_code": codes["asset"], "debit": 0, "credit": 5000}]}
+    asked = await ac.post(f"{ASK}/journal", headers=accountant, json={"entry": entry, "note": "Month end"})
+    assert asked.status_code == 200, asked.text
+    request_id = asked.json()["data"]["id"]
+    # A store manager may read accounts but not write them, so the listed role is not enough.
+    manager = await auth_headers(ac, email=seed["mgr1"].email, tenant_slug="alpha")
+    refused = await _decide(ac, manager, request_id)
+    assert refused.status_code == 403 and "permission" in refused.json()["detail"]["message"], refused.text
+    assert (await ac.get(ASK, headers=manager)).json()["data"]["items"] == []
+    assert await _status(db_session, request_id) == "pending"
+    told = (await db_session.execute(select(m.Notification.user_id).where(
+        m.Notification.entity_id == request_id))).scalars().all()
+    assert seed["mgr1"].id not in told
+
+
+@pytest.mark.asyncio
 async def test_signed_in_account_behind_a_till_cashier_cannot_decide(client, db_session):
     ac, seed, admin, officer, officer_id, pid, tenant_id = await _setup(client, db_session)
     boss = seed["mgr1"].id
