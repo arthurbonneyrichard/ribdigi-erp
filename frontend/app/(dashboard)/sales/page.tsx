@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import FormModal from '../../../components/FormModal';
+import { raiseNotice } from '../../../lib/errorAlerts';
 import DispatchDetailsModal from '../../../components/DispatchDetailsModal';
 import ProofOfDeliveryModal from '../../../components/ProofOfDeliveryModal';
 import SavedFilters from '../../../components/SavedFilters';
@@ -1153,7 +1154,8 @@ export default function Page() {
     const paper = invoicePaper;
     const fail = (err: { message?: string }) => {
       const text = err?.message || 'Print failed';
-      if (variant === 'drawer') alert(text);
+      // A failed request has already popped up; only a local print failure needs its own.
+      if (variant === 'drawer' && text === 'Print failed') raiseNotice({ key: `print:${text}`, severity: 'error', title: 'PRINTING FAILED', message: text, advice: 'Check the printer, then try again.', repeatable: true });
       else setError(text);
     };
     const task =
@@ -1173,7 +1175,8 @@ export default function Page() {
     const paper = invoicePaper;
     const fail = (err: { message?: string }) => {
       const text = err?.message || 'Print failed';
-      if (variant === 'drawer') alert(text);
+      // A failed request has already popped up; only a local print failure needs its own.
+      if (variant === 'drawer' && text === 'Print failed') raiseNotice({ key: `print:${text}`, severity: 'error', title: 'PRINTING FAILED', message: text, advice: 'Check the printer, then try again.', repeatable: true });
       else setError(text);
     };
     previewInvoicePdf(invoiceId, paper === 'a4' ? 'a4' : 'thermal', paper === '58mm' ? '58mm' : '80mm').catch(fail);
