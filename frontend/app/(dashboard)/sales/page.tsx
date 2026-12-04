@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import PartyImportPanel from '../../../components/PartyImportPanel';
 import FormModal from '../../../components/FormModal';
 import DispatchDetailsModal from '../../../components/DispatchDetailsModal';
 import ProofOfDeliveryModal from '../../../components/ProofOfDeliveryModal';
@@ -2098,6 +2099,7 @@ export default function Page() {
 
       {tab === 'customers' && (
         <>
+          <PartyImportPanel kind="customer" onChanged={() => void refresh()} />
           <div className="sales-ui-actions">
             <button
               type="button"

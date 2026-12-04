@@ -18,6 +18,7 @@ from app import bakery as svc
 from app import models as m
 from app import receipt_print
 from app.db import get_db
+from app.idempotency import idempotent
 from app.schemas import E164PhoneValue, IsoDateQueryValue, NonNegativeMoneyValue, PartyNameValue, UuidIdValue
 from app import bakery_safety as safety
 from app.security import require_permission
@@ -487,6 +488,7 @@ async def bakery_sell(
 
 
 @router.post("/sales/{sale_id}/refund")
+@idempotent("bakery:/sales/{id}/refund")
 async def bakery_refund(
     sale_id: UuidIdValue,
     payload: RefundBody,
@@ -577,6 +579,7 @@ class PartPaymentBody(BaseModel):
 
 
 @router.post("/orders/{order_id}/part-payment")
+@idempotent("bakery:/orders/{id}/part-payment")
 async def bakery_order_part_payment(
     order_id: UuidIdValue, payload: PartPaymentBody, claims=Depends(require_permission("bakery", "write")), db: AsyncSession = Depends(get_db)
 ):
@@ -1318,6 +1321,7 @@ async def trade_invoice_print(invoice_id: UuidIdValue, claims=Depends(require_pe
 
 
 @router.post("/trade/customers/{customer_id}/payments")
+@idempotent("bakery:/trade/customers/{id}/payments")
 async def trade_payment(
     customer_id: UuidIdValue, payload: MoneyIn, claims=Depends(require_permission("bakery", "write")), db: AsyncSession = Depends(get_db)
 ):
@@ -1394,6 +1398,7 @@ async def bakery_supplier_update(
 
 
 @router.post("/suppliers/{supplier_id}/payments")
+@idempotent("bakery:/suppliers/{id}/payments")
 async def bakery_supplier_pay(
     supplier_id: UuidIdValue, payload: MoneyIn, claims=Depends(require_permission("bakery", "write")), db: AsyncSession = Depends(get_db)
 ):

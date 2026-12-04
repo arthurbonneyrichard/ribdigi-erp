@@ -68,6 +68,13 @@ HELP: dict[str, dict[str, Any]] = {
             "Check the rabbitmq service is running (the workers need it).",
         ],
     },
+    "jobs": {
+        "means": "A background job has failed several runs in a row, for at least one company.",
+        "do": [
+            "Open Server health and read which job is named under Background job results.",
+            "In Dokploy, read the celery_worker log around the last failure.",
+        ],
+    },
     "scheduler": {
         "means": "Scheduled jobs have stopped. Backups, renewals and reminder emails are not running on time.",
         "do": [
@@ -114,6 +121,7 @@ HELP: dict[str, dict[str, Any]] = {
 }
 
 LIMITS = {
+    "jobs": lambda: "three failed runs in a row",
     "cpu": lambda: f"{settings.MONITOR_CPU_ALERT_PCT:.0f}%",
     "memory": lambda: f"{settings.MONITOR_MEMORY_ALERT_PCT:.0f}%",
     "disk": lambda: f"{settings.MONITOR_DISK_ALERT_PCT:.0f}% used",

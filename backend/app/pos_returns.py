@@ -154,24 +154,8 @@ async def find_till_receipts(
     return list((await db.execute(stmt)).scalars().all())
 
 
-async def create_till_return(
-    db: AsyncSession,
-    *,
-    tenant_id: str,
-    user_id: str,
-    sale_id: str,
-    items: list[dict],
-    reason: str,
-    refund_method: str | None = None,
-    notes: str | None = None,
-) -> m.SalesReturn:
-    from app import pos as pos_svc
-    from app import stores as stores_svc
-    from app.accounting import post_sales_return_journal, post_sales_return_refund_journal
-    from app.inventory import apply_line_items_stock
-
-    if reason not in RETURN_REASONS:
-        raise HTTPException(status_code=400, detail=f"reason must be one of {sorted(RETURN_REASONS)}")
+async def prepare_return(db: AsyncSession, tenant_id: str, sale_id: str, items: list[dict]):
+    """The receipt, the lines being returned with their refund, and the totals. Writes nothing."""
     sale = await get_till_sale(db, tenant_id, sale_id)
     if not items:
         raise HTTPException(status_code=400, detail="Choose at least one item to return")
@@ -214,6 +198,29 @@ async def create_till_return(
         )
     subtotal = money_json(round(subtotal, 2))
     total = money_json(round(total, 2))
+
+    return sale, prepared, subtotal, total
+
+
+async def create_till_return(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    user_id: str,
+    sale_id: str,
+    items: list[dict],
+    reason: str,
+    refund_method: str | None = None,
+    notes: str | None = None,
+) -> m.SalesReturn:
+    from app import pos as pos_svc
+    from app import stores as stores_svc
+    from app.accounting import post_sales_return_journal, post_sales_return_refund_journal
+    from app.inventory import apply_line_items_stock
+
+    if reason not in RETURN_REASONS:
+        raise HTTPException(status_code=400, detail=f"reason must be one of {sorted(RETURN_REASONS)}")
+    sale, prepared, subtotal, total = await prepare_return(db, tenant_id, sale_id, items)
 
     method = (refund_method or "").strip().lower() or _sale_payment_method(sale)
     if method not in REFUND_METHODS:

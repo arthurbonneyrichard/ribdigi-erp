@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ActivityReviewPanel from '../../../components/ActivityReviewPanel';
 import PageHeader from '../../../components/PageHeader';
 import { api, apiFetch } from '../../../lib/api';
 import { formatWhen, plainLabel } from '../../../lib/format';
@@ -331,6 +332,8 @@ export default function Page() {
       />
       {error && <p className="audit-ui-alert">{error}</p>}
       {message && <p className="audit-ui-ok">{message}</p>}
+
+      <ActivityReviewPanel />
 
       <section className="card audit-ui-keep" aria-labelledby="audit-log-heading">
         <h2 id="audit-log-heading">Activity log</h2>

@@ -69,7 +69,8 @@ OPERATOR_EXACT_PATHS = (f"{API}/me",)
 # Writes that need an unlocked till once the company uses passcodes. Closing a shift stays
 # open: the sign-out screen closes it from outside the till, under the cashier's own login.
 _LOCKED_WRITES = (
-    re.compile(rf"^{API}/pos/sales(/[^/]+/returns)?$"),
+    re.compile(rf"^{API}/pos/sales(/[^/]+/returns(/approval-request)?)?$"),
+    re.compile(rf"^{API}/pos/return-requests/[^/]+/(give|cancel)$"),
     re.compile(rf"^{API}/gift-cards/sell$"),
     re.compile(rf"^{API}/pos/sessions/open$"),
     re.compile(rf"^{API}/pos/sessions/[^/]+/(movements|opening-cash|drawer/open)$"),

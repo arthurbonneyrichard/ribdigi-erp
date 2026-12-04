@@ -25,6 +25,8 @@ const JOB_LABELS: Record<string, string> = {
   send_weekly_ai_insight_digest: 'Weekly AI insight digest',
   process_subscription_renewals: 'Subscription renewals',
   run_automation_rules: 'Automation rules',
+  run_integrity_checks: 'Books health check',
+  scan_activity_controls: 'Activity review scan',
 };
 
 const PLATFORM_VIEW_ROLES = new Set([

@@ -42,6 +42,7 @@ import {
   sortProducts,
 } from '../../../lib/listPages';
 import './inv-ui.css';
+import { ApprovalAsk, ApprovalQueue, SendForApproval, approvalAsk } from '../../../components/Approvals';
 
 const FormModal = dynamic(() => import('../../../components/FormModal'), { ssr: false });
 
@@ -484,6 +485,7 @@ export default function Page() {
   const [error, setError] = useState('');
   const [bootLoading, setBootLoading] = useState(true);
   const [formFlash, setFormFlash] = useState<{ ok?: string; err?: string }>({});
+  const [stockAsk, setStockAsk] = useState<ApprovalAsk | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [productAddOpen, setProductAddOpen] = useState(false);
@@ -2937,14 +2939,18 @@ export default function Page() {
     setSaveBusy(true);
     try {
       const reason = adjReason;
+      const change = {
+        quantity: qty,
+        reason,
+        notes: adjNotes.trim() || null,
+        warehouse_id: adjWarehouseId.trim() || null,
+      };
       const r = await api(`/inventory/adjust/${productId}`, {
         method: 'POST',
-        body: JSON.stringify({
-          quantity: qty,
-          reason,
-          notes: adjNotes.trim() || null,
-          warehouse_id: adjWarehouseId.trim() || null,
-        }),
+        body: JSON.stringify(change),
+      }).catch((e) => {
+        setStockAsk(approvalAsk(e, '/approvals/requests/stock-adjust', { product_id: productId, change }));
+        throw e;
       });
       if (r.data?.stock_qty == null) {
         setFormFlash({ err: 'Server did not confirm the adjustment' });
@@ -2961,6 +2967,11 @@ export default function Page() {
       setSaveBusy(false);
     }
   }
+
+  // A changed form is a different request: drop the offer to send the old one.
+  useEffect(() => {
+    setStockAsk(null);
+  }, [tab, adjustTargetId, adjQty, adjReason, adjNotes, adjWarehouseId, outTargetId, outQty, outRefType, outRefId, outNotes, outWarehouseId, outVariantId, outUnitId, outBatchId]);
 
   async function postStockOut() {
     if (saveBusy) return;
@@ -2988,20 +2999,24 @@ export default function Page() {
     }
     setSaveBusy(true);
     try {
+      const change = {
+        // trim so Stock out (UuidIdValue product_id) does not 422 on whitespace
+        product_id: productId,
+        quantity: qty,
+        reference_type: outRefType,
+        reference_id: outRefId.trim() || null,
+        notes: outNotes.trim() || null,
+        warehouse_id: outWarehouseId.trim() || null,
+        variant_id: outVariantId.trim() || null,
+        unit_id: outUnitId.trim() || null,
+        batch_id: batchId || null,
+      };
       const r = await api('/inventory/stock-out', {
         method: 'POST',
-        body: JSON.stringify({
-          // trim so Stock out (UuidIdValue product_id) does not 422 on whitespace
-          product_id: productId,
-          quantity: qty,
-          reference_type: outRefType,
-          reference_id: outRefId.trim() || null,
-          notes: outNotes.trim() || null,
-          warehouse_id: outWarehouseId.trim() || null,
-          variant_id: outVariantId.trim() || null,
-          unit_id: outUnitId.trim() || null,
-          batch_id: batchId || null,
-        }),
+        body: JSON.stringify(change),
+      }).catch((e) => {
+        setStockAsk(approvalAsk(e, '/approvals/requests/stock-out', { change }));
+        throw e;
       });
       if (r.data?.stock_qty == null) {
         setFormFlash({ err: hotelOps ? 'Server did not confirm supplies out' : restaurantOps ? 'Server did not confirm ingredients out' : 'Server did not confirm stock out' });
@@ -7078,6 +7093,7 @@ export default function Page() {
 
       {tab === 'adjust' && (
         <div className="card cat-panel">
+          <ApprovalQueue kinds={['stock_adjust', 'stock_out']} onChanged={() => void refresh()} />
           <div className="cat-head">
             <h2 style={{ margin: 0 }}>{hotelOps ? 'Adjust supplies' : restaurantOps ? 'Adjust ingredients' : 'Adjust stock'}</h2>
             <button
@@ -7271,6 +7287,7 @@ export default function Page() {
                       {formFlash.err}
                     </p>
                   ) : null}
+                  <SendForApproval ask={stockAsk} onSent={() => { setStockAsk(null); setAdjReason(''); setAdjConfirming(false); setFormFlash({ ok: 'Sent for approval. Nothing changes until someone approves it.' }); }} />
                 </div>
             </FormModal>
           ) : null}
@@ -7279,6 +7296,7 @@ export default function Page() {
 
       {tab === 'stockout' && (
         <div className="card cat-panel">
+          <ApprovalQueue kinds={['stock_adjust', 'stock_out']} onChanged={() => void refresh()} />
           <div className="cat-head">
             <h2 style={{ margin: 0 }}>{hotelOps ? 'Supplies out' : restaurantOps ? 'Ingredients out' : 'Stock out'}</h2>
             <button
@@ -7417,6 +7435,7 @@ export default function Page() {
                       {formFlash.err}
                     </p>
                   ) : null}
+                  <SendForApproval ask={stockAsk} onSent={() => { setStockAsk(null); setOutRefType(''); setFormFlash({ ok: 'Sent for approval. Nothing changes until someone approves it.' }); }} />
                 </div>
             </FormModal>
           ) : null}
