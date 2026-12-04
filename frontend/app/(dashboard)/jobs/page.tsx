@@ -25,6 +25,13 @@ const JOB_LABELS: Record<string, string> = {
   send_weekly_ai_insight_digest: 'Weekly AI insight digest',
   process_subscription_renewals: 'Subscription renewals',
   run_automation_rules: 'Automation rules',
+  sample_server_health: 'Server health reading',
+  scan_batch_expiry: 'Batch expiry alerts',
+  expire_ecommerce_reservations: 'Release expired online order holds',
+  sync_ecommerce_connectors: 'Sync online store connections',
+  hotel_daily_close: 'Hotel daily close',
+  sync_hotel_channels: 'Sync hotel booking channels',
+  send_gym_renewal_reminders: 'Gym renewal reminders',
 };
 
 const PLATFORM_VIEW_ROLES = new Set([
@@ -99,7 +106,8 @@ export default function Page() {
   if (ready && !allowed) {
     return (
       <>
-        <PageHeader title="Jobs" subtitle="This area is only available to Ribdigi House operators." />
+        <PageHeader title="Jobs"
+        icon="clock" subtitle="This area is only available to Ribdigi House operators." />
       </>
     );
   }
@@ -108,12 +116,13 @@ export default function Page() {
   const beat = info?.beat || {};
 
   return (
-    <div className="plat">
+    <div className="plat plat-jobs">
       <PageHeader
         className="plat-hero"
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Jobs"
+        icon="clock"
         subtitle="Background job handlers and schedules for Ribdigi House operators. Platform staff can view; platform owner can run or enqueue."
         subtitleClassName="plat-sub"
         actions={

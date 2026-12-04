@@ -81,6 +81,7 @@ import {
   navItemVisibleForRole,
   PEOPLE_NAV_ITEMS,
   platformNavItemsForRole,
+  platformNavSections,
   unauthorizedNavRedirect,
   type NavGroup,
   type NavItem,
@@ -2258,7 +2259,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           aria-label={isPlatformOwner ? 'Platform navigation' : 'Tenant navigation'}
           data-industry={isPlatformOwner ? 'platform' : normalizeIndustry(industry) || ''}
         >
-          {(isPlatformOwner ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
+          {(isPlatformOwner ? platformNavSections(visible) : navGroups).map((group) => {
             const links = group.items.map(([n, h, module]) => {
               const active = isNavActive(pathname || '', h, visible, navSearch, navHash);
               const label =
@@ -2309,6 +2310,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <span className="nav-group-title">{group.label}</span>
                   </div>
                   <div className="nav-group-items">{links}</div>
+                </div>
+              );
+            }
+            if (isPlatformOwner) {
+              return (
+                <div key={group.id} className="nav-section">
+                  <p className="nav-section-title">{group.label}</p>
+                  {links}
                 </div>
               );
             }
@@ -2429,7 +2438,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            {!tillOnly && !kiosk ? <GlobalSearch /> : null}
+            {!tillOnly && !kiosk ? <GlobalSearch platform={isPlatformOwner} /> : null}
             <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">

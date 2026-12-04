@@ -7,7 +7,7 @@ import PageSkeleton from '../../../../components/PageSkeleton';
 import EmptyState from '../../../../components/EmptyState';
 import FormModal from '../../../../components/FormModal';
 import RowActions from '../../../../components/RowActions';
-import { Avatar, Drawer, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords } from '../../../../components/PlatformUi';
+import { Avatar, Drawer, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords, isCustomerCompany } from '../../../../components/PlatformUi';
 import { api } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import { getPrefetched } from '../../../../lib/prefetchCache';
@@ -238,7 +238,9 @@ export default function PlatformTenantsPage() {
     setMeRole(role);
     const summary = new Map((directory.data || []).map((row: TenantRow) => [row.id, row]));
     setTenants(
-      (res.data || []).map((row: TenantRow) => ({ ...row, ...(summary.get(row.id) || {}) }))
+      (res.data || [])
+        .filter(isCustomerCompany)
+        .map((row: TenantRow) => ({ ...row, ...(summary.get(row.id) || {}) }))
     );
     setPackages(pkgs.data?.packages || []);
     setPackageable(pkgs.data?.packageable_modules || []);
@@ -255,6 +257,8 @@ export default function PlatformTenantsPage() {
     // The console links here with ?status=grace and similar.
     const wanted = new URLSearchParams(window.location.search).get('status') || '';
     if (['active', 'trial', 'grace', 'suspended', 'quiet'].includes(wanted)) setFilter(wanted);
+    const sought = new URLSearchParams(window.location.search).get('q') || '';
+    if (sought) setSearch(sought);
     refresh().catch((err) => setError(err.message || 'Failed to load tenants'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -693,6 +697,7 @@ export default function PlatformTenantsPage() {
           kicker="Software owner"
           kickerClassName="plat-kicker"
           title="Tenants"
+        icon="home"
           subtitle="Create a workspace and manage its subscription, stores, and account. Paid self-serve checkout is not live — this page assigns entitlements only."
           subtitleClassName="plat-sub"
           actions={
@@ -805,7 +810,7 @@ export default function PlatformTenantsPage() {
                           {t.subscription?.package_name || plainWords(t.package_code) || '—'}
                           <span className="plat-small">{industryLabel(t.industry)}</span>
                         </td>
-                        <td className="plat-hide-md">
+                        <td className="plat-hide-md" style={{ whiteSpace: 'nowrap' }}>
                           {t.store_count ?? 0} {t.store_count === 1 ? 'store' : 'stores'}
                           <span className="plat-small">
                             {t.store_mode === 'multi' ? 'Multi-store' : 'Single store'}

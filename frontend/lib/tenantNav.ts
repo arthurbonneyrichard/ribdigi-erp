@@ -766,6 +766,23 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Legal documents', '/platform/legal', 'platform'],
 ];
 
+const PLATFORM_NAV_SECTIONS: { id: string; label: string; hrefs: string[] }[] = [
+  { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/reports', '/platform/staff'] },
+  { id: 'plat-care', label: 'Customer care', hrefs: ['/platform/support', '/platform/email', '/platform/privacy', '/platform/legal'] },
+  { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/jobs', '/platform/settings', '/audit'] },
+  { id: 'plat-account', label: 'My account', hrefs: ['/notifications', '/security'] },
+];
+
+/** The owner sidebar under headings. A link no section names stays listed under the last one. */
+export function platformNavSections(items: NavItem[]): { id: string; label: string; items: NavItem[] }[] {
+  const named = new Set(PLATFORM_NAV_SECTIONS.flatMap((section) => section.hrefs));
+  return PLATFORM_NAV_SECTIONS.map((section, index) => {
+    const picked = section.hrefs.flatMap((href) => items.filter((item) => item[1] === href));
+    if (index === PLATFORM_NAV_SECTIONS.length - 1) picked.push(...items.filter((item) => !named.has(item[1])));
+    return { id: section.id, label: section.label, items: picked };
+  }).filter((section) => section.items.length > 0);
+}
+
 const PLATFORM_OWNER_NAV_ROLES = new Set(['super_admin', 'platform_owner']);
 
 const PLATFORM_SUPPORT_NAV_ROLES = new Set([

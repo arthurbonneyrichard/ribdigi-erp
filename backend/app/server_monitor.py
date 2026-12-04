@@ -54,12 +54,16 @@ _mem_cooldown: dict[str, float] = {}
 _mem_job_beat: float = 0.0
 _cache: dict[str, tuple[float, Any]] = {}
 _last_cpu_times: tuple[float, float] | None = None
+# (address, when) of the last Redis connection that failed.
+_redis_failed: tuple[str, float] = ("", 0.0)
+_REDIS_RETRY_SECONDS = 10
 
 STATUS_ORDER = {"ok": 0, "warn": 1, "critical": 2, "unknown": 0}
 
 
 def reset_for_tests() -> None:
-    global _mem_job_beat, _last_cpu_times
+    global _mem_job_beat, _last_cpu_times, _redis_failed
+    _redis_failed = ("", 0.0)
     _mem_samples.clear()
     _mem_events.clear()
     _mem_active.clear()
@@ -91,8 +95,13 @@ def _redis_url() -> str:
 
 
 async def _redis():
+    global _redis_failed
     url = _redis_url()
     if not url or os.environ.get("RIBDIGI_MONITOR_NO_REDIS"):
+        return None
+    # One page load asks many times. While Redis is down each try costs seconds, and together they
+    # outlasted the browser's wait, so the health page failed exactly when it was needed.
+    if _redis_failed[0] == url and time.monotonic() - _redis_failed[1] < _REDIS_RETRY_SECONDS:
         return None
     try:
         import redis.asyncio as redis_async
@@ -105,8 +114,10 @@ async def _redis():
             socket_timeout=1.5,
         )
         await client.ping()
+        _redis_failed = ("", 0.0)
         return client
     except Exception:
+        _redis_failed = (url, time.monotonic())
         return None
 
 

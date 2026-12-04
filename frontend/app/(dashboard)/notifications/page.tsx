@@ -236,7 +236,9 @@ export default function Page() {
       <PageHeader
         title="Alerts"
         subtitle={
-          hotelOps
+          platformAudience
+            ? 'Notices about Ribdigi itself. Mark one read when you have dealt with it.'
+            : hotelOps
             ? 'Alerts for this hotel: low supplies, payments due, and approvals. Mark one read when you have dealt with it.'
             : restaurantOps
               ? 'Alerts for this restaurant: low ingredients, the restaurant till, and approvals. Mark one read when you have dealt with it.'
