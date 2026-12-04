@@ -48,6 +48,7 @@ import { dispatchDrawerKick, requestPosReturnPanel, requestPosShiftPanel, subscr
 import { PosOfflineTopSlot } from '../lib/posOfflineSlot';
 import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
+import { onLeanLink } from '../lib/slowLink';
 import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
 import ThemeMenu from './ThemeMenu';
 import GlobalSearch from './GlobalSearch';
@@ -1289,6 +1290,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [countDrawerOnSignOut, setCountDrawerOnSignOut] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
   const [navCompact, setNavCompact] = useState(false);
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -1837,9 +1847,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authReady) return;
     let active = true;
-    async function load() {
+    async function load(force: boolean) {
       try {
-        const meRes = await getMe({ force: true });
+        const meRes = await getMe({ force });
         let unreadCount = 0;
         try {
           const countRes = await api('/notifications/unread-count');
@@ -1879,8 +1889,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         }
       }
     }
-    load();
-    const id = setInterval(load, 30000);
+    // The sign-in check has only just read the account, so the first pass reuses that answer.
+    load(false);
+    const id = setInterval(() => load(true), 30000);
     return () => {
       active = false;
       clearInterval(id);
@@ -2170,8 +2181,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     : undefined;
 
   // Warm visible route JS as soon as the sidebar is up, then likely desk APIs.
+  // Not on data saver, 2G or 3G: there a screen is loaded when the person reaches for it.
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || onLeanLink()) return;
     try {
       router.prefetch('/dashboard');
     } catch {
@@ -2218,6 +2230,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <StoreProvider enabled={Boolean(role) && !isPlatformOwner}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside
         id="app-sidebar"
         className="side"
@@ -2269,6 +2282,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={h}
                   href={h}
+                  prefetch={onLeanLink() ? false : undefined}
                   className={active ? 'active' : undefined}
                   aria-current={active ? 'page' : undefined}
                   title={label}
@@ -2362,6 +2376,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       />
       <div className="side-backdrop" onClick={() => setMenuOpen(false)} aria-hidden />
       <main
+        id="main-content"
+        tabIndex={-1}
         className="main"
         // Retail screens (not the till, which has its own design) get the modern card look.
         data-look={

@@ -338,3 +338,8 @@
 .main .rtill .rtill-station button.on.is-kitchen{background:#2F7A0C!important;color:#FFFFFF!important}
 .main .rtill .rtill-station button.on.is-bar{background:#5B4BC4!important;color:#FFFFFF!important}
 .main .rtill .rtill-station button:disabled{opacity:.5;cursor:default}
+/* Narrow phones: the top buttons take a second row, so Open bills is not cut off. */
+@media (max-width:480px){
+.main .rtill .rtill-top-right{flex-wrap:wrap}
+.main .rtill .rtill-top-right button{flex:1 1 40%}
+}
