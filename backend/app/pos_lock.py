@@ -125,6 +125,9 @@ _TILL_ONLY_EXACT = (
 
 
 def till_only_path_allowed(method: str, path: str) -> bool:
+    # A till may add to the error log, never read it.
+    if path == f"{API}/error-reports":
+        return method.upper() == "POST"
     if path in _TILL_ONLY_EXACT:
         return path.startswith(f"{API}/auth/") or method.upper() in {"GET", "HEAD", "OPTIONS"}
     if any(path.startswith(prefix) for prefix in _TILL_ONLY_WRITE_PREFIXES):

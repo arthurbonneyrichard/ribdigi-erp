@@ -1,7 +1,20 @@
 'use client';
 
+import { useEffect } from 'react';
+import { recordFailure } from '../lib/errorAlerts';
+
 /** Shown by the route error boundaries when a screen stops working. */
 export default function PageCrash({ reference, onRetry, publicPage = false }: { reference?: string; onRetry: () => void; publicPage?: boolean }) {
+  useEffect(() => {
+    if (publicPage) return;
+    recordFailure({
+      kind: 'page',
+      severity: 'critical',
+      title: `PAGE STOPPED WORKING (${window.location.pathname})`.slice(0, 120),
+      message: reference ? `Screen error ${reference}` : 'A screen stopped working.',
+    });
+  }, [publicPage, reference]);
+
   return (
     <div role="alert" style={{ maxWidth: 480, margin: '48px auto', padding: 20, borderTop: '6px solid #B42318', borderRadius: 12, background: '#fff', color: '#10211B', boxShadow: '0 12px 32px rgba(0,26,14,.18)' }}>
       <h2 style={{ marginTop: 0 }}>THIS PAGE STOPPED WORKING</h2>

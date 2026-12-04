@@ -26,6 +26,32 @@ export type Notice = {
 
 export type AlertState = { dialogs: Notice[]; banners: Notice[]; toasts: Notice[] };
 
+/** What goes into the company's error log. */
+export type FailureEvent = {
+  kind: 'request' | 'network' | 'timeout' | 'page' | 'printer' | 'sync';
+  severity: 'critical' | 'error' | 'warning';
+  title: string;
+  message: string;
+  method?: string;
+  path?: string;
+  status_code?: number;
+  error_code?: string;
+  reference?: string;
+};
+
+let recorder: ((event: FailureEvent) => void) | null = null;
+const unrecorded: FailureEvent[] = [];
+
+export function recordFailure(event: FailureEvent) {
+  if (recorder) recorder(event);
+  else if (unrecorded.length < 10) unrecorded.push(event);
+}
+
+export function setFailureRecorder(fn: (event: FailureEvent) => void) {
+  recorder = fn;
+  unrecorded.splice(0).forEach(fn);
+}
+
 const RANK: Record<Severity, number> = { critical: 0, error: 1, warning: 2, info: 3, success: 4 };
 export const CONNECTION_KEY = 'connection';
 
@@ -113,6 +139,7 @@ export function connectionLost(kind: 'offline' | 'unreachable', message: string,
     actions: ['retry-connection'],
   };
   muted.delete(CONNECTION_KEY);
+  recordFailure({ kind: 'network', severity: 'critical', title: connection.title, message });
   raiseNotice(connection, quiet ? 'banner' : 'dialog');
 }
 
@@ -181,6 +208,7 @@ export function isTillScreen(pathname: string): boolean {
 /** Failures that are not errors to the person, or that already have their own pop-up. */
 export function isHandledElsewhere(f: Failure): boolean {
   if (f.path.startsWith('/printers/receipts')) return true; // the receipt printer overlay has its own Retry printing
+  if (f.path === '/error-reports' && isWrite(f.method)) return true; // a report that fails must not make another
   if (f.status === 423 && !f.path.startsWith('/auth/')) return true; // till passcode screen
   if (f.status === 403 && (f.code === 'TILL_ONLY' || /2fa enrollment/i.test(f.message))) return true;
   if (f.status === 401 && !f.path.startsWith('/auth/')) return true; // refreshed, or the session-expired notice
@@ -251,6 +279,19 @@ export function reportFailure(f: Failure, mode: DialogMode = undefined, screen =
   // A till may have kept the sale on the device, so point at what the till says instead of the server list.
   const tillTimeout = uncertain && onTill && f.network === 'timeout';
   const saved = signIn ? undefined : tillTimeout ? TILL_UNCONFIRMED : uncertain ? UNCONFIRMED : write ? 'This action was not completed.' : 'Nothing was changed.';
+  if (!signIn) {
+    recordFailure({
+      kind: f.network === 'timeout' ? 'timeout' : f.network ? 'network' : 'request',
+      severity: kind.severity === 'warning' ? 'warning' : kind.severity === 'critical' ? 'critical' : 'error',
+      title: kind.title,
+      message: f.message,
+      method: f.method.toUpperCase(),
+      path: f.path,
+      status_code: f.status,
+      error_code: f.code,
+      reference: f.reference,
+    });
+  }
   raiseNotice(
     {
       key: `${f.status ?? f.network}:${f.message}`,

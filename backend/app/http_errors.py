@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError, IntegrityError, OperationalError, ProgrammingError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import error_log
+
 logger = logging.getLogger("ribdigi.http")
 
 SAFE_500 = "The server could not complete this request."
@@ -149,6 +151,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             request.url.path,
             rid,
         )
+        await error_log.record_server_failure(request, exc, str(rid) if rid else None)
         body: dict = {"detail": SAFE_500}
         if rid:
             body["request_id"] = str(rid)
@@ -165,6 +168,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             request.url.path,
             rid,
         )
+        await error_log.record_server_failure(request, exc, str(rid) if rid else None)
         body: dict = {"detail": SAFE_500}
         if rid:
             body["request_id"] = str(rid)
