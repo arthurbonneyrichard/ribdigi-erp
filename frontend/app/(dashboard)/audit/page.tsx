@@ -329,7 +329,7 @@ export default function Page() {
       <PageHeader
         title="Audit"
         subtitle="Who did what, and when. Open a record when a link is shown. These entries cannot be edited or deleted."
-        actions={canArchive ? <Link href="/audit/errors" aria-label="Open the error log">Error log</Link> : undefined}
+        actions={canArchive ? <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}><Link href="/audit/errors" aria-label="Open the error log">Error log</Link><Link href="/audit/health" aria-label="Open system health">System health</Link></span> : undefined}
       />
       {error && <p className="audit-ui-alert">{error}</p>}
       {message && <p className="audit-ui-ok">{message}</p>}

@@ -65,7 +65,7 @@ class Resolution(BaseModel):
 
 def require_error_log_admin(claims: dict = Depends(current_claims)) -> dict:
     if claims.get("role") not in ADMIN_ROLES:
-        raise HTTPException(status_code=403, detail="Only the company administrator can open the error log.")
+        raise HTTPException(status_code=403, detail="Only the company administrator can open this.")
     return claims
 
 
