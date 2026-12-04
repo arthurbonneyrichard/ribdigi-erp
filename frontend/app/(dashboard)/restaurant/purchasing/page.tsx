@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../../lib/api';
 import { CANNOT_PAY_NOTICE, CHECK_FAILED_NOTICE, useCanPaySuppliers } from '../../../../lib/useCanPaySuppliers';
 import { openDocumentPrint } from '../../../../lib/documentPrint';
+import { printMarketListSlip } from '../../../../lib/marketListSlip';
 import { dayAndTime, money, problem, type Row } from '../../../../lib/restaurantDesk';
 import '../restaurant-desk.css';
 
@@ -613,6 +614,19 @@ function OrderSheet({
                     }
                   >
                     Print list
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Print market list on receipt printer"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await printMarketListSlip(po.id);
+                        return `Market list ${po.po_number} sent to the print window`;
+                      })
+                    }
+                  >
+                    Print 80 mm
                   </button>
                   <button type="button" className="rd-primary" aria-label="Record what was bought" disabled={busy} onClick={() => onBought(po)}>
                     I bought these →

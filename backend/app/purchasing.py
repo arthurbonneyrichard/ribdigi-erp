@@ -1798,6 +1798,90 @@ def market_list_print_html(
     )
 
 
+def market_list_thermal_html(
+    po: dict,
+    *,
+    supplier_name: str = "",
+    company_name: str = "",
+    currency: str = "GHS",
+    product_labels: dict[str, str] | None = None,
+    tenant: Any | None = None,
+    store_name: str = "",
+) -> str:
+    """The market list as an 80mm receipt-printer slip: one block per item, no fills or logo."""
+    from app.document_display import format_tenant_date
+    from app.print_branding import POWERED_BY_RIBDIGI
+
+    labels = product_labels or {}
+    blank = "______________"
+
+    def _money(value: object) -> str:
+        return f"{currency} {money_json(value):.2f}".strip()
+
+    def _line(text: str, css: str = "") -> str:
+        return f'<div class="{css}">{html.escape(text)}</div>' if text else ""
+
+    items = po.get("items") or []
+    number = str(po.get("po_number") or "")
+    market_day = format_tenant_date(po.get("due_date"), tenant)
+    note = str(po.get("notes") or "").strip()
+    if note.lower().startswith(MARKET_LIST_NOTE_PREFIX.lower()):
+        note = note[len(MARKET_LIST_NOTE_PREFIX):].lstrip(" :-—.")
+    has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
+    blocks = []
+    for n, item in enumerate(items, start=1):
+        named = {**item, "product_name": labels.get(str(item.get("product_id") or "")) or item.get("product_name")}
+        detail = f"Qty {money_json(item.get('quantity') or 0):g}"
+        if money_json(item.get("unit_price") or 0):
+            detail += f"  Est price {_money(item.get('unit_price'))}"
+        blocks.append(
+            '<div class="item">'
+            + _line(f"[ ] {n}. {document_item_label(named)}")
+            + _line(detail, "in")
+            + _line(f"Price paid {blank}", "in write")
+            + "</div>"
+        )
+    body = "".join(
+        [
+            _line((company_name or "").strip() or "RIBDIGI ERP", "mid"),
+            _line((store_name or "").strip(), "mid"),
+            '<div class="rule"></div>',
+            _line(f"MARKET LIST {number}".strip(), "mid"),
+            _line(f"Buy from {supplier_name or 'Market'}"),
+            _line(f"Market day {market_day}" if market_day else ""),
+            _line(f"Shopper {blank}", "write"),
+            '<div class="rule"></div>',
+            *blocks,
+            '<div class="rule"></div>',
+            _line(f"Estimated total {_money(po.get('total_amount') or 0)}" if has_estimates else ""),
+            _line(f"Total paid {blank}", "write"),
+            _line("Receipt kept [ ]", "write"),
+            _line(f"Notes {note}" if note else ""),
+            _line(POWERED_BY_RIBDIGI, "powered"),
+            '<div class="feed">&nbsp;</div>',
+        ]
+    )
+    style = (
+        "@page{margin:0;size:80mm auto}"
+        "html,body{margin:0;padding:0;width:80mm;max-width:80mm;color:#000;background:#fff}"
+        ".slip{width:72mm;max-width:80mm;margin:0 auto;box-sizing:border-box;"
+        "font-family:'Courier New',ui-monospace,monospace;font-weight:700;font-size:13px;line-height:1.25;"
+        "overflow-wrap:anywhere}"
+        ".mid{text-align:center}"
+        ".rule{border-top:1px dashed #000;margin:1.5mm 0}"
+        ".item{margin:0 0 1.5mm;break-inside:avoid}"
+        ".in{padding-left:4ch;white-space:pre-wrap}"
+        ".write{padding-top:3mm}"
+        ".powered{text-align:center;font-size:9px;margin-top:3mm}"
+        ".feed{height:20mm;line-height:20mm;font-size:1px;overflow:hidden}"
+    )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"/>'
+        f"<title>{html.escape(f'Market list {number}'.strip())}</title><style>{style}</style></head>"
+        f'<body><div class="slip">{body}</div></body></html>'
+    )
+
+
 def purchase_return_print_html(
     ret: dict,
     *,
