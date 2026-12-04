@@ -324,6 +324,7 @@ const ROLE_NAV_MODULES: Record<string, string[] | '*'> = {
     'dashboard',
     'inventory',
     'purchasing',
+    'credit',
     'restaurant',
     'reports',
     'notifications',
