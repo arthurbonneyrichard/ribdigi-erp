@@ -183,7 +183,7 @@ export default function RestaurantStaffPage() {
             <div className="rd-panel-head">
               <h2>Who can do what</h2>
             </div>
-            <ul className="rd-docs rd-sheet-list">
+            <ul className="rd-docs rd-sheet-list rd-roles">
               {ROLE_INFO.filter(([key]) => roleKeys.has(key) || key === 'company_admin').map(([key, label, what]) => (
                 <li key={key}>
                   <span><strong>{label}</strong></span>
