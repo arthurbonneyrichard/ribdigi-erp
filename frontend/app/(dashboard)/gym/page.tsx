@@ -8,6 +8,7 @@
 import { useSearchParams } from 'next/navigation';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../lib/api';
+import { dialogKeys } from '../../../lib/dialogKeys';
 import { formatMoney } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import DeskDashboard from '../../../components/DeskDashboard';
@@ -211,7 +212,7 @@ function GymDesk() {
     <div className="gym">
       {dialog ? (
         <div className="gm-veil">
-          <div className="gm-dialog" role="dialog" aria-modal="true" aria-label="Gym action">
+          <div className="gm-dialog" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Gym action">
             {dialog.kind === 'sell' ? (
               <>
                 <h2>Sell a plan to {dialog.row.full_name}</h2>
@@ -257,7 +258,7 @@ function GymDesk() {
             {error ? <div className="gm-banner bad">{error}</div> : null}
             <div className="gm-row">
               <button type="button" className="gm-primary" disabled={busy || !dialogReady} onClick={() => void confirmDialog()}>Confirm</button>
-              <button type="button" onClick={() => setDialog(null)}>Go back</button>
+              <button data-dialog-close type="button" onClick={() => setDialog(null)}>Go back</button>
             </div>
           </div>
         </div>
