@@ -1,6 +1,7 @@
 # Enterprise capabilities: status, 3 December 2026
 
-Branch `enterprise-integrity-controls`, from `main` at `9020659840`. Nothing here is on `main` or `production`.
+Branch `enterprise-integrity-controls`, from `main` at `9020659840`, pull request #315. Nothing here is on `main` or
+`production`. The approval queue was added on 4 December.
 
 **How to read this.** "Built now" was written and tested on this branch. "Existing" was found by reading the code
 (file, model and route names, and searches); it was not re-tested for this report. "Not built" means exactly that.
@@ -11,8 +12,8 @@ A capability is only partly done unless it says otherwise.
 | # | Capability | Status |
 |---|---|---|
 | 1 | Data integrity and continuity | Largely built now, with limits below |
-| 2 | Fraud detection and internal controls | First version built now |
-| 3 | Workflow automation engine | Partial (existing); no general engine |
+| 2 | Fraud detection and internal controls | First version built now, with an approval queue |
+| 3 | Workflow automation engine | Partial; approval queue built now, no general engine |
 | 4 | Inventory and supply chain | Partial (existing); no change |
 | 5 | Report builder | Not built |
 | 6 | Multi-branch management | Partial (existing); no consolidation |
@@ -63,10 +64,20 @@ offline sale idempotency (`client_request_id`, `offline_ref`), webhook retries, 
   Above a limit only an administrator or a listed approver role can enter the action.
 - Wording is "needs review". Nothing is blocked or reported automatically on the strength of an item.
 
+- Approval queue (`app/approvals.py`, migration `20261203_0263`): someone over a limit can send the write-off, manual
+  journal or till refund for approval, with a reason. An administrator or approver role, never the author (nor the
+  account signed in on the till the author used), approves or rejects with a note. Write-offs and journals are entered
+  at approval, in the author's name, with the author's account and permission checked again and today's stock and
+  period rules applied; if that fails, the request stays waiting. A till refund is only authorised: the cashier gives
+  it from their own open shift within 72 hours, once, for no more than the approved amount. Waiting requests expire
+  after 14 days. Screens: the refused form, Alerts (all kinds), Inventory, Accounting (ledger tab), till Return.
+
 **Existing:** expense and purchase request approval levels with self-approval blocked, sign-in security alerts.
 
 **Limits and not built**
-- Limits are not maker-checker: there is no queue where one person submits and another releases.
+- The queue covers only these three actions, and only where a limit is set. Stock counts, desk-only refunds and voids,
+  cash transfers and price changes do not go through it. One approval is enough; there are no levels.
+- Approvers are told through Alerts (and email, as their settings say). Nothing escalates a request that waits.
 - Desk-only activity (restaurant voids and refunds, bakery, hotel, gym, FMCG) is not scanned.
 - Review points are plain amounts in the company's currency; the defaults need tuning per business.
 - Each scan looks back 30 days.
@@ -184,6 +195,8 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Evidence
 
+- Approval queue: its tests pass on SQLite and Postgres (8, including two approvals arriving together entering the
+  write-off once); browser walk-through of all three kinds as officer, accountant, cashier and administrator.
 - Full backend suite (SQLite) on commit `38e93a6b6b`, the latest code: 4,308 passed, 7 skipped, 1 failed
   (`test_c1_capacity_evidence_artifact`, a load timing test). On its own it also failed (health reply about 8 s
   against a 2 s target), and it failed the same way on the untouched base commit `9020659840` on the same machine at
@@ -207,7 +220,7 @@ invoice and receipt design, industry configuration, HR custom fields.
 - Run `alembic upgrade head` (and the same for each desk database if `DESK_DATABASE_URLS` is set), then restart the
   API, Celery worker and beat.
 - The customer portal work (not committed when this was written) adds `20261203_0253` and `20261203_0254`, chained
-  from `0252`. This branch's `20261203_0260` (revises `0252`), `0261` and `0262` use different numbers on purpose. Whichever
+  from `0252`. This branch's `20261203_0260` (revises `0252`) to `0263` use different numbers on purpose. Whichever
   merges second must change one `down_revision` so there is a single head: for this branch, point `0260` at `0254`.
 - `tests/test_celery_jobs.py` and `tests/test_celery_reliability_r1.py` list every job name; the two new jobs were
   added to those lists.
@@ -217,6 +230,5 @@ invoice and receipt design, industry configuration, HR custom fields.
 
 ## Suggested order for what is left
 
-1. Submit-and-release approval queue for limited actions (2, 3).
-2. Supplier lead time and performance for retail and wholesale (4).
-3. Report builder (5), document library (7), communication centre (9): each is a project of its own.
+1. Supplier lead time and performance for retail and wholesale (4).
+2. Report builder (5), document library (7), communication centre (9): each is a project of its own.

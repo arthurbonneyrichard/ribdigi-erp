@@ -2058,6 +2058,8 @@
 
 - **Job results and connections (3 Dec):** `app/ops_status.py`. `jobs.py` wraps every `JOB_HANDLERS` entry (and the module function Celery calls) with `ops_status.tracked`, so a new job is covered by being in the dict. Results in Redis `ribdigi:monitor:jobs`; 3 failed runs in a row is a critical `jobs` check. `snap["connections"]` counts failing webhooks, bank feeds, shop connectors and booking calendars (warn only). Counts only: never add ids, URLs or error text to the platform reading.
 
+- **Approval queue (4 Dec):** `app/approvals.py` + `approvals_api.py`, table `approval_requests`. The limited routes still answer 403 `APPROVER_NEEDED`; the web app then offers `POST /approvals/requests/{stock-adjust|stock-out|journal}` or `POST /pos/sales/{id}/returns/approval-request`. Approval runs `app/limited_actions.py` again as the author (permission re-checked); a till refund is only authorised and the cashier calls `POST /pos/return-requests/{id}/give`. Till refund submit/give stay under `/pos/` (cashier operator, lock); deciding must stay outside till-only paths. A new limited action needs a kind in `approvals.KINDS`, a shared function in `limited_actions.py`, and facts the approver can read.
+
 ## Subscription-Based Multi-Store Architecture
 
 ```

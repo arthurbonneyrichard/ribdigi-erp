@@ -96,19 +96,30 @@ async def save_settings(db: AsyncSession, *, tenant_id: str, user_id: str, chang
 
 async def require_within_limit(db: AsyncSession, claims: dict, limit_key: str, amount: float, what: str) -> None:
     """Above a configured limit, only an administrator or an approver role may enter the action."""
-    settings = await get_settings(db, claims["tenant_id"])
-    limit = float(settings.get(limit_key) or 0)
-    if limit <= 0 or float(amount) <= limit + 1e-9:
-        return
-    if claims.get("role") in ADMIN_ROLES or claims.get("role") in settings["approver_roles"]:
+    limit = await limit_exceeded(db, claims, limit_key, amount)
+    if limit is None:
         return
     raise HTTPException(
         status_code=403,
         detail={
             "code": "APPROVER_NEEDED",
-            "message": f"This {what} is above your company's limit of {limit:,.2f}. Ask an approver to enter it.",
+            "message": f"This {what} is above your company's limit of {limit:,.2f}. "
+            "Ask an approver to enter it, or send it for approval.",
         },
     )
+
+
+def can_approve(claims: dict, settings: dict) -> bool:
+    return claims.get("role") in ADMIN_ROLES or claims.get("role") in settings["approver_roles"]
+
+
+async def limit_exceeded(db: AsyncSession, claims: dict, limit_key: str, amount: float) -> float | None:
+    """The limit this person may not go over with this amount, or None when they may enter it."""
+    settings = await get_settings(db, claims["tenant_id"])
+    limit = float(settings.get(limit_key) or 0)
+    if limit <= 0 or float(amount) <= limit + 1e-9 or can_approve(claims, settings):
+        return None
+    return limit
 
 
 async def require_stock_write_off(
@@ -118,21 +129,28 @@ async def require_stock_write_off(
     settings = await get_settings(db, claims["tenant_id"])
     if float(settings["writeoff_limit"] or 0) <= 0:
         return
+    value = await write_off_value(db, claims["tenant_id"], product_id, quantity, unit_id=unit_id)
+    if value is None:
+        return  # the stock service answers "not found"
+    await require_within_limit(db, claims, "writeoff_limit", value[0], "stock write-off")
+
+
+async def write_off_value(
+    db: AsyncSession, tenant_id: str, product_id: str, quantity: float, *, unit_id: str | None = None
+) -> tuple[float, str] | None:
+    """Cost value and product name for stock leaving without a sale."""
     product = (
-        await db.execute(
-            select(m.Product).where(m.Product.id == product_id, m.Product.tenant_id == claims["tenant_id"])
-        )
+        await db.execute(select(m.Product).where(m.Product.id == product_id, m.Product.tenant_id == tenant_id))
     ).scalar_one_or_none()
     if product is None:
-        return  # the stock service answers "not found"
+        return None
     if unit_id:
         from app import uom as uom_svc
 
         quantity, _, _ = await uom_svc.to_stock_qty(
-            db, tenant_id=claims["tenant_id"], product=product, quantity=quantity, from_unit_id=unit_id
+            db, tenant_id=tenant_id, product=product, quantity=quantity, from_unit_id=unit_id
         )
-    value = float(quantity) * money_json(product.cost_price or 0)
-    await require_within_limit(db, claims, "writeoff_limit", value, "stock write-off")
+    return float(quantity) * money_json(product.cost_price or 0), product.name
 
 
 # ---- rules: each returns candidate dicts --------------------------------------------------

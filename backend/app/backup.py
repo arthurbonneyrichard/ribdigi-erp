@@ -106,6 +106,7 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("product_images", m.ProductImage),
     ("party_contacts", m.PartyContact),
     ("party_import_batches", m.PartyImportBatch),
+    ("approval_requests", m.ApprovalRequest),
     ("notification_preferences", m.NotificationPreference),
     ("report_schedules", m.ReportSchedule),
     ("sales_coupons", m.SalesCoupon),

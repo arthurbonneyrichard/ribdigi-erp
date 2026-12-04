@@ -8,6 +8,7 @@ import { isHotelIndustry } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatNoticeTime, notifyCategoryLabel } from '../../../lib/notifyText';
 import './notify-ui.css';
+import { ApprovalQueue } from '../../../components/Approvals';
 
 type Note = {
   id: string;
@@ -252,6 +253,7 @@ export default function Page() {
       ) : null}
       {error && <p className="notify-ui-alert" role="alert">{error}</p>}
       {message && <p className="notify-ui-ok" role="status">{message}</p>}
+      {!platformAudience ? <ApprovalQueue /> : null}
 
       <div className="notify-ui-actions">
         <div className="notify-ui-seg" role="group" aria-label="Show">

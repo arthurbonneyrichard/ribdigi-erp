@@ -537,8 +537,10 @@ from app import controls_api as controls_api_mod  # noqa: E402
 api.include_router(controls_api_mod.router)
 
 from app import party_import_api as party_import_api_mod  # noqa: E402
+from app import approvals_api as approvals_api_mod  # noqa: E402
 
 api.include_router(party_import_api_mod.router)
+api.include_router(approvals_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)
@@ -6321,55 +6323,20 @@ async def adjust(
     db: AsyncSession = Depends(get_db),
 ):
     """Coded stock adjustment (BR-5.2): damage | theft | expiry | found | lost."""
-    from app.inventory import STOCK_ADJUSTMENT_REASONS
+    from app import limited_actions
 
-    reason = (payload.reason or "").strip().lower()
-    if reason not in STOCK_ADJUSTMENT_REASONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reason must be one of {sorted(STOCK_ADJUSTMENT_REASONS)}",
-        )
-    from app import store_access as store_access_svc
-
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id or None,
-    )
+    await limited_actions.check_stock_adjust(db, claims, payload)
     if money_json(payload.quantity) < 0:
         from app import controls as controls_svc
 
         await controls_svc.require_stock_write_off(db, claims, product_id, abs(money_json(payload.quantity)))
-    product = await apply_stock_change(
-        db,
-        tenant_id=claims["tenant_id"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        movement_type="adjustment",
-        user_id=claims["sub"],
-        notes=payload.notes,
-        reason=reason,
-        warehouse_id=payload.warehouse_id or None,
-        allow_negative=True,
-        reference_type="stock_adjustment",
-    )
-    from app import accounting as accounting_svc
-
-    await accounting_svc.post_stock_adjustment_journal(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        reason=reason,
-    )
+    product = await limited_actions.stock_adjust(db, claims, product_id, payload)
     await db.commit()
     return env(
         {
             "product_id": product.id,
             "stock_qty": money_json(product.stock_qty),
-            "reason": reason,
+            "reason": (payload.reason or "").strip().lower(),
             "warehouse_id": payload.warehouse_id or None,
         },
         "Stock adjusted",
@@ -6501,65 +6468,16 @@ async def stock_out(
     claims=Depends(require_permission("inventory", "write")),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.inventory import STOCK_OUT_REFERENCE_TYPES
+    from app import limited_actions
 
-    # Defense in depth — schema Literal already rejects omit/blank/invalid
-    ref = (payload.reference_type or "").strip().lower()
-    if ref not in STOCK_OUT_REFERENCE_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reference_type must be one of {sorted(STOCK_OUT_REFERENCE_TYPES)}",
-        )
-    # OpenAPI StockMovementReferenceIdValue → 422; catalog also defends → 400.
-    from app.honesty import optional_honest_narrative
-
-    ref_id = optional_honest_narrative(
-        payload.reference_id, label="stock movement reference id", max_length=36
-    )
-    from app import store_access as store_access_svc
-
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id,
-    )
+    ref, ref_id = await limited_actions.check_stock_out(db, claims, payload)
     if ref not in {"sale", "transfer"}:
         from app import controls as controls_svc
 
         await controls_svc.require_stock_write_off(
             db, claims, payload.product_id, money_json(payload.quantity), unit_id=payload.unit_id
         )
-    result = await catalog_svc.stock_out_with_batch(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=payload.product_id,
-        quantity=money_json(payload.quantity),
-        unit_id=payload.unit_id,
-        notes=payload.notes,
-        warehouse_id=payload.warehouse_id,
-        variant_id=payload.variant_id,
-        batch_id=payload.batch_id,
-        reference_type=ref,
-        reference_id=ref_id,
-    )
-    result["reference_type"] = ref
-    result["reference_id"] = ref_id
-    # Sales/transfers are booked by their own documents; every other manual
-    # stock-out is a write-off/internal use and must relieve GL inventory.
-    if ref not in {"sale", "transfer"}:
-        from app import accounting as accounting_svc
-
-        await accounting_svc.post_stock_adjustment_journal(
-            db,
-            tenant_id=claims["tenant_id"],
-            user_id=claims["sub"],
-            product_id=payload.product_id,
-            quantity_delta=-money_json(result.get("quantity_base") or 0),
-            reason=f"stock_out_{ref}",
-            variant_id=payload.variant_id,
-        )
+    result = await limited_actions.stock_out(db, claims, payload, ref, ref_id)
     await db.commit()
     return env(result, "Stock out recorded")
 
@@ -14075,15 +13993,9 @@ async def create_journal(
     await controls_svc.require_within_limit(
         db, claims, "journal_limit", sum(money_json(ln.debit or 0) for ln in payload.lines), "journal entry"
     )
-    entry = await accounting_svc.post_journal_entry(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        description=payload.description,
-        reference=payload.reference,
-        entry_date=reports_svc.parse_date(payload.entry_date),
-        lines=[ln.model_dump() for ln in payload.lines],
-    )
+    from app import limited_actions
+
+    entry = await limited_actions.journal(db, claims, payload)
     await db.commit()
     return env(await accounting_svc.serialize_journal(db, entry), "Journal entry posted")
 
