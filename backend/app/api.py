@@ -3672,8 +3672,20 @@ async def download_staff_guide(
     )
 
 
+async def _can_pay_suppliers(request: Request, claims: dict, db: AsyncSession) -> bool:
+    """The same checks ``POST /suppliers/{id}/payments`` makes, so a screen can ask before it saves anything."""
+    from app.rbac import has_explicit_permission
+
+    try:
+        await require_permission("credit", "write")(request, claims, db)
+    except HTTPException:
+        return False
+    overrides = claims.get("permissions") if isinstance(claims.get("permissions"), dict) else None
+    return has_explicit_permission(claims.get("role", ""), "credit", "read", overrides=overrides)
+
+
 @api.get("/me")
-async def me(claims=Depends(current_claims), db: AsyncSession = Depends(get_db)):
+async def me(request: Request, claims=Depends(current_claims), db: AsyncSession = Depends(get_db)):
     user = await db.get(m.User, claims["sub"])
     from app.rbac import is_platform_role
 
@@ -3715,6 +3727,7 @@ async def me(claims=Depends(current_claims), db: AsyncSession = Depends(get_db))
             "email_verified": user.email_verified,
             "till_only": bool(claims.get("till_only")),
             "permissions": perms,
+            "can_pay_suppliers": await _can_pay_suppliers(request, claims, db),
             "record_scope": record_scope_from_permissions(user.role, perms if isinstance(perms, dict) else None),
             "package_code": claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
             "enabled_modules": live_modules,
@@ -9819,6 +9832,40 @@ async def print_purchase_order(
         data,
         supplier_name=supplier.name,
         supplier_email=getattr(supplier, "email", None) or "",
+        company_name=tenant.company_name or "",
+        currency=(tenant.currency if tenant else None) or "GHS",
+        product_labels=labels,
+        tenant=tenant,
+        store_name=store_name,
+    )
+    return Response(content=html_page, media_type="text/html; charset=utf-8")
+
+
+@api.get("/purchasing/orders/{po_id}/market-list")
+async def print_market_list(
+    po_id: UuidIdValue,
+    claims=Depends(require_permission("purchasing", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Printable shopping sheet (HTML) for buying the items yourself. Does not change status."""
+    po = await purchasing_svc.get_po(db, claims["tenant_id"], po_id)
+    assert_record_access(claims, po.created_by)
+    data = await purchasing_svc.serialize_po(db, po)
+    supplier = await purchasing_svc.get_supplier(db, claims["tenant_id"], po.supplier_id)
+    tenant = await tenants_svc.get_tenant(db, claims["tenant_id"])
+    product_ids = [str(i.get("product_id") or "") for i in (data.get("items") or []) if i.get("product_id")]
+    labels: dict[str, str] = {}
+    if product_ids:
+        rows = (
+            await db.execute(
+                select(m.Product).where(m.Product.tenant_id == claims["tenant_id"], m.Product.id.in_(product_ids))
+            )
+        ).scalars().all()
+        labels = {p.id: (p.name or p.sku or p.id) for p in rows}
+    store_name = await purchasing_svc.po_print_store_name(db, tenant_id=claims["tenant_id"], warehouse_id=po.warehouse_id)
+    html_page = purchasing_svc.market_list_print_html(
+        data,
+        supplier_name=supplier.name,
         company_name=tenant.company_name or "",
         currency=(tenant.currency if tenant else None) or "GHS",
         product_labels=labels,

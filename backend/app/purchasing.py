@@ -1699,6 +1699,105 @@ def purchase_order_print_html(
     )
 
 
+MARKET_LIST_NOTE_PREFIX = "Market list"
+
+
+def is_market_list(po: dict) -> bool:
+    """A market list is a saved draft/sent purchase order whose notes start with ``Market list``."""
+    return str(po.get("notes") or "").strip().lower().startswith(MARKET_LIST_NOTE_PREFIX.lower())
+
+
+def market_list_print_html(
+    po: dict,
+    *,
+    supplier_name: str = "",
+    company_name: str = "",
+    currency: str = "GHS",
+    product_labels: dict[str, str] | None = None,
+    tenant: Any | None = None,
+    store_name: str = "",
+) -> str:
+    """Shopping sheet for someone going to buy the items themselves: tick box and a blank for the real price."""
+    from app.document_display import format_tenant_date
+    from app.print_branding import (
+        POWERED_BY_RIBDIGI,
+        company_identity_fields,
+        company_identity_html,
+        document_print_shell,
+    )
+
+    labels = product_labels or {}
+
+    def _label(item: dict) -> str:
+        pid = str(item.get("product_id") or "")
+        named = {**item, "product_name": labels.get(pid) or item.get("product_name")}
+        return document_item_label(named)
+
+    def _qty(value: object) -> str:
+        if value is None or value == "":
+            return ""
+        amount = money_json(value)
+        return f"{amount:g}" if isinstance(amount, (int, float)) else str(amount)
+
+    def _money(value: object) -> str:
+        if value is None or value == "":
+            return ""
+        return f"{currency} {money_json(value):.2f}".strip()
+
+    items = po.get("items") or []
+    has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
+    rows = "".join(
+        f'<tr><td class="r" style="width:6%">{n}</td>'
+        f"<td>{html.escape(_label(i))}</td>"
+        f'<td class="r">{html.escape(_qty(i.get("quantity")))}</td>'
+        + (f'<td class="r">{html.escape(_money(i.get("unit_price")))}</td>' if has_estimates else "")
+        + '<td class="r" style="width:16%">&nbsp;</td>'
+        '<td style="width:7%;text-align:center">&#9744;</td></tr>'
+        for n, i in enumerate(items, start=1)
+    )
+    number = str(po.get("po_number") or "")
+    market_day = format_tenant_date(po.get("due_date"), tenant)
+    made = format_tenant_date(po.get("created_at"), tenant)
+    note = str(po.get("notes") or "").strip()
+    if note.lower().startswith(MARKET_LIST_NOTE_PREFIX.lower()):
+        note = note[len(MARKET_LIST_NOTE_PREFIX):].lstrip(" :-—.")
+    note_html = f'<p class="meta" style="margin-top:12px">Notes {html.escape(note)}</p>' if note else ""
+    estimate_head = '<th class="r">Est. price</th>' if has_estimates else ""
+    estimate_total = (
+        f"<div class=\"totals\">Estimated total <strong>{html.escape(_money(po.get('total_amount') or 0))}</strong></div>"
+        if has_estimates
+        else ""
+    )
+    body = (
+        '<div class="meta">'
+        f"Market list <strong>{html.escape(number)}</strong><br/>"
+        f"Buy from {html.escape(supplier_name or 'Market')}"
+        + (f"<br/>Market day {html.escape(market_day)}" if market_day else "")
+        + (f"<br/>Written {html.escape(made)}" if made else "")
+        + "<br/>Shopper ______________________</div>"
+        '<table class="doc"><thead><tr><th class="r" style="width:6%">#</th><th style="width:36%">Item</th><th class="r">Qty</th>'
+        f'{estimate_head}<th class="r">Price paid</th><th style="text-align:center">Got it</th>'
+        f"</tr></thead><tbody>{rows}</tbody></table>"
+        f"{estimate_total}"
+        '<p class="meta" style="margin-top:12px">Total paid ______________________ &nbsp; Receipt kept &#9744;</p>'
+        f"{note_html}"
+        f'<div class="foot"><div class="powered">{html.escape(POWERED_BY_RIBDIGI)}</div></div>'
+    )
+    fields = company_identity_fields(tenant)
+    if (company_name or "").strip():
+        fields["company_name"] = company_name.strip()
+    if (store_name or "").strip():
+        fields["store_name"] = store_name.strip()
+    return document_print_shell(
+        title=f"Market list {number}".strip(),
+        company_name=company_name or "RIBDIGI ERP",
+        subtitle=f"Market day {market_day}" if market_day else "",
+        body_html=body,
+        tenant=tenant,
+        identity_html=company_identity_html(tenant, fields=fields),
+    )
+
+
 def purchase_return_print_html(
     ret: dict,
     *,

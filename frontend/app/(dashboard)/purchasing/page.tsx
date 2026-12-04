@@ -21,6 +21,7 @@ import { isHotelIndustry, tenantIsMultiStore } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatDate, formatNumber } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
+import MarketListPanel, { isMarketList } from './MarketListPanel';
 import './purchase-ui.css';
 
 type Tab = 'suppliers' | 'requests' | 'orders' | 'grn' | 'invoices' | 'returns' | 'history';
@@ -926,6 +927,11 @@ export default function Page() {
     if (saveBusy) return;
     setError('');
     setMessage('');
+    if (isMarketList(po)) {
+      // A market list has only guessed prices: the real ones are written in with "I bought these".
+      setError('This is a market list. Use "I bought these" in Market lists to enter what was really paid, then it goes into stock.');
+      return;
+    }
     setSaveBusy(true);
     try {
       const items = po.items
@@ -2610,6 +2616,17 @@ export default function Page() {
           Quick add supplier
         </button>
       </div>
+      <MarketListPanel
+        suppliers={suppliers}
+        products={products}
+        orders={orders}
+        onChanged={refresh}
+        onMessage={(text) => {
+          setError('');
+          setMessage(text);
+        }}
+        onError={(text) => setError(text)}
+      />
       <details className="purchase-ui-settings">
         <summary>Document numbers</summary>
         <div className="purchase-ui-actions">

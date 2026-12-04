@@ -92,6 +92,8 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
     },
     "inventory_officer": {
         "dashboard": ["read"],
+        # Pays for what they buy (supplier payments need credit read and write).
+        "credit": ["read", "write"],
         "inventory": ["read", "write"],
         "purchasing": ["read", "write"],
         "suppliers": ["read", "write"],
