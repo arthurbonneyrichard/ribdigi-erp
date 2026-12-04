@@ -2,6 +2,7 @@
 
 /** Draws the pop-ups, bars and short notes raised through lib/errorAlerts. Mounted once per screen tree. */
 
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { unreachableApiMessage } from '../lib/api';
 import { probeApi } from '../lib/connectivity';
@@ -12,6 +13,7 @@ import {
   connectionRestored,
   dismissNotice,
   isConnectionDown,
+  leaveScreen,
   raiseNotice,
   sessionEndNotice,
   subscribeAlerts,
@@ -31,6 +33,14 @@ export default function ErrorCenter() {
   const currentKey = current?.key;
 
   useEffect(() => subscribeAlerts(setState), []);
+
+  const pathname = usePathname();
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    leaveScreen();
+  }, [pathname]);
 
   const check = useCallback(async () => {
     const phase = await probeApi();

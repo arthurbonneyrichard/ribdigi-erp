@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CONNECTION_KEY,
+  TILL_UNCONFIRMED,
   UNCONFIRMED,
   alertState,
   connectionRestored,
@@ -94,3 +95,34 @@ test('wrong password and expired session have their own pop-ups', () => {
   assert.equal(sessionEndNotice('session_expired')?.title, 'SESSION EXPIRED');
   assert.equal(sessionEndNotice(null), null);
 });
+
+test('only till screens and offline queues stay quiet about a save', () => {
+  const gone = save(undefined, { network: 'unreachable', message: 'The server did not respond.' });
+  resetAlerts();
+  reportFailure(gone, undefined, '/bakery/orders');
+  assert.deepEqual(alertState().dialogs.map((n) => n.saved), [UNCONFIRMED]);
+  resetAlerts();
+  reportFailure({ ...gone, network: 'offline' }, 'queues-offline', '/fmcg');
+  assert.deepEqual(alertState().dialogs.map((n) => n.key), [CONNECTION_KEY]);
+  resetAlerts();
+  reportFailure(gone, 'queues-offline', '/fmcg');
+  assert.deepEqual(alertState().dialogs.map((n) => n.saved), [UNCONFIRMED]);
+  resetAlerts();
+  reportFailure(save(undefined, { path: '/pos/sales', network: 'timeout', message: 'The request timed out.' }), undefined, '/pos');
+  assert.equal(alertState().dialogs[0].saved, TILL_UNCONFIRMED);
+});
+
+test('loads a role may not see make one quiet bar; a refused save still pops up', () => {
+  resetAlerts();
+  const refused = (path: string, method = 'GET'): Failure => ({ path, method, status: 403, message: 'Missing permission: stores:read' });
+  reportFailure(refused('/customers'));
+  reportFailure(refused('/accounting/accounts'));
+  assert.equal(alertState().dialogs.length, 0);
+  assert.equal(alertState().banners.length, 1);
+  dismissNotice(alertState().banners[0].key);
+  reportFailure(refused('/branches'));
+  assert.equal(alertState().banners.length, 0);
+  reportFailure(refused('/purchasing/orders', 'POST'));
+  assert.equal(alertState().dialogs[0].title, 'ACCESS DENIED');
+});
+

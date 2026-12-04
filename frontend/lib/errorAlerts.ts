@@ -67,7 +67,7 @@ export function raiseNotice(notice: Notice, as: 'dialog' | 'banner' | 'toast' = 
   }
   if (state.dialogs.some((n) => n.key === notice.key)) return;
   if (as === 'banner') {
-    if (state.banners.some((n) => n.key === notice.key)) return;
+    if (muted.has(notice.key) || state.banners.some((n) => n.key === notice.key)) return;
     state = { ...state, banners: [...state.banners, notice] };
     emit();
     return;
@@ -83,11 +83,19 @@ export function raiseNotice(notice: Notice, as: 'dialog' | 'banner' | 'toast' = 
 
 export function dismissNotice(key: string) {
   const shown = state.dialogs.find((n) => n.key === key);
-  if (shown && !shown.repeatable) muted.set(key, shown.source || '');
+  const closed = shown || state.banners.find((n) => n.key === key);
+  if (closed && !closed.repeatable) muted.set(key, closed.source || '');
   let banners = without(state.banners, key);
   // A lost connection stays visible after its pop-up is closed.
   if (key === CONNECTION_KEY && shown && connection) banners = [...banners, connection];
   state = { dialogs: without(state.dialogs, key), banners, toasts: without(state.toasts, key) };
+  emit();
+}
+
+/** Bars belong to the screen that raised them; a lost connection follows the person around. */
+export function leaveScreen() {
+  if (!state.banners.some((n) => n.key !== CONNECTION_KEY)) return;
+  state = { ...state, banners: state.banners.filter((n) => n.key === CONNECTION_KEY) };
   emit();
 }
 
@@ -154,14 +162,17 @@ export type Failure = {
   reference?: string;
 };
 
-export type DialogMode = false | 'banner' | undefined;
+/** 'queues-offline': the caller keeps the work on the device when the browser is offline. */
+export type DialogMode = false | 'banner' | 'queues-offline' | undefined;
 
 const isWrite = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 export const UNCONFIRMED = 'Not confirmed as saved. Check the list before trying again.';
-const TILL_SCREENS = ['/pos', '/restaurant/till', '/bakery', '/fmcg'];
+export const TILL_UNCONFIRMED = 'The server has not confirmed this. The till shows whether it was saved on this device.';
+// Only the screens that keep unsent sales on the device. Other desk screens are ordinary pages.
+const TILL_SCREENS = ['/pos', '/restaurant/till', '/bakery'];
 
 export function isTillScreen(pathname: string): boolean {
-  return TILL_SCREENS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return TILL_SCREENS.includes(pathname.replace(/\/+$/, ''));
 }
 
 /** Failures that are not errors to the person, or that already have their own pop-up. */
@@ -209,21 +220,44 @@ export function reportFailure(f: Failure, mode: DialogMode = undefined, screen =
   if (f.network === 'offline' || f.network === 'unreachable') {
     // A save that may or may not have arrived needs its own pop-up. Tills keep unsent sales on the
     // device and say so themselves, so there the connection notice is enough.
-    const unconfirmed = write && !isTillScreen(screen) && mode === undefined;
-    connectionLost(f.network, f.message, unconfirmed || mode !== undefined);
+    const queued = mode === 'queues-offline' && f.network === 'offline';
+    const unconfirmed = write && !isTillScreen(screen) && !queued && (mode === undefined || mode === 'queues-offline');
+    connectionLost(f.network, f.message, unconfirmed || mode === false || mode === 'banner');
     if (!unconfirmed) return;
   }
   if (mode === false) return;
+  // Pages load optional things a role may not see. One quiet bar says so; a refused save still pops up.
+  if (!write && !signIn && f.status === 403 && /^missing permission/i.test(f.message)) {
+    raiseNotice(
+      {
+        key: 'hidden-by-role',
+        severity: 'warning',
+        title: 'SOME ITEMS ARE HIDDEN',
+        message: 'Your role does not include part of this screen. Ask your administrator if you need it.',
+        advice: '',
+        source: f.path,
+      },
+      'banner',
+    );
+    return;
+  }
+  const onTill = isTillScreen(screen);
 
   const kind = describe(f);
   const uncertain = write && (f.status === undefined || f.status >= 500);
-  const saved = signIn ? undefined : uncertain ? UNCONFIRMED : write ? 'This action was not completed.' : 'Nothing was changed.';
+  // A till may have kept the sale on the device, so point at what the till says instead of the server list.
+  const tillTimeout = uncertain && onTill && f.network === 'timeout';
+  const saved = signIn ? undefined : tillTimeout ? TILL_UNCONFIRMED : uncertain ? UNCONFIRMED : write ? 'This action was not completed.' : 'Nothing was changed.';
   raiseNotice(
     {
       key: `${f.status ?? f.network}:${f.message}`,
       ...kind,
       message: f.message,
-      advice: uncertain ? 'Open the related list or record and see whether it is there. Try again only if it is not.' : kind.advice,
+      advice: tillTimeout
+        ? 'Look at the till status before ringing the sale again.'
+        : uncertain
+          ? 'Open the related list or record and see whether it is there. Try again only if it is not.'
+          : kind.advice,
       saved,
       operation: moduleName(f.path),
       reference: f.reference,

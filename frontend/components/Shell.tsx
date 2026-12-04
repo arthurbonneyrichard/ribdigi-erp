@@ -1712,7 +1712,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* grant expires on its own; queued sales are never cleared on logout */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort; clear client session regardless */
     }
@@ -2205,7 +2205,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
-    for (const path of prefetchPathsForHref(href)) void prefetchGet(path);
+    for (const path of prefetchPathsForHref(href)) void prefetchGet(path, { quiet: true }).catch(() => undefined);
   }
 
   if (!authReady) {
