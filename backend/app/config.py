@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # CSV of proxy peer IPs. Empty = do not filter by peer. When set, X-Forwarded-*
     # is honored only if the immediate peer is in this list.
     TRUSTED_PROXY_IPS: str = ""
+    # Private networks (CIDR, comma separated) that network printers and cash drawers may reach in
+    # production. Leave empty on a hosted server; set it only for an on-premises install.
+    LAN_DEVICE_ALLOWLIST: str = ""
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_PER_MINUTE: int = 120
     # GET/HEAD share this bucket. Default matches PER_MINUTE; raise only when

@@ -28,6 +28,7 @@ import {
   type SyncResult,
 } from '../../../lib/restaurantOffline';
 import { formatMoney } from '../../../lib/format';
+import { plainCell } from '../../../lib/csvCell';
 import DeskDashboard, { DeskTiles, TrendChart, type DeskTile } from '../../../components/DeskDashboard';
 import DeskIcon from '../../../components/DeskIcon';
 import TradeDesk from './TradeDesk';
@@ -118,7 +119,7 @@ function printReceipt(sale: Row) {
 }
 
 function downloadCsv(name: string, rows: (string | number)[][]) {
-  const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const text = rows.map((r) => r.map((c) => `"${plainCell(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;

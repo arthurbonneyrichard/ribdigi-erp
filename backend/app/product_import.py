@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import barcodes as barcodes_svc
 from app import catalog_meta as catalog_meta_svc
 from app import models as m
+from app.spreadsheet import restore_text, safe_text
 from app.honesty import money_json
 from app.inventory import apply_stock_change
 from app.tax import normalize_supply_class
@@ -89,6 +90,10 @@ def template_csv() -> str:
     return buf.getvalue()
 
 
+def _plain_cells(row: dict) -> dict:
+    return {key: safe_text(value) for key, value in row.items()}
+
+
 def products_to_csv(
     products: list[m.Product],
     *,
@@ -108,7 +113,7 @@ def products_to_csv(
         brand = brands.get(getattr(p, "brand_id", None) or "")
         unit = units.get(getattr(p, "unit_id", None) or "")
         writer.writerow(
-            {
+            _plain_cells({
                 "name": p.name or "",
                 "sku": p.sku or "",
                 "barcode": p.barcode or "",
@@ -128,7 +133,7 @@ def products_to_csv(
                 "tax_supply_class": getattr(p, "tax_supply_class", None)
                 or ("exempt" if p.tax_exempt else "standard"),
                 "tracks_batches": "true" if p.tracks_batches else "false",
-            }
+            })
         )
     return buf.getvalue()
 
@@ -219,7 +224,7 @@ def parse_csv_rows(content: str) -> list[dict[str, str]]:
             continue
         rows.append(
             {
-                key: (raw.get(mapping[key]) or "").strip() if key in mapping else ""
+                key: restore_text((raw.get(mapping[key]) or "").strip()) if key in mapping else ""
                 for key in TEMPLATE_HEADERS
             }
         )

@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, apiFetch } from '../../../lib/api';
 import { formatMoney } from '../../../lib/format';
+import { plainCell } from '../../../lib/csvCell';
 import { getMe } from '../../../lib/meCache';
 import { hrTabAllowed } from '../../../lib/tenantNav';
 import DeskDashboard from '../../../components/DeskDashboard';
@@ -128,7 +129,7 @@ const iso = () => {
 const thisMonth = () => iso().slice(0, 7);
 
 function downloadCsv(name: string, rows: (string | number | null | undefined)[][]) {
-  const text = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const text = rows.map((r) => r.map((c) => `"${plainCell(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
   link.download = name;

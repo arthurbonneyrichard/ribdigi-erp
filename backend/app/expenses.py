@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app import schema_compat
 from app.doc_numbers import next_expense_number
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
@@ -768,6 +769,7 @@ async def approve_expense(
     comment: str | None = None,
     actor_role: str | None = None,
 ) -> m.Expense:
+    await lock_row(db, m.Expense, expense_id, tenant_id)
     expense = await get_expense(db, tenant_id, expense_id)
     if expense.status == "approved":
         raise HTTPException(status_code=409, detail="Expense already approved")
@@ -850,6 +852,7 @@ async def reject_expense(
     reason: str,
     actor_role: str | None = None,
 ) -> m.Expense:
+    await lock_row(db, m.Expense, expense_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="rejection reason")
     expense = await get_expense(db, tenant_id, expense_id)
     if expense.status != "pending":
@@ -899,6 +902,7 @@ async def update_expense(
     clear_department: bool = False,
 ) -> m.Expense:
     """Update editable fields on a pending (or rejected) expense. Does not auto-apply OCR."""
+    await lock_row(db, m.Expense, expense_id, tenant_id)
     expense = await get_expense(db, tenant_id, expense_id)
     if expense.status == "approved":
         raise HTTPException(status_code=409, detail="Approved expenses cannot be edited")
@@ -1250,6 +1254,7 @@ async def skip_next_recurring(
 
     Reason is audit-only — do not mutate ``description`` (that is the generate template).
     """
+    await lock_row(db, m.RecurringExpense, recurring_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="skip reason")
     row = (
         await db.execute(
@@ -1303,6 +1308,8 @@ async def generate_due_recurring(
                 m.RecurringExpense.is_active == True,  # noqa: E712
                 m.RecurringExpense.next_run_at <= now,
             )
+            .with_for_update(skip_locked=True, key_share=True)
+            .execution_options(populate_existing=True)
         )
     ).scalars().all()
     created: list[m.Expense] = []

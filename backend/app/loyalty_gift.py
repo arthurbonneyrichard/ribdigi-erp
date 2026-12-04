@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 
 
@@ -121,6 +122,7 @@ async def adjust_loyalty(
     delta: float,
     post_journal: bool = True,
 ) -> m.Party:
+    await lock_row(db, m.Party, party_id, tenant_id)
     party = await _customer(db, tenant_id, party_id)
     nxt = money_json(round(money_json(party.loyalty_points or 0) + money_json(delta), 2))
     if nxt < -1e-9:
@@ -178,6 +180,7 @@ async def settle_pos_tenders(
         if method == "gift_card":
             code = pay.get("reference") or ""
             card = await get_gift_card(db, tenant_id=tenant_id, code=str(code))
+            await lock_row(db, m.GiftCard, card.id, tenant_id)
             if card.status != "active":
                 raise HTTPException(status_code=409, detail="Gift card is not active")
             if money_json(card.balance or 0) + 1e-9 < amount:

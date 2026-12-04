@@ -28,6 +28,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app import models as m
 from app.honesty import require_honest_narrative
+from app.outbound import lan_device_address
 from app.security import hash_token
 
 PURPOSES = frozenset({"customer_receipt", "invoice", "kitchen", "bar", "barcode"})
@@ -834,7 +835,8 @@ def send_network_receipt(host: str, port: int, text: str) -> None:
     """Send one receipt to an allowlisted private printer. Raises on failure."""
     safe_host = validate_network_host(host)
     payload = escpos_receipt_bytes(text)
-    with socket.create_connection((safe_host, int(port or 9100)), timeout=3) as sock:
+    target = lan_device_address(safe_host, int(port or 9100))
+    with socket.create_connection((target, int(port or 9100)), timeout=3) as sock:
         sock.sendall(payload)
 
 

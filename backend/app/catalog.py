@@ -717,7 +717,8 @@ async def stock_out_with_batch(
                     m.ProductBatch.tenant_id == tenant_id,
                     m.ProductBatch.product_id == product.id,
                 )
-                .with_for_update()
+                .with_for_update(of=m.ProductBatch)
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if not batch:
@@ -758,7 +759,8 @@ async def stock_out_with_batch(
                 m.ProductBatch.expiry_date.asc().nulls_last(),
                 m.ProductBatch.created_at.asc(),
             )
-            .with_for_update()
+            .with_for_update(of=m.ProductBatch)
+            .execution_options(populate_existing=True)
         )
         if variant:
             stmt = stmt.where(m.ProductBatch.variant_id == variant.id)
