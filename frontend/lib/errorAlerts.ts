@@ -187,6 +187,8 @@ export type Failure = {
   message: string;
   code?: string;
   reference?: string;
+  /** The request carries a retry key, so the server will not book the same thing twice. */
+  retryProtected?: boolean;
 };
 
 /** 'queues-offline': the caller keeps the work on the device when the browser is offline. */
@@ -195,6 +197,38 @@ export type DialogMode = false | 'banner' | 'queues-offline' | undefined;
 const isWrite = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 export const UNCONFIRMED = 'Not confirmed as saved. Check the list before trying again.';
 export const TILL_UNCONFIRMED = 'The server has not confirmed this. The till shows whether it was saved on this device.';
+export const SAFE_TO_REPEAT = 'Not confirmed as saved. Pressing the same button again, with nothing changed, will not record it twice.';
+const REPEAT_ADVICE = 'Check your connection, then press the same button again within 15 minutes. If you change anything or close this window, look for the record first.';
+
+/** The server answered a repeat with the first result. */
+export function savedBefore(path: string) {
+  raiseNotice(
+    {
+      key: `saved-before:${path}`,
+      severity: 'info',
+      title: 'ALREADY SAVED',
+      message: 'This had already been recorded. Nothing was booked twice.',
+      advice: '',
+      operation: moduleName(path),
+    },
+    'toast',
+  );
+}
+
+/** Answers from the retry protection, which say more than a plain conflict. */
+function retryAnswer(code?: string): Pick<Notice, 'severity' | 'title' | 'advice' | 'saved'> | null {
+  if (code === 'IDEMPOTENCY_UNCONFIRMED') {
+    return { severity: 'error', title: 'MAY ALREADY BE SAVED', saved: UNCONFIRMED, advice: 'Do not enter it again until you have checked the related list or record.' };
+  }
+  if (code === 'IDEMPOTENCY_IN_PROGRESS') {
+    return { severity: 'warning', title: 'STILL SAVING', saved: 'The first attempt is still being saved.', advice: 'Wait a few seconds, then press the same button once more.' };
+  }
+  if (code === 'IDEMPOTENCY_KEY_REUSED') {
+    return { severity: 'error', title: 'CHECK BEFORE RETRYING', saved: 'This attempt saved nothing.', advice: 'See whether the earlier entry is in the list. If it is not, press the button again.' };
+  }
+  return null;
+}
+
 // Only the screens that keep unsent sales on the device. Other desk screens are ordinary pages.
 const TILL_SCREENS = ['/pos', '/restaurant/till', '/bakery'];
 
@@ -275,6 +309,8 @@ export function reportFailure(f: Failure, mode: DialogMode = undefined, screen =
   const uncertain = write && (f.status === undefined || f.status >= 500);
   // A till may have kept the sale on the device, so point at what the till says instead of the server list.
   const tillTimeout = uncertain && onTill && f.network === 'timeout';
+  const repeatSafe = uncertain && !tillTimeout && Boolean(f.retryProtected);
+  const answered = retryAnswer(f.code);
   const saved = signIn ? undefined : tillTimeout ? TILL_UNCONFIRMED : uncertain ? UNCONFIRMED : write ? 'This action was not completed.' : 'Nothing was changed.';
   if (!signIn) {
     recordFailure({
@@ -293,13 +329,16 @@ export function reportFailure(f: Failure, mode: DialogMode = undefined, screen =
     {
       key: `${f.status ?? f.network}:${f.message}`,
       ...kind,
-      message: f.message,
+      message: repeatSafe ? f.message.replace(/ Check before trying again\.$/, '') : f.message,
       advice: tillTimeout
         ? 'Look at the till status before ringing the sale again.'
-        : uncertain
-          ? 'Open the related list or record and see whether it is there. Try again only if it is not.'
-          : kind.advice,
-      saved,
+        : repeatSafe
+          ? REPEAT_ADVICE
+          : uncertain
+            ? 'Open the related list or record and see whether it is there. Try again only if it is not.'
+            : kind.advice,
+      saved: repeatSafe ? SAFE_TO_REPEAT : saved,
+      ...(answered ? { ...answered, actions: undefined } : {}),
       operation: moduleName(f.path),
       reference: f.reference,
       source: f.path,

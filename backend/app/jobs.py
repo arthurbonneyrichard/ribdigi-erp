@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import ops_status
 from app import models as m
 from app.db import SessionLocal
 
@@ -463,7 +464,29 @@ async def job_run_automation_rules() -> dict:
     return await _for_each_tenant(work)
 
 
+async def job_run_integrity_checks() -> dict:
+    """Check each company's books and stock, report errors, tidy old retry keys. Never repairs."""
+    from app import integrity as integrity_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await integrity_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
+async def job_scan_activity_controls() -> dict:
+    """Raise review alerts for each company. Never acts against anyone."""
+    from app import controls as controls_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await controls_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "scan_activity_controls": job_scan_activity_controls,
+    "run_integrity_checks": job_run_integrity_checks,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "scan_low_stock": job_scan_low_stock,
@@ -489,6 +512,13 @@ JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
     "sync_hotel_channels": job_sync_hotel_channels,
     "send_gym_renewal_reminders": job_send_gym_renewal_reminders,
 }
+
+
+# Every scheduled and manual run records whether it worked. The Celery tasks look these functions up by
+# name when they run, so replacing the module attribute covers them too.
+for _name, _job in list(JOB_HANDLERS.items()):
+    JOB_HANDLERS[_name] = ops_status.tracked(_name, _job)
+    globals()[_job.__name__] = JOB_HANDLERS[_name]
 
 
 async def run_job(name: str) -> dict:

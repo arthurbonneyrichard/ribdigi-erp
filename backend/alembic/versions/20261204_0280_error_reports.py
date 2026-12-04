@@ -1,11 +1,11 @@
 """Company error log
 
 Revision ID: 20261204_0280
-Revises: 20261203_0252
+Revises: 20261203_0263
 Create Date: 2026-12-04
 
-Numbers 0253-0254, 0260-0263 and 0270 are used by branches still waiting to be merged.
-Whichever of them merges after this one must point its first revision here.
+On this branch it follows the retry key, activity, import and approval revisions (0260-0263).
+0253-0254 and 0270 are used by other branches still waiting to be merged.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261204_0280"
-down_revision = "20261203_0252"
+down_revision = "20261203_0263"
 branch_labels = None
 depends_on = None
 

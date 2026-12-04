@@ -65,6 +65,9 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("prescription_attachments", m.PrescriptionAttachment),
     ("automation_rules", m.AutomationRule),
     ("automation_runs", m.AutomationRun),
+    ("control_settings", m.ControlSetting),
+    ("control_alerts", m.ControlAlert),
+    ("control_alert_decisions", m.ControlAlertDecision),
     ("pharmacy_medicine_profiles", m.PharmacyMedicineProfile),
     ("pharmacy_controlled_entries", m.PharmacyControlledEntry),
     ("customer_payments", m.CustomerPayment),
@@ -102,6 +105,8 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("stock_count_items", m.StockCountItem),
     ("product_images", m.ProductImage),
     ("party_contacts", m.PartyContact),
+    ("party_import_batches", m.PartyImportBatch),
+    ("approval_requests", m.ApprovalRequest),
     ("notification_preferences", m.NotificationPreference),
     ("report_schedules", m.ReportSchedule),
     ("sales_coupons", m.SalesCoupon),
@@ -350,6 +355,7 @@ _PASSING = "Short-lived working data with no lasting business record."
 _PAIRING = "Device pairing. Hardware pairs again after a restore."
 _PLATFORM = "Belongs to RIBDIGI's own records, not the company's data."
 BACKUP_EXCLUDED: dict[str, str] = {
+    "idempotency_records": "Short-lived retry keys. Restoring old ones could answer a new request with an old result.",
     "users": "Restore runs as a signed-in user, and passwords are never in a backup. An old copy must not undo role or access changes.",
     "auth_sessions": _SIGN_IN,
     "auth_tokens": _SIGN_IN,
