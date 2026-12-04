@@ -89,6 +89,92 @@ async def issue_gift_card(
     return row
 
 
+SALE_METHODS = {"cash": "Cash", "card": "Card", "mobile_money": "Mobile Money", "bank_transfer": "Bank transfer"}
+SALE_SOURCE = "gift_card_sale"
+
+
+async def sell_gift_card(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    user_id: str | None,
+    amount: float,
+    method: str,
+    reference: str | None = None,
+    request_id: str | None = None,
+) -> tuple[m.GiftCard, bool]:
+    """Sell a card for money. Returns the card and whether this call created it.
+
+    The money is owed to the holder (2150) until the card is spent: selling it is not revenue,
+    tax or a promotion cost. ``request_id`` makes a repeated press sell one card, not two.
+    """
+    value = money_json(round(money_json(amount), 2))
+    if value <= 0:
+        raise HTTPException(status_code=422, detail="The gift card amount must be more than zero")
+    key = (method or "").strip().lower()
+    if key not in SALE_METHODS:
+        raise HTTPException(status_code=422, detail="Choose cash, card, Mobile Money or bank transfer")
+    paid_ref = optional_honest_narrative(reference, label="payment reference", max_length=80) if reference else None
+
+    # One sale at a time per company, so two presses of the same request cannot both pass the check.
+    await db.execute(select(m.Tenant.id).where(m.Tenant.id == tenant_id).with_for_update())
+    entry_ref = f"GCS-{request_id}" if request_id else None
+    if entry_ref:
+        done = (
+            await db.execute(
+                select(m.JournalEntry.source_id).where(
+                    m.JournalEntry.tenant_id == tenant_id,
+                    m.JournalEntry.source_type == SALE_SOURCE,
+                    m.JournalEntry.reference == entry_ref,
+                )
+            )
+        ).scalar_one_or_none()
+        if done:
+            row = await db.get(m.GiftCard, done)
+            if row is not None and row.tenant_id == tenant_id:
+                return row, False
+
+    code = _code()
+    if key == "mobile_money" and paid_ref:
+        from app import till_payments
+
+        await till_payments.claim(db, tenant_id=tenant_id, reference=paid_ref, amount=value, used_ref=f"Gift card {code}")
+
+    row = m.GiftCard(
+        tenant_id=tenant_id, code=code, balance=value, status="active",
+        created_by=user_id, created_at=datetime.utcnow(),
+    )
+    db.add(row)
+    await db.flush()
+    from app.accounting import ensure_default_accounts, liquid_gl_for_payment_method, post_journal_entry
+
+    await ensure_default_accounts(db, tenant_id)
+    account, _label = liquid_gl_for_payment_method(key)
+    description = f"Gift card {code} sold ({SALE_METHODS[key]})" + (f", ref {paid_ref}" if paid_ref else "")
+    await post_journal_entry(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        description=description,
+        reference=entry_ref or code,
+        source_type=SALE_SOURCE,
+        source_id=row.id,
+        lines=[
+            {"account_code": account, "debit": value, "credit": 0, "description": description},
+            {"account_code": "2150", "debit": 0, "credit": value, "description": "Gift card liability"},
+        ],
+    )
+    if key == "cash":
+        from app.pos import record_till_cash
+
+        await record_till_cash(
+            db, tenant_id=tenant_id, user_id=user_id, movement_type="cash_in", amount=value,
+            reason=f"Gift card {code} sold",
+        )
+    await db.flush()
+    return row, True
+
+
 async def get_gift_card(db: AsyncSession, *, tenant_id: str, code: str) -> m.GiftCard:
     key = (code or "").strip().upper()
     if not key:

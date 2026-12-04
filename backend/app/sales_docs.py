@@ -1216,6 +1216,7 @@ async def post_return(
 ) -> m.SalesReturn:
     await lock_with_party(db, m.SalesReturn, return_id, tenant_id, "customer_id")
     ret = await get_return(db, tenant_id, return_id)
+    await db.refresh(ret, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if ret.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot post return in status {ret.status}")
     items = await list_return_items(db, tenant_id, ret.id)

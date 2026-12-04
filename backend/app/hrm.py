@@ -1123,7 +1123,13 @@ async def _bonus_relief_left(db: AsyncSession, person: m.HrmEmployee, period: st
     return max((allowance - engine.D(used)).quantize(Decimal("0.01")), engine.ZERO)
 
 
-async def create_run(db: AsyncSession, tenant_id: str, *, period: str, user_id) -> m.HrmPayrollRun:
+async def create_run(
+    db: AsyncSession, tenant_id: str, *, period: str, user_id, cost_centre_id: str | None = None
+) -> m.HrmPayrollRun:
+    if cost_centre_id:
+        from app import cost_centres as cc_svc
+
+        await cc_svc.require_active(db, tenant_id, cost_centre_id)
     first, last = _month(period)
     clash = (
         await db.execute(select(m.HrmPayrollRun.id).where(m.HrmPayrollRun.tenant_id == tenant_id, m.HrmPayrollRun.period == period))
@@ -1145,6 +1151,7 @@ async def create_run(db: AsyncSession, tenant_id: str, *, period: str, user_id) 
         tenant_id=tenant_id,
         run_number=await _next_number(db, tenant_id, m.HrmPayrollRun, "PR"),
         period=period,
+        cost_centre_id=cost_centre_id or None,
         status="draft",
         statutory_rate_id=rates.rate_id,
         created_by=user_id,
@@ -1288,13 +1295,19 @@ async def approve_run(db: AsyncSession, tenant_id: str, run_id: str, *, user_id)
     _totals(run, slips)
     description = f"Payroll {run.period}"
     other = _money(run.other_deductions)
+    # Tag the wage and employer-SSNIT cost lines if the centre is still switched on.
+    cc_tag = None
+    if run.cost_centre_id:
+        centre = await db.get(m.CostCentre, run.cost_centre_id)
+        if centre is not None and centre.tenant_id == tenant_id and centre.is_active:
+            cc_tag = run.cost_centre_id
     run.journal_entry_id = await _post(
         db, tenant_id, user_id=user_id, description=description,
         lines=[
             # Tips were already set aside in 2187 when the guests paid; they are not a wage cost.
-            {"account_code": "6200", "debit": _money(engine.D(run.gross) - engine.D(run.tips)), "credit": 0, "description": description},
+            {"account_code": "6200", "debit": _money(engine.D(run.gross) - engine.D(run.tips)), "credit": 0, "description": description, **({"cost_centre_id": cc_tag} if cc_tag else {})},
             {"account_code": "2187", "debit": _money(run.tips), "credit": 0, "description": description},
-            {"account_code": "6210", "debit": _money(run.ssnit_employer), "credit": 0, "description": description},
+            {"account_code": "6210", "debit": _money(run.ssnit_employer), "credit": 0, "description": description, **({"cost_centre_id": cc_tag} if cc_tag else {})},
             {"account_code": "2170", "debit": 0, "credit": _money(run.net), "description": description},
             {"account_code": "2175", "debit": 0, "credit": other, "description": description},
             {"account_code": "2180", "debit": 0, "credit": _money(run.paye), "description": description},

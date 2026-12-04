@@ -314,6 +314,7 @@ async def complete_count(
 ) -> m.StockCount:
     await lock_row(db, m.StockCount, count_id, tenant_id)
     count = await get_count(db, tenant_id, count_id)
+    await db.refresh(count, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if count.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot complete count in status {count.status}")
 
@@ -345,6 +346,16 @@ async def complete_count(
             notes=f"Stock count {count.count_number} variance",
             warehouse_id=count.warehouse_id,
             allow_negative=True,
+        )
+        from app.accounting import post_stock_adjustment_journal
+
+        await post_stock_adjustment_journal(
+            db,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            product_id=item.product_id,
+            quantity_delta=variance,
+            reason="stock_count",
         )
 
     count.status = "completed"

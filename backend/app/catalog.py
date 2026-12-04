@@ -167,19 +167,21 @@ async def resolve_sale_line(
 
             group_pct, group = await customer_group_discount(db, tenant_id, customer_id)
             group_id = getattr(group, "id", None) if group else None
-        if (sales_channel or "").strip().lower() == "wholesale":
-            from app.trade import best_tier_price
+        from app.trade import best_tier_price
 
-            qty = money_json(item.get("quantity") or 0)
-            tier = await best_tier_price(
-                db,
-                tenant_id=tenant_id,
-                product_id=product.id,
-                quantity=qty,
-                customer_group_id=group_id,
-            )
-            if tier is not None:
-                unit_price = tier
+        is_wholesale = (sales_channel or "").strip().lower() == "wholesale"
+
+        qty = money_json(item.get("quantity") or 0)
+        tier = await best_tier_price(
+            db,
+            tenant_id=tenant_id,
+            product_id=product.id,
+            quantity=qty,
+            customer_group_id=group_id,
+            retail=not is_wholesale,
+        )
+        if tier is not None:
+            unit_price = tier
         if group_pct:
             from app.customer_groups import apply_discount
 

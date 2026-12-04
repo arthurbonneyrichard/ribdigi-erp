@@ -57,7 +57,7 @@ PosSalePaymentMethod = Annotated[
     BeforeValidator(coerce_payment_method_value),
 ]
 IndustryValue = Annotated[
-    Literal["retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm"],
+    Literal["retail", "wholesale", "hotel", "restaurant", "fmcg", "bakery", "gym", "hrm", "pharmacy"],
     BeforeValidator(coerce_industry_value),
 ]
 TaxFilingPeriodValue = Annotated[
@@ -170,6 +170,11 @@ ReceiptPaperValue = Annotated[
 InvoicePrintFormatValue = Annotated[
     Literal["pdf", "text", "json", "html"],
     BeforeValidator(coerce_invoice_template_value),
+]
+# Market list sheet: A4 page or narrow receipt-printer slip.
+MarketListPaperValue = Annotated[
+    Literal["a4", "80mm"],
+    BeforeValidator(coerce_receipt_paper_value),
 ]
 # Purchase-order / document HTML print (BR-6.3) — omit → html; blank/invalid → 422.
 DocumentPrintFormatValue = Annotated[
@@ -2305,6 +2310,9 @@ class OpeningStockCreate(BaseModel):
 class ExpenseCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Reporting tag only; the books are unchanged. Existence/active checked in the service.
+    cost_centre_id: UuidIdValue | None = None
+
     # Denormalized spend category label ∈ ExpenseCategoryLabelValue; omit/`null` OK
     # when `category_id` set (prefer FK); blank/`!!!`/`http://…` → **422** (was free
     # `str`; blank without category_id reached service **400**; punctuation/URL
@@ -3653,6 +3661,8 @@ class PurchaseInvoiceItemCreate(BaseModel):
 class PurchaseInvoiceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    cost_centre_id: UuidIdValue | None = None
+
     # Optional supplier ∈ UuidIdValue; omit/`null` OK when from-GRN / PO path;
     # blank/`!!!`/`http://…`/non-UUID → **422** (was free `str`; garbage could
     # reach party lookup). Existence remains tenant-scoped supplier lookup (**404**).
@@ -3799,6 +3809,8 @@ CouponCodeValue = Annotated[
 
 class SalesInvoiceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    cost_centre_id: UuidIdValue | None = None
 
     # Required customer ∈ UuidIdValue; blank/`!!!`/`http://…`/non-UUID → **422**
     # (was free `str`; garbage could reach party lookup). Existence remains
@@ -3968,6 +3980,9 @@ class ProductPriceTierCreate(BaseModel):
     min_qty: PositiveQtyValue
     unit_price: NonNegativeMoneyValue
     customer_group_id: UuidIdValue | None = None
+    valid_from: IsoDateQueryValue | None = None
+    valid_to: IsoDateQueryValue | None = None
+    applies_to_retail: bool = False
 
 
 class SalesOrderConfirm(BaseModel):
@@ -4331,6 +4346,7 @@ JobNameValue = Annotated[
         "hotel_daily_close",
         "sync_hotel_channels",
         "send_gym_renewal_reminders",
+        "run_automation_rules",
     ],
     BeforeValidator(coerce_package_code_value),
 ]
@@ -8042,6 +8058,8 @@ class JournalLineCreate(BaseModel):
     # Existence remains tenant-scoped account lookup (**404**).
     account_id: UuidIdValue | None = None
     # Optional COA lookup ∈ AccountCodeValue; omit/`null` OK when account_id set
+    # Optional cost/profit centre tag (reporting only); existence is tenant-scoped (404).
+    cost_centre_id: UuidIdValue | None = None
     account_code: AccountCodeValue | None = None
     # ∈ NonNegativeMoneyValue; nan/inf/<0 → **422** (was Field(ge=0) only — Inf could pass)
     debit: NonNegativeMoneyValue = 0
@@ -9398,6 +9416,9 @@ class PosSaleCreate(BaseModel):
     (items/payments/session); clients must not send a free `payload` bag.
     """
 
+    # Reporting tag for the sale's revenue and cost-of-sales lines (never changes amounts).
+    cost_centre_id: UuidIdValue | None = None
+
     model_config = ConfigDict(extra="forbid")
 
     # Optional open shift ∈ UuidIdValue; omit/`null` → current session path; blank/`!!!`/
@@ -9452,6 +9473,8 @@ class PosSaleCreate(BaseModel):
     local_receipt_number: Annotated[str, Field(max_length=64)] | None = None
     # Pharmacy POS fill. Omit on retail. Existence is tenant-scoped (**404**/409).
     prescription_id: UuidIdValue | None = None
+    # Cash handed over at the till, printed with the change on the receipt. Never affects the books.
+    cash_tendered: NonNegativeMoneyValue | None = None
 
     @model_validator(mode="after")
     def require_override_reason_when_flagged(self):
@@ -10198,6 +10221,7 @@ class PrescriptionCreate(BaseModel):
     sale_id: UuidIdValue | None = None
     prescriber_name: Annotated[str, Field(min_length=1, max_length=150)] | None = None
     notes: ProductDescriptionValue | None = None
+    refills_allowed: Annotated[int, Field(ge=0, le=12)] = 0
     items: Annotated[list[PrescriptionItemIn], Field(min_length=1, max_length=100)]
 
 

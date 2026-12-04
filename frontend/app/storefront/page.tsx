@@ -105,16 +105,19 @@ export default function StorefrontHome() {
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const company = meta.company_name || 'Online store';
+  const design = meta.design;
+  const heroMode = design?.hero || 'full';
+  const showBanner = Boolean(meta.has_banner) && heroMode !== 'plain';
 
   return (
     <main className="sf-main">
-      <section className={meta.has_banner ? 'sf-hero has-banner' : 'sf-hero'}>
-        {meta.has_banner ? (
+      <section className={showBanner ? `sf-hero has-banner is-${heroMode}` : 'sf-hero'}>
+        {showBanner ? (
           <img className="sf-hero-banner" src={storefrontAssetUrl('/storefront/media/banner')} alt="" />
         ) : null}
         <div className="sf-hero-copy">
-          <h1>{company}</h1>
-          <p>{meta.tagline || 'Order online, then collect in store or have it delivered.'}</p>
+          <h1>{design?.headline || company}</h1>
+          <p>{design?.intro || meta.tagline || 'Order online, then collect in store or have it delivered.'}</p>
         </div>
       </section>
       <div className="sf-filters">
@@ -172,7 +175,7 @@ export default function StorefrontHome() {
               <h2>{item.name}</h2>
             </Link>
             {item.category ? <p className="sf-chip">{item.category}</p> : null}
-            {item.description ? <p className="sf-muted">{item.description}</p> : null}
+            {item.description && design?.show_description !== false ? <p className="sf-muted">{item.description}</p> : null}
             <p className="sf-price">{shopMoney(item.price, currency)}</p>
             {item.variants?.length ? (
               <label>
@@ -192,7 +195,8 @@ export default function StorefrontHome() {
                 </select>
               </label>
             ) : null}
-            <p className="sf-muted">{item.in_stock ? `${item.available_qty} available` : 'Out of stock'}</p>
+            {!item.in_stock ? <p className="sf-muted">Out of stock</p> : null}
+            {item.in_stock && design?.show_stock !== false ? <p className="sf-muted">{item.available_qty} available</p> : null}
             <div className="sf-actions">
               <button
                 type="button"

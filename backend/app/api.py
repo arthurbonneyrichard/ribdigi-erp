@@ -161,6 +161,7 @@ from app.schemas import (
     ReceiptPaperValue,
     InvoicePrintFormatValue,
     DocumentPrintFormatValue,
+    MarketListPaperValue,
     ReceiptPrintFormatValue,
     ReceiptChannelValue,
     E164PhoneValue,
@@ -435,6 +436,7 @@ def require_pos_permission(action: str = "read"):
 
 api.include_router(printers_api_mod.router)
 from app import commerce_extras_api as commerce_extras_api_mod
+from app import retail_offers_api as retail_offers_api_mod
 from app import billing_api as billing_api_mod
 from app import restaurant_api as restaurant_api_mod
 
@@ -471,6 +473,8 @@ from app import pos_extras_api as pos_extras_api_mod  # noqa: E402
 
 api.include_router(pos_extras_api_mod.router, dependencies=_plan_gate)
 api.include_router(pos_extras_api_mod.serial_router)
+api.include_router(retail_offers_api_mod.router, dependencies=_plan_gate)
+api.include_router(retail_offers_api_mod.scale_router, dependencies=_plan_gate)
 from app import bakery_api as bakery_api_mod  # noqa: E402
 from app import fmcg_orders as fmcg_orders_svc  # noqa: E402
 from app import fmcg_orders_api as fmcg_orders_api_mod  # noqa: E402
@@ -497,6 +501,14 @@ from app import gym_nutrition_api as gym_nutrition_api_mod  # noqa: E402
 from app import gym_access_api as gym_access_api_mod  # noqa: E402
 from app import gym_door_api as gym_door_api_mod  # noqa: E402
 from app import gym_crm_api as gym_crm_api_mod  # noqa: E402
+from app import pharmacy_api as pharmacy_api_mod  # noqa: E402
+from app import wholesale_docs_api as wholesale_docs_api_mod  # noqa: E402
+from app import automation_api as automation_api_mod  # noqa: E402
+from app import global_search as global_search_mod  # noqa: E402
+from app import cost_centres_api as cost_centres_api_mod  # noqa: E402
+from app import crm_api as crm_api_mod  # noqa: E402
+from app import bins_api as bins_api_mod  # noqa: E402
+from app import bakery_production_api as bakery_production_api_mod  # noqa: E402
 from app import gym_portal_api as gym_portal_api_mod  # noqa: E402
 from app import gym_insights_api as gym_insights_api_mod  # noqa: E402
 from app import gym_files_api as gym_files_api_mod  # noqa: E402
@@ -516,6 +528,14 @@ api.include_router(gym_nutrition_api_mod.router)
 api.include_router(gym_access_api_mod.router)
 api.include_router(gym_door_api_mod.router)
 api.include_router(gym_crm_api_mod.router)
+api.include_router(pharmacy_api_mod.router)
+api.include_router(wholesale_docs_api_mod.router)
+api.include_router(automation_api_mod.router)
+api.include_router(global_search_mod.router)
+api.include_router(cost_centres_api_mod.router)
+api.include_router(crm_api_mod.router)
+api.include_router(bins_api_mod.router)
+api.include_router(bakery_production_api_mod.router)
 api.include_router(gym_portal_api_mod.router)
 api.include_router(gym_portal_api_mod.member_router)
 api.include_router(gym_insights_api_mod.router)
@@ -3684,8 +3704,20 @@ async def download_staff_guide(
     )
 
 
+async def _can_pay_suppliers(request: Request, claims: dict, db: AsyncSession) -> bool:
+    """The same checks ``POST /suppliers/{id}/payments`` makes, so a screen can ask before it saves anything."""
+    from app.rbac import has_explicit_permission
+
+    try:
+        await require_permission("credit", "write")(request, claims, db)
+    except HTTPException:
+        return False
+    overrides = claims.get("permissions") if isinstance(claims.get("permissions"), dict) else None
+    return has_explicit_permission(claims.get("role", ""), "credit", "read", overrides=overrides)
+
+
 @api.get("/me")
-async def me(claims=Depends(current_claims), db: AsyncSession = Depends(get_db)):
+async def me(request: Request, claims=Depends(current_claims), db: AsyncSession = Depends(get_db)):
     user = await db.get(m.User, claims["sub"])
     from app.rbac import is_platform_role
 
@@ -3727,6 +3759,7 @@ async def me(claims=Depends(current_claims), db: AsyncSession = Depends(get_db))
             "email_verified": user.email_verified,
             "till_only": bool(claims.get("till_only")),
             "permissions": perms,
+            "can_pay_suppliers": await _can_pay_suppliers(request, claims, db),
             "record_scope": record_scope_from_permissions(user.role, perms if isinstance(perms, dict) else None),
             "package_code": claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
             "enabled_modules": live_modules,
@@ -4024,11 +4057,26 @@ async def delete_custom_role(
     return env({"role": existing.key}, "Custom role deleted")
 
 
+def require_org_read():
+    """Branches and departments are listed on the Stores screen too, so stores:read may see them."""
+
+    async def dep(request: Request, claims: dict = Depends(current_claims), db: AsyncSession = Depends(get_db)) -> dict:
+        try:
+            return await require_permission("users", "read")(request=request, claims=claims, db=db)
+        except HTTPException as refused:
+            try:
+                return await require_permission("stores", "read")(request=request, claims=claims, db=db)
+            except HTTPException:
+                raise refused from None
+
+    return dep
+
+
 @api.get("/branches")
 async def list_branches(
     active_only: bool = False,
     is_active: bool | None = None,
-    claims=Depends(require_permission("users", "read")),
+    claims=Depends(require_org_read()),
     db: AsyncSession = Depends(get_db),
 ):
     rows = await org_units_svc.list_branches(
@@ -4112,7 +4160,7 @@ async def list_departments(
     active_only: bool = False,
     is_active: bool | None = None,
     q: Annotated[str | None, Query(max_length=80)] = None,
-    claims=Depends(require_permission("users", "read")),
+    claims=Depends(require_org_read()),
     db: AsyncSession = Depends(get_db),
 ):
     rows = await org_units_svc.list_departments(
@@ -5286,9 +5334,23 @@ async def create_product_price_tier(
         min_qty=payload.min_qty,
         unit_price=payload.unit_price,
         customer_group_id=payload.customer_group_id,
+        valid_from=reports_svc.parse_date(payload.valid_from),
+        valid_to=reports_svc.parse_date(payload.valid_to),
+        applies_to_retail=payload.applies_to_retail,
     )
     await db.commit()
     return env(trade_svc.serialize_tier(row), "Price tier saved")
+
+
+@api.get("/customers/groups/{group_id}/price-list")
+async def customer_group_price_list(
+    group_id: UuidIdValue,
+    claims=Depends(require_permission("inventory", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app import trade as trade_svc
+
+    return env(await trade_svc.group_price_list(db, tenant_id=claims["tenant_id"], group_id=group_id))
 
 
 @api.delete("/products/{product_id}/price-tiers/{tier_id}")
@@ -6356,6 +6418,16 @@ async def adjust(
         allow_negative=True,
         reference_type="stock_adjustment",
     )
+    from app import accounting as accounting_svc
+
+    await accounting_svc.post_stock_adjustment_journal(
+        db,
+        tenant_id=claims["tenant_id"],
+        user_id=claims["sub"],
+        product_id=product_id,
+        quantity_delta=money_json(payload.quantity),
+        reason=reason,
+    )
     await db.commit()
     return env(
         {
@@ -6419,6 +6491,15 @@ async def stock_in(
         )
         result = {**(result or {}), "serials": serials}
     await db.commit()
+    if (payload.reference_type or "").lower() not in {"grn", "opening_stock", "purchase", "transfer"}:
+        # Plain stock-in posts no journal, so the ledger inventory (1200) will not include it.
+        result = {
+            **(result or {}),
+            "ledger_warning": (
+                "This stock was added without an accounting entry, so the ledger inventory value will not "
+                "include it. Use Opening stock or a goods receipt when the stock has a cost."
+            ),
+        }
     return env(result, "Stock in recorded")
 
 
@@ -6520,6 +6601,20 @@ async def stock_out(
     )
     result["reference_type"] = ref
     result["reference_id"] = ref_id
+    # Sales/transfers are booked by their own documents; every other manual
+    # stock-out is a write-off/internal use and must relieve GL inventory.
+    if ref not in {"sale", "transfer"}:
+        from app import accounting as accounting_svc
+
+        await accounting_svc.post_stock_adjustment_journal(
+            db,
+            tenant_id=claims["tenant_id"],
+            user_id=claims["sub"],
+            product_id=payload.product_id,
+            quantity_delta=-money_json(result.get("quantity_base") or 0),
+            reason=f"stock_out_{ref}",
+            variant_id=payload.variant_id,
+        )
     await db.commit()
     return env(result, "Stock out recorded")
 
@@ -8069,6 +8164,7 @@ async def create_sales_invoice(
         tenant_id=claims["tenant_id"],
         user_id=claims["sub"],
         customer_id=payload.customer_id,
+        cost_centre_id=payload.cost_centre_id,
         discount_amount=payload.discount_amount,
         discount_type=payload.discount_type,
         discount_percent=payload.discount_percent,
@@ -9813,6 +9909,42 @@ async def print_purchase_order(
     return Response(content=html_page, media_type="text/html; charset=utf-8")
 
 
+@api.get("/purchasing/orders/{po_id}/market-list")
+async def print_market_list(
+    po_id: UuidIdValue,
+    paper: Annotated[MarketListPaperValue, Query()] = "a4",
+    claims=Depends(require_permission("purchasing", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Printable shopping sheet (HTML) for buying the items yourself, on A4 or 80mm. Does not change status."""
+    po = await purchasing_svc.get_po(db, claims["tenant_id"], po_id)
+    assert_record_access(claims, po.created_by)
+    data = await purchasing_svc.serialize_po(db, po)
+    supplier = await purchasing_svc.get_supplier(db, claims["tenant_id"], po.supplier_id)
+    tenant = await tenants_svc.get_tenant(db, claims["tenant_id"])
+    product_ids = [str(i.get("product_id") or "") for i in (data.get("items") or []) if i.get("product_id")]
+    labels: dict[str, str] = {}
+    if product_ids:
+        rows = (
+            await db.execute(
+                select(m.Product).where(m.Product.tenant_id == claims["tenant_id"], m.Product.id.in_(product_ids))
+            )
+        ).scalars().all()
+        labels = {p.id: (p.name or p.sku or p.id) for p in rows}
+    store_name = await purchasing_svc.po_print_store_name(db, tenant_id=claims["tenant_id"], warehouse_id=po.warehouse_id)
+    render = purchasing_svc.market_list_thermal_html if paper == "80mm" else purchasing_svc.market_list_print_html
+    html_page = render(
+        data,
+        supplier_name=supplier.name,
+        company_name=tenant.company_name or "",
+        currency=(tenant.currency if tenant else None) or "GHS",
+        product_labels=labels,
+        tenant=tenant,
+        store_name=store_name,
+    )
+    return Response(content=html_page, media_type="text/html; charset=utf-8")
+
+
 @api.post("/purchasing/orders/{po_id}/amend")
 async def amend_purchase_order(
     po_id: UuidIdValue,
@@ -10270,6 +10402,7 @@ async def create_purchase_invoice(
         exchange_rate=payload.exchange_rate,
         warehouse_id=payload.warehouse_id,
         store_id=payload.store_id,
+        cost_centre_id=payload.cost_centre_id,
         items=[i.model_dump() for i in payload.items] if payload.items else None,
     )
     await db.commit()
@@ -11380,7 +11513,15 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
     tax_total = 0.0
     line_discounts = 0.0
     priced_items = []
-    for item in items:
+    # Shop offers. A sale rung offline was charged without them, so it is booked as charged.
+    offer_savings: dict[int, tuple[float, str]] = {}
+    from app import packages as industry_rules
+
+    if not offline_sync and industry_rules.canonicalize_industry(claims.get("industry")) == "retail":
+        from app import retail_offers as offers_svc
+
+        offer_savings = await offers_svc.sale_savings(db, claims["tenant_id"], items, customer_id=payload.party_id)
+    for item_index, item in enumerate(items):
         product, variant, unit_price = await resolve_sale_line(
             db,
             claims["tenant_id"],
@@ -11399,6 +11540,12 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
             discount_percent=item.get("discount_percent") or 0,
             label="Line discount",
         )
+        offer_name = None
+        if line_discount <= 0 and item_index in offer_savings:
+            saving, offer_name = offer_savings[item_index]
+            line_discount = money_json(min(saving, gross_before_discount))
+            line_disc_type = "fixed"
+            line_disc_pct = 0
         if line_discount <= 0:
             try:
                 from app import fmcg as fmcg_svc
@@ -11436,6 +11583,7 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
                 "discount": line_discount,
                 "discount_type": line_disc_type,
                 "discount_percent": line_disc_pct,
+                **({"offer": offer_name} if offer_name else {}),
                 "tax_rate": spec.rate_pct,
                 "tax_supply_class": spec.supply_class,
                 "line_subtotal": line_sub,
@@ -11609,6 +11757,7 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
         "request_fingerprint": request_fingerprint,
         "cashier_user_id": claims.get("sub"),
         "cashier_name": cashier_row.full_name if cashier_row is not None else None,
+        "cash_tendered": None if payload.cash_tendered is None else money_json(payload.cash_tendered),
         "pos_operator_session_id": claims.get("pos_operator_session_id"),
         # Set when this cashier took over a sale another cashier had started.
         "started_by_user_id": started_by_id,
@@ -11619,6 +11768,11 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
         "prescription_id": payload.prescription_id,
         "sales_channel": pos_channel,
     }
+    if payload.cost_centre_id:
+        from app import cost_centres as cc_svc
+
+        await cc_svc.require_active(db, claims["tenant_id"], payload.cost_centre_id)
+        body["payload"]["cost_centre_id"] = payload.cost_centre_id
     tx = m.Transaction(
         tenant_id=claims["tenant_id"],
         tx_type="pos_sale",
@@ -11861,26 +12015,6 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
                 "source": "pos",
             },
         )
-    print_jobs_out: list[dict] = []
-    try:
-        from app import printers as printers_svc
-
-        tenant_row = await tenants_svc.get_tenant(db, claims["tenant_id"])
-        store_row = None
-        if session.store_id:
-            store_row = await db.get(m.Store, session.store_id)
-        print_rows = await printers_svc.enqueue_pos_sale_prints(
-            db,
-            tenant_id=claims["tenant_id"],
-            tx=tx,
-            user_id=claims.get("sub"),
-            store_id=session.store_id,
-            tenant=tenant_row,
-            store=store_row,
-        )
-        print_jobs_out = [printers_svc.serialize_job(j) for j in print_rows]
-    except Exception:
-        logger.exception("POS print enqueue failed sale_id=%s", tx.id)
     await audit_svc.record_event(
         db,
         tenant_id=claims["tenant_id"],
@@ -11994,11 +12128,36 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
         payload_out["offline_allocation_remaining"] = allocation_remaining
     if drawer is not None:
         payload_out["drawer"] = drawer
+    # Printing starts only now that the sale is saved: a failed sale never prints, and a
+    # printer problem never undoes a sale. An offline sale already printed at the till.
+    print_jobs_out: list[dict] = []
+    if not offline_sync:
+        sale_id = tx.id
+        try:
+            from app import printers as printers_svc
+
+            tenant_row = await tenants_svc.get_tenant(db, claims["tenant_id"])
+            store_row = await db.get(m.Store, session.store_id) if session.store_id else None
+            print_rows = await printers_svc.enqueue_pos_sale_prints(
+                db,
+                tenant_id=claims["tenant_id"],
+                tx=tx,
+                user_id=claims.get("sub"),
+                store_id=session.store_id,
+                tenant=tenant_row,
+                store=store_row,
+                terminal_id=payload.device_id or claims.get("pos_device_id"),
+            )
+            rows_out = [printers_svc.serialize_job(j) for j in print_rows]
+            await db.commit()
+            print_jobs_out = rows_out
+        except Exception:
+            logger.exception("POS print enqueue failed sale_id=%s", sale_id)
+            await db.rollback()
     payload_out["print_jobs"] = print_jobs_out
-    payload_out["print_browser_fallback"] = True
+    payload_out["print_browser_fallback"] = False
     payload_out["print_note"] = (
-        "Queued is not printed. The browser cannot list OS printers; "
-        "use the print dialog, a paired till agent, or an allowlisted network printer."
+        "Queued is not printed. A paired till agent or an allowlisted network printer prints the receipt."
     )
     return env(payload_out, "POS sale recorded")
 
@@ -12881,6 +13040,7 @@ async def add_expense(
         branch_id=payload.branch_id,
         department_id=payload.department_id,
         liquid_account_id=payload.liquid_account_id,
+        cost_centre_id=payload.cost_centre_id,
         expense_date=reports_svc.parse_date(payload.expense_date),
     )
     await db.commit()
@@ -18244,6 +18404,28 @@ async def insights(claims=Depends(require_permission("ai", "read")), db: AsyncSe
         store_ids=scope["store_ids"],
     )
     data = await ai_svc.handle_insights(db, claims=claims, dash=dash)
+    # Insights are composed from sales/expense/stock figures; show only what the caller
+    # could read through those modules directly (ai:read must not widen access).
+    from app.rbac import has_permission
+
+    overrides = claims.get("permissions") if isinstance(claims.get("permissions"), dict) else None
+    role = str(claims.get("role") or "")
+    needs = {"expense_anomaly": "expenses", "sales_spike": "sales", "sales_drop": "sales", "stock": "inventory", "action": "inventory"}
+    neutral = {"info"}  # anything else must be mapped to a module the caller can read
+
+    def _visible(sg: dict) -> bool:
+        kind = str(sg.get("kind"))
+        if kind in neutral:
+            return True
+        module = needs.get(kind)
+        return module is not None and has_permission(role, module, "read", overrides=overrides)
+
+    allowed = [sg for sg in data.get("signals") or [] if _visible(sg)]
+    if len(allowed) != len(data.get("signals") or []):
+        data["signals"] = allowed
+        data["insights"] = [
+            sg["headline"] if not sg.get("detail") else f"{sg['headline']} — {sg['detail']}" for sg in allowed
+        ]
     return env(data)
 
 
@@ -18264,7 +18446,7 @@ async def send_insight_digest(
     return env(data, f"Insight digest emailed to {data['sent']} recipient(s)")
 
 
-@api.get("/ai/inventory/predictions")
+@api.get("/ai/inventory/predictions", dependencies=[Depends(require_permission("inventory", "read"))])
 async def ai_inventory_predictions(
     claims=Depends(require_permission("ai", "read")),
     db: AsyncSession = Depends(get_db),
@@ -18276,7 +18458,7 @@ async def ai_inventory_predictions(
     return env(data)
 
 
-@api.get("/ai/inventory/low-stock-prediction")
+@api.get("/ai/inventory/low-stock-prediction", dependencies=[Depends(require_permission("inventory", "read"))])
 async def ai_low_stock_prediction(
     # omit → 14; 0/negative/>90 → **422** (was free int; service silently clamped 1–90)
     days_ahead: Annotated[int, Query(ge=1, le=90)] = 14,
@@ -18330,7 +18512,7 @@ async def ai_low_stock_prediction_requests(
     return env(result, f"Created {result.get('created_count', 0)} draft purchase request(s)")
 
 
-@api.get("/ai/sales/analysis")
+@api.get("/ai/sales/analysis", dependencies=[Depends(require_permission("sales", "read"))])
 async def ai_sales_analysis(
     from_date: Annotated[IsoDateQueryValue | None, Query()] = None,
     to_date: Annotated[IsoDateQueryValue | None, Query()] = None,
@@ -18348,7 +18530,7 @@ async def ai_sales_analysis(
     return env(data)
 
 
-@api.get("/ai/expenses/analysis")
+@api.get("/ai/expenses/analysis", dependencies=[Depends(require_permission("expenses", "read"))])
 async def ai_expenses_analysis(
     from_date: Annotated[IsoDateQueryValue | None, Query()] = None,
     to_date: Annotated[IsoDateQueryValue | None, Query()] = None,
@@ -18366,7 +18548,7 @@ async def ai_expenses_analysis(
     return env(data)
 
 
-@api.post("/ai/customer/assist")
+@api.post("/ai/customer/assist", dependencies=[Depends(require_permission("sales", "read"))])
 async def ai_customer_assist(
     payload: AiCustomerAssistBody | None = None,
     claims=Depends(require_permission("ai", "read")),
@@ -18412,6 +18594,31 @@ async def ai_documents_analyze(
         document_type=document_type or "auto",
         expected_amount=expected_amount,
     )
+    # OCR itself is fine for anyone with ai:write; matches against other modules' records
+    # are shown only if the caller could read those records directly.
+    from app.rbac import has_permission
+
+    _ov = claims.get("permissions") if isinstance(claims.get("permissions"), dict) else None
+    _role = str(claims.get("role") or "")
+
+    def _can(module: str) -> bool:
+        return has_permission(_role, module, "read", overrides=_ov)
+
+    matches = data.get("matches") or {}
+    if not _can("purchasing"):
+        matches["purchase_orders"] = []
+    matches["parties"] = [
+        pm for pm in matches.get("parties") or []
+        if _can("purchasing" if pm.get("kind") == "supplier" else "sales")
+    ]
+    data["matches"] = matches
+    hidden_flags = set()
+    if not _can("purchasing"):
+        hidden_flags |= {"po_amount_mismatch", "no_po_match"}
+    if not (_can("purchasing") or _can("expenses")):
+        hidden_flags.add("duplicate_reference")
+    if hidden_flags:
+        data["discrepancies"] = [d for d in data.get("discrepancies") or [] if d.get("code") not in hidden_flags]
     return env(data, "Document analyzed — review before applying")
 
 
@@ -18464,7 +18671,7 @@ async def ai_documents_create_purchase_invoice(
     return env(data, "Draft purchase invoice created from document extract")
 
 
-@api.post("/ai/reports/generate")
+@api.post("/ai/reports/generate", dependencies=[Depends(require_permission("reports", "read"))])
 async def ai_reports_generate(
     payload: AiReportsGenerateBody,
     claims=Depends(require_permission("ai", "write")),
@@ -18502,7 +18709,7 @@ async def ai_reports_generate(
     return env(data, "Report generated")
 
 
-@api.post("/ai/reports/export")
+@api.post("/ai/reports/export", dependencies=[Depends(require_permission("reports", "read"))])
 async def ai_reports_export(
     payload: AiReportsExportBody,
     claims=Depends(require_permission("ai", "write")),
@@ -20916,6 +21123,7 @@ async def pharmacy_prescriptions_create(
         prescriber_name=payload.prescriber_name,
         notes=payload.notes,
         items=[item.model_dump() for item in payload.items],
+        refills_allowed=payload.refills_allowed,
     )
     await audit_svc.record_event(
         db,

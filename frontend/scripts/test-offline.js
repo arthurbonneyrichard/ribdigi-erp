@@ -18,6 +18,9 @@ const tests = [
   'lib/consent.test.ts',
   'lib/legalText.test.ts',
   'lib/prefetchCache.test.ts',
+  'lib/receiptPrint.test.ts',
+  'lib/tableExport.test.ts',
+  'lib/savedFilters.test.ts',
 ];
 
 try {

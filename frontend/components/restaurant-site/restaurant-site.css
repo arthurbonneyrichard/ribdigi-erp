@@ -445,3 +445,5 @@
 @media (max-width:520px){
   .rsite .rs-grid.sq{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 }
+.rs-table-note{margin:0;padding:12px 18px;text-align:center;background:#c8e86a;color:#10211b;font-weight:600}
+.rs-table-note.is-bad{background:#fdecea;color:#8a1c13}

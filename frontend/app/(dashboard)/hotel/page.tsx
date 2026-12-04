@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import DashboardGreeting from '../../../components/DashboardGreeting';
+import { OpenArrow, SectionTitle, WorkCounts } from '../../../components/WorkspaceParts';
 import OnlineAlertsPanel from '../../../components/OnlineAlertsPanel';
 import SiteIconSetting from '../../../components/SiteIconSetting';
 import PageHeader from '../../../components/PageHeader';
@@ -23,6 +24,7 @@ import { AmountField } from '../../../components/AmountField';
 import { formatDate, formatDateTime, formatMoney } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
 import { printDocumentHtml } from '../../../lib/documentPrint';
+import { printPaymentReceipt } from '../../../lib/receiptPrint';
 import TillMomoPrompt from '../../../components/TillMomoPrompt';
 
 type Room = {
@@ -1802,6 +1804,7 @@ export default function HotelPage() {
     }
     setBusy(true);
     setError('');
+    const alreadyPaid = new Set((folio.payments || []).map((p) => p.id));
     try {
       const f = await api(`/hotel/folios/${folio.id}/payments`, {
         method: 'POST',
@@ -1812,6 +1815,9 @@ export default function HotelPage() {
           notes: payForm.notes.trim() || null,
         }),
       });
+      const taken = ((f.data?.payments || []) as Array<{ id: string }>).find((p) => !alreadyPaid.has(p.id));
+      // A bill moved to account moves no money, so there is nothing to receipt.
+      if (taken && payForm.method !== 'credit') printPaymentReceipt('hotel_payment', taken.id);
       setFolio(f.data || null);
       setPayForm((p) => ({ ...p, method: 'cash', reference: '', notes: '' }));
       setMessage('Payment recorded');
@@ -2136,7 +2142,7 @@ export default function HotelPage() {
       />
 
       {show('dashboard') && (
-        <div className="hotel-ops hdash">
+        <div className="hotel-ops hdash" data-ws="dashboard">
           {!summary && !error && <p className="empty">Loading operational totals…</p>}
           {summary && (() => {
             const mix = summary.room_status_mix || {};
@@ -2241,6 +2247,23 @@ export default function HotelPage() {
             ];
             return (
               <>
+                <WorkCounts
+                  items={[
+                    { name: 'Open guest requests', n: tabReady ? reqOpen : '–', tag: reqOpen ? 'Waiting' : 'Clear', tone: reqOpen ? 'warn' : 'good', href: mayOpen('/hotel?tab=front-desk') ? '/hotel?tab=front-desk#guest-requests' : undefined },
+                    { name: 'Rooms to clean', n: mix.dirty ?? summary.rooms_dirty ?? 0, tag: (mix.dirty ?? summary.rooms_dirty ?? 0) ? 'Housekeeping' : 'Clear', tone: (mix.dirty ?? summary.rooms_dirty ?? 0) ? 'warn' : 'good', href: mayOpen('/hotel?tab=housekeeping') ? '/hotel?tab=housekeeping' : undefined },
+                    { name: 'Late stays', n: tabReady ? lateStays.length : '–', tag: lateStays.length ? 'Check' : 'Clear', tone: lateStays.length ? 'bad' : 'good', href: mayOpen('/hotel?tab=front-desk') ? '/hotel?tab=front-desk&desk=late' : undefined },
+                  ]}
+                />
+                <nav className="hdash-quick" aria-label="Quick actions">
+                  {quickActions.filter(([, href]) => mayOpen(href)).map(([label, href]) => (
+                    <Link key={href} href={href}>
+                      <span className="hdash-icon"><HotelDashIcon name={href} /></span>
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+
+                <SectionTitle>Overview</SectionTitle>
                 <section className="hdash-top" aria-label="Today at the hotel">
                   <div className="hdash-occ">
                     <div className="hdash-ring" role="img" aria-label={`Occupancy tonight ${occPct.toFixed(1)} percent`}>
@@ -2264,15 +2287,17 @@ export default function HotelPage() {
                   </div>
                   <div className="hdash-tiles">
                     {todayTiles.map(([key, label, count, go]) => (
-                      <button key={key} type="button" className="hdash-tile" onClick={go}>
+                      <button key={key} type="button" className="hdash-tile ws-tile is-link" onClick={go}>
                         <span className="hdash-icon"><HotelDashIcon name={key} /></span>
                         <b>{tabReady ? count : '–'}</b>
                         <span className="hdash-label">{label}</span>
+                        <OpenArrow />
                       </button>
                     ))}
                   </div>
                 </section>
 
+                <SectionTitle>Needs you</SectionTitle>
                 <div className="hdash-row">
                   <div className="panel">
                     <div className="hdash-head">
@@ -2295,19 +2320,9 @@ export default function HotelPage() {
                       <p className="hint">{emptyOr('Nothing needs you right now.')}</p>
                     )}
                   </div>
-                  <div className="panel">
-                    <div className="hdash-head"><h3>Quick actions</h3></div>
-                    <div className="hdash-quick">
-                      {quickActions.filter(([, href]) => mayOpen(href)).map(([label, href]) => (
-                        <Link key={href} href={href}>
-                          <span className="hdash-icon"><HotelDashIcon name={href} /></span>
-                          {label}
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
                 </div>
 
+                {seeMoney && <SectionTitle>Money today</SectionTitle>}
                 {seeMoney && (
                   <div className="hdash-money">
                     <div>
@@ -2332,6 +2347,7 @@ export default function HotelPage() {
                   </div>
                 )}
 
+                <SectionTitle>Rooms</SectionTitle>
                 <div className="panel">
                   <div className="hsection-head">
                     <div>

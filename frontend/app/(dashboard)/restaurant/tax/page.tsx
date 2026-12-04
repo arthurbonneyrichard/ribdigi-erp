@@ -159,7 +159,8 @@ export default function RestaurantTaxPage() {
           <h2>{ghana ? 'GRA VAT return' : 'Tax return'}</h2>
           <small>Files for this period, ready to enter on the {ghana ? 'GRA portal' : 'tax office form'}. Nothing is sent for you.</small>
         </div>
-        {!company?.tax_registration_number ? (
+        {/* Only an owner can read the company profile: others must not be told the TIN is missing. */}
+        {!company ? null : !company.tax_registration_number ? (
           <p className="rd-hint-line rd-warn-text">
             Your TIN is not set, so it will be missing from the return. <Link href="/company">Add it on the company profile</Link>.
           </p>

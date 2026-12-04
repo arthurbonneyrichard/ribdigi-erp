@@ -1,5 +1,6 @@
 'use client';
 
+import CostCentrePick from '../../../components/CostCentrePick';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -20,6 +21,7 @@ import { isHotelIndustry, tenantIsMultiStore } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatDate, formatNumber } from '../../../lib/format';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
+import MarketListPanel, { isMarketList } from './MarketListPanel';
 import './purchase-ui.css';
 
 type Tab = 'suppliers' | 'requests' | 'orders' | 'grn' | 'invoices' | 'returns' | 'history';
@@ -557,6 +559,7 @@ export default function Page() {
   const [returnNotes, setReturnNotes] = useState('');
   const [invoiceGrnId, setInvoiceGrnId] = useState('');
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [piCostCentreId, setPiCostCentreId] = useState('');
   const [invNotes, setInvNotes] = useState('');
   const [invAttachmentUrl, setInvAttachmentUrl] = useState('');
   const [grnNotes, setGrnNotes] = useState('');
@@ -924,6 +927,11 @@ export default function Page() {
     if (saveBusy) return;
     setError('');
     setMessage('');
+    if (isMarketList(po)) {
+      // A market list has only guessed prices: the real ones are written in with "I bought these".
+      setError('This is a market list. Use "I bought these" in Market lists to enter what was really paid, then it goes into stock.');
+      return;
+    }
     setSaveBusy(true);
     try {
       const items = po.items
@@ -1209,6 +1217,7 @@ export default function Page() {
           exchange_rate: invExchangeRate === '' ? null : Number(invExchangeRate),
           warehouse_id: billWarehouseId.trim() || null,
           store_id: storeId || null,
+          cost_centre_id: piCostCentreId.trim() || null,
           items: lines.map((line) => ({
             product_id: line.productId.trim(),
             quantity: Number(line.qty),
@@ -2607,6 +2616,17 @@ export default function Page() {
           Quick add supplier
         </button>
       </div>
+      <MarketListPanel
+        suppliers={suppliers}
+        products={products}
+        orders={orders}
+        onChanged={refresh}
+        onMessage={(text) => {
+          setError('');
+          setMessage(text);
+        }}
+        onError={(text) => setError(text)}
+      />
       <details className="purchase-ui-settings">
         <summary>Document numbers</summary>
         <div className="purchase-ui-actions">
@@ -4155,6 +4175,7 @@ export default function Page() {
             aria-label="Supplier invoice number"
             title="Optional supplier invoice #"
           />
+          <CostCentrePick value={piCostCentreId} onChange={setPiCostCentreId} ariaLabel="Purchase invoice cost centre" />
           <input
             value={invNotes}
             onChange={(e) => setInvNotes(e.target.value)}

@@ -54,14 +54,14 @@
 .main .hdesk-links a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--white);color:var(--ink);font-weight:700;text-decoration:none}
 .main .hdesk-links a:hover{border-color:var(--brand);background:var(--mist)}
 
-[data-theme="dark"] .main button.hdesk-tile:not(.menu-btn),[data-theme="dark"] .main button.hboard-room:not(.menu-btn),[data-theme="dark"] .main .hbill-tile,[data-theme="dark"] .main .hdesk-links a{background:#16241C;border-color:#2A3D31;color:#E8F2E4}
-[data-theme="dark"] .main .hbill-tile b{color:#E8F2E4}
-[data-theme="dark"] .main .hdesk-form{background:#0F1A14;border-color:#2A3D31}
+[data-theme="dark"] .main button.hdesk-tile:not(.menu-btn),[data-theme="dark"] .main button.hboard-room:not(.menu-btn),[data-theme="dark"] .main .hbill-tile,[data-theme="dark"] .main .hdesk-links a{background:var(--ws-card,#16241C);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hbill-tile b{color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hdesk-form{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31)}
 [data-theme="dark"] .main .hboard-owes{color:#F6D9A0}
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) .main button.hdesk-tile:not(.menu-btn),:root:not([data-theme="light"]) .main button.hboard-room:not(.menu-btn),:root:not([data-theme="light"]) .main .hbill-tile,:root:not([data-theme="light"]) .main .hdesk-links a{background:#16241C;border-color:#2A3D31;color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hbill-tile b{color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hdesk-form{background:#0F1A14;border-color:#2A3D31}
+  :root:not([data-theme="light"]) .main button.hdesk-tile:not(.menu-btn),:root:not([data-theme="light"]) .main button.hboard-room:not(.menu-btn),:root:not([data-theme="light"]) .main .hbill-tile,:root:not([data-theme="light"]) .main .hdesk-links a{background:var(--ws-card,#16241C);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hbill-tile b{color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hdesk-form{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31)}
   :root:not([data-theme="light"]) .main .hboard-owes{color:#F6D9A0}
 }
 @media (max-width:640px){
@@ -83,10 +83,10 @@
 }
 
 .main .hdesk-actions button:not(.menu-btn){padding:6px 12px;white-space:nowrap}
-[data-theme="dark"] .main button.hdesk-tile:not(.menu-btn) span{color:#A3B5AA}
-[data-theme="dark"] .main .hboard-who,[data-theme="dark"] .main .hboard-key-item,[data-theme="dark"] .main .hboard-floor h3{color:#A3B5AA}
-[data-theme="dark"] .main .hboard-key-item b{color:#E8F2E4}
-[data-theme="dark"] .main button.hboard-room:not(.menu-btn):hover{background:#1F3A26}
+[data-theme="dark"] .main button.hdesk-tile:not(.menu-btn) span{color:var(--ws-muted,#A3B5AA)}
+[data-theme="dark"] .main .hboard-who,[data-theme="dark"] .main .hboard-key-item,[data-theme="dark"] .main .hboard-floor h3{color:var(--ws-muted,#A3B5AA)}
+[data-theme="dark"] .main .hboard-key-item b{color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main button.hboard-room:not(.menu-btn):hover{background:var(--ws-panel,#1F3A26)}
 
 /* Help under each feature. */
 .main .hguide{margin:0 0 14px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -177,22 +177,22 @@
 @media(max-width:900px){.main .hset-form{grid-template-columns:repeat(2,minmax(0,1fr))}.main .hset-form .hset-check,.main .hset-form .hset-half{grid-column:1/-1}}
 @media(max-width:520px){.main .hset-form{grid-template-columns:minmax(0,1fr)}}
 
-[data-theme="dark"] .main{--hd-on:#4AB012;--hd-pick:#1F3A26}
-[data-theme="dark"] .main .hguide-tip,[data-theme="dark"] .main .hdesk-links small{color:#A3B5AA}
-[data-theme="dark"] .main .hotel-field-date,[data-theme="dark"] .main .hotel-field-date .hotel-ops-date-face{background:#0F1A14;border-color:#2A3D31;color:#E8F2E4}
-[data-theme="dark"] .main .hguide.is-open,[data-theme="dark"] .main .hbill-box,[data-theme="dark"] .main .hstay-total{background:#0F1A14;border-color:#2A3D31}
-[data-theme="dark"] .main .hguide-steps li,[data-theme="dark"] .main button.hguide-toggle:not(.menu-btn),[data-theme="dark"] .main button.hview:not(.menu-btn),[data-theme="dark"] .main details.hmore,[data-theme="dark"] .main button.hroom-pick:not(.menu-btn),[data-theme="dark"] .main .hmenu button:not(.menu-btn),[data-theme="dark"] .main .hstay-matches button:not(.menu-btn){background:#16241C;border-color:#2A3D31;color:#E8F2E4}
-[data-theme="dark"] .main .hguide-what,[data-theme="dark"] .main details.hmore>summary,[data-theme="dark"] .main .hstay-total b{color:#E8F2E4}
-[data-theme="dark"] .main .hview b{background:#0F1A14;color:#E8F2E4}
+[data-theme="dark"] .main{--hd-on:#4AB012;--hd-pick:var(--ws-panel,#1F3A26)}
+[data-theme="dark"] .main .hguide-tip,[data-theme="dark"] .main .hdesk-links small{color:var(--ws-muted,#A3B5AA)}
+[data-theme="dark"] .main .hotel-field-date,[data-theme="dark"] .main .hotel-field-date .hotel-ops-date-face{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hguide.is-open,[data-theme="dark"] .main .hbill-box,[data-theme="dark"] .main .hstay-total{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31)}
+[data-theme="dark"] .main .hguide-steps li,[data-theme="dark"] .main button.hguide-toggle:not(.menu-btn),[data-theme="dark"] .main button.hview:not(.menu-btn),[data-theme="dark"] .main details.hmore,[data-theme="dark"] .main button.hroom-pick:not(.menu-btn),[data-theme="dark"] .main .hmenu button:not(.menu-btn),[data-theme="dark"] .main .hstay-matches button:not(.menu-btn){background:var(--ws-card,#16241C);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hguide-what,[data-theme="dark"] .main details.hmore>summary,[data-theme="dark"] .main .hstay-total b{color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hview b{background:var(--ws-page,#0F1A14);color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main .hstay-total .hstay-warn{color:#F6D9A0}
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) .main{--hd-on:#4AB012;--hd-pick:#1F3A26}
-  :root:not([data-theme="light"]) .main .hguide-tip,:root:not([data-theme="light"]) .main .hdesk-links small{color:#A3B5AA}
-  :root:not([data-theme="light"]) .main .hotel-field-date,:root:not([data-theme="light"]) .main .hotel-field-date .hotel-ops-date-face{background:#0F1A14;border-color:#2A3D31;color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hguide.is-open,:root:not([data-theme="light"]) .main .hbill-box,:root:not([data-theme="light"]) .main .hstay-total{background:#0F1A14;border-color:#2A3D31}
-  :root:not([data-theme="light"]) .main .hguide-steps li,:root:not([data-theme="light"]) .main button.hguide-toggle:not(.menu-btn),:root:not([data-theme="light"]) .main button.hview:not(.menu-btn),:root:not([data-theme="light"]) .main details.hmore,:root:not([data-theme="light"]) .main button.hroom-pick:not(.menu-btn),:root:not([data-theme="light"]) .main .hmenu button:not(.menu-btn),:root:not([data-theme="light"]) .main .hstay-matches button:not(.menu-btn){background:#16241C;border-color:#2A3D31;color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hguide-what,:root:not([data-theme="light"]) .main details.hmore>summary,:root:not([data-theme="light"]) .main .hstay-total b{color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hview b{background:#0F1A14;color:#E8F2E4}
+  :root:not([data-theme="light"]) .main{--hd-on:#4AB012;--hd-pick:var(--ws-panel,#1F3A26)}
+  :root:not([data-theme="light"]) .main .hguide-tip,:root:not([data-theme="light"]) .main .hdesk-links small{color:var(--ws-muted,#A3B5AA)}
+  :root:not([data-theme="light"]) .main .hotel-field-date,:root:not([data-theme="light"]) .main .hotel-field-date .hotel-ops-date-face{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hguide.is-open,:root:not([data-theme="light"]) .main .hbill-box,:root:not([data-theme="light"]) .main .hstay-total{background:var(--ws-page,#0F1A14);border-color:var(--ws-line,#2A3D31)}
+  :root:not([data-theme="light"]) .main .hguide-steps li,:root:not([data-theme="light"]) .main button.hguide-toggle:not(.menu-btn),:root:not([data-theme="light"]) .main button.hview:not(.menu-btn),:root:not([data-theme="light"]) .main details.hmore,:root:not([data-theme="light"]) .main button.hroom-pick:not(.menu-btn),:root:not([data-theme="light"]) .main .hmenu button:not(.menu-btn),:root:not([data-theme="light"]) .main .hstay-matches button:not(.menu-btn){background:var(--ws-card,#16241C);border-color:var(--ws-line,#2A3D31);color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hguide-what,:root:not([data-theme="light"]) .main details.hmore>summary,:root:not([data-theme="light"]) .main .hstay-total b{color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hview b{background:var(--ws-page,#0F1A14);color:var(--ws-text,#E8F2E4)}
 }
 @media (max-width:640px){
   .main .hstay-go,.main .hstay-go button{width:100%}
@@ -201,10 +201,10 @@
 
 /* Dark mode: the chosen view, room and menu item must stand out from the panels above. */
 [data-theme="dark"] .main button.hview[aria-pressed="true"]:not(.menu-btn){background:#4AB012;border-color:#4AB012;color:#10211B}
-[data-theme="dark"] .main button.hroom-pick[aria-pressed="true"]:not(.menu-btn),[data-theme="dark"] .main .hmenu button[aria-pressed="true"]:not(.menu-btn){background:#1F3A26;border-color:#4AB012}
+[data-theme="dark"] .main button.hroom-pick[aria-pressed="true"]:not(.menu-btn),[data-theme="dark"] .main .hmenu button[aria-pressed="true"]:not(.menu-btn){background:var(--ws-panel,#1F3A26);border-color:#4AB012}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]) .main button.hview[aria-pressed="true"]:not(.menu-btn){background:#4AB012;border-color:#4AB012;color:#10211B}
-  :root:not([data-theme="light"]) .main button.hroom-pick[aria-pressed="true"]:not(.menu-btn),:root:not([data-theme="light"]) .main .hmenu button[aria-pressed="true"]:not(.menu-btn){background:#1F3A26;border-color:#4AB012}
+  :root:not([data-theme="light"]) .main button.hroom-pick[aria-pressed="true"]:not(.menu-btn),:root:not([data-theme="light"]) .main .hmenu button[aria-pressed="true"]:not(.menu-btn){background:var(--ws-panel,#1F3A26);border-color:#4AB012}
 }
 
 /* Dashboard: today first, charts under a fold. */
@@ -219,11 +219,11 @@
 .main .hday-numbers .hbill-tile small{display:block;margin-top:2px;font-size:13px;color:var(--muted)}
 .main details.hday-more{margin:0;background:transparent}
 .main details.hday-more>.hotel-ops-split,.main details.hday-more>.hotel-ops-pair{margin-bottom:14px}
-[data-theme="dark"] .main .hattn a{color:#E8F2E4}
-[data-theme="dark"] .main .hday-numbers .hbill-tile small{color:#A3B5AA}
+[data-theme="dark"] .main .hattn a{color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hday-numbers .hbill-tile small{color:var(--ws-muted,#A3B5AA)}
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) .main .hattn a{color:#E8F2E4}
-  :root:not([data-theme="light"]) .main .hday-numbers .hbill-tile small{color:#A3B5AA}
+  :root:not([data-theme="light"]) .main .hattn a{color:var(--ws-text,#E8F2E4)}
+  :root:not([data-theme="light"]) .main .hday-numbers .hbill-tile small{color:var(--ws-muted,#A3B5AA)}
 }
 @media (max-width:820px){
   .main .hday-split{grid-template-columns:minmax(0,1fr)}
@@ -233,7 +233,7 @@
 [data-theme="dark"] .main{--hd-on:#6FD12F}
 [data-theme="dark"] .main button.hview[aria-pressed="true"]:not(.menu-btn){background:#6FD12F;border-color:#6FD12F;color:#001A0E}
 [data-theme="dark"] .main .hstay-step h2 i,[data-theme="dark"] .main .hguide-toggle span,[data-theme="dark"] .main .hguide-steps li::before{background:#6FD12F;color:#001A0E}
-[data-theme="dark"] .main .hstay-total span,[data-theme="dark"] .main .hbill-tile span,[data-theme="dark"] .main .hattn a span,[data-theme="dark"] .main .hotel-book-meta span,[data-theme="dark"] .main .hotel-occ-hero-meta .k,[data-theme="dark"] .main .hboard-who{color:#A9C4B3}
+[data-theme="dark"] .main .hstay-total span,[data-theme="dark"] .main .hbill-tile span,[data-theme="dark"] .main .hattn a span,[data-theme="dark"] .main .hotel-book-meta span,[data-theme="dark"] .main .hotel-occ-hero-meta .k,[data-theme="dark"] .main .hboard-who{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .main .hbill-tile.is-due{background:#0B3D24;border-color:#1F5A3A}
 [data-theme="dark"] .main .hbill-tile.is-due span{color:#CFE3C8}
 [data-theme="dark"] .main .hbill-tile.is-credit{background:#3A2C10;border-color:#8A5A00}
@@ -241,26 +241,26 @@
 [data-theme="dark"] .main .hotel-kpi{background:#001A0E;border-color:#1F5A3A;box-shadow:none}
 [data-theme="dark"] .main .hotel-kpi .val{color:#fff}
 [data-theme="dark"] .main .hotel-kpi .lbl,[data-theme="dark"] .main .hotel-kpi .hint{color:#C8E6D4}
-[data-theme="dark"] .main .hotel-ops-date-face{background:#001A0E;border-color:#1F5A3A;color:#E8F2E4}
-[data-theme="dark"] .main .hotel-quick a{background:#0B3D24;border-color:#1F5A3A;color:#E8F2E4}
-[data-theme="dark"] .main .hotel-room-chip[class]{background:#001A0E;border-color:#1F5A3A;color:#E8F2E4}
-[data-theme="dark"] .main .hotel-room-chip .muted{color:#A9C4B3}
+[data-theme="dark"] .main .hotel-ops-date-face{background:#001A0E;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hotel-quick a{background:#0B3D24;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hotel-room-chip[class]{background:#001A0E;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hotel-room-chip .muted{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .main .hotel-occ-hero-pct{color:#C8E86A}
 [data-theme="dark"] .main .hotel-kpi-delta.up{color:#C8E86A}
 [data-theme="dark"] .main .hotel-kpi-delta.down{color:#FDBA74}
-[data-theme="dark"] .main .hotel-kpi-delta.flat{color:#A9C4B3}
+[data-theme="dark"] .main .hotel-kpi-delta.flat{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .hotel-st[class]{background:#0B3D24;color:#C8E86A}
-[data-theme="dark"] .hotel-st-checked_out[class],[data-theme="dark"] .hotel-st-closed[class]{background:#16241C;color:#A9C4B3}
+[data-theme="dark"] .hotel-st-checked_out[class],[data-theme="dark"] .hotel-st-closed[class]{background:var(--ws-card,#16241C);color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .hotel-st-cancelled[class],[data-theme="dark"] .hotel-st-no_show[class]{background:#4A2219;color:#FCA5A5}
 [data-theme="dark"] .hotel-st-dirty[class],[data-theme="dark"] .hotel-st-maintenance[class],[data-theme="dark"] .hotel-st-out_of_order[class]{background:#3A2C10;color:#F6D9A0}
 [data-theme="dark"] .main .hinv{--hi-deep:#C8E86A}
 /* Booking calendar. */
 [data-theme="dark"] .main .hotel-rng-scroll{background:#001A0E;border-color:#1F5A3A}
-[data-theme="dark"] .main .hotel-rng-row.head,[data-theme="dark"] .main .hotel-rng-row.head .hotel-rng-room,[data-theme="dark"] .main .hotel-rng-room{background:#06281C;border-color:#1F5A3A;color:#E8F2E4}
-[data-theme="dark"] .main .hotel-rng-range,[data-theme="dark"] .main .hotel-rng-legend,[data-theme="dark"] .main .hotel-rng-legend span,[data-theme="dark"] .main .hotel-rng-room .stay-name,[data-theme="dark"] .main .hotel-rng-room code,[data-theme="dark"] .main .hotel-rng-dayhead .dn,[data-theme="dark"] .main .hotel-rng-dayhead .mo,[data-theme="dark"] .main .hotel-rng-dayhead.is-weekend .wd{color:#E8F2E4;background:transparent}
-[data-theme="dark"] .main .hotel-rng-room .rt,[data-theme="dark"] .main .hotel-rng-dayhead,[data-theme="dark"] .main .hotel-rng-dayhead .wd{color:#A9C4B3}
+[data-theme="dark"] .main .hotel-rng-row.head,[data-theme="dark"] .main .hotel-rng-row.head .hotel-rng-room,[data-theme="dark"] .main .hotel-rng-room{background:#06281C;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hotel-rng-range,[data-theme="dark"] .main .hotel-rng-legend,[data-theme="dark"] .main .hotel-rng-legend span,[data-theme="dark"] .main .hotel-rng-room .stay-name,[data-theme="dark"] .main .hotel-rng-room code,[data-theme="dark"] .main .hotel-rng-dayhead .dn,[data-theme="dark"] .main .hotel-rng-dayhead .mo,[data-theme="dark"] .main .hotel-rng-dayhead.is-weekend .wd{color:var(--ws-text,#E8F2E4);background:transparent}
+[data-theme="dark"] .main .hotel-rng-room .rt,[data-theme="dark"] .main .hotel-rng-dayhead,[data-theme="dark"] .main .hotel-rng-dayhead .wd{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .main .hotel-rng-dayhead.is-today .dn{background:#6FD12F;color:#001A0E}
-[data-theme="dark"] .main .hotel-rng-nav button:not(.menu-btn){background:#0B3D24;border-color:#1F5A3A;color:#E8F2E4}
+[data-theme="dark"] .main .hotel-rng-nav button:not(.menu-btn){background:#0B3D24;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main .hotel-rng-nav button.is-on:not(.menu-btn),[data-theme="dark"] .main .hotel-rng-nav button[aria-pressed=true]:not(.menu-btn){background:#6FD12F;border-color:#6FD12F;color:#001A0E}
 [data-theme="dark"] .main .hotel-rng-legend .k.available{background:#0A2A1A}
 [data-theme="dark"] .main .hotel-rng-legend .k.checked_in{background:#C8E86A}
@@ -299,15 +299,15 @@
   .main .hrank-track{grid-column:1/-1;grid-row:2}
 }
 [data-theme="dark"] .main .hchart{background:#001A0E;border-color:#1F5A3A}
-[data-theme="dark"] .main .hchart figcaption b,[data-theme="dark"] .main .hrank-label,[data-theme="dark"] .main .hrank-value{color:#E8F2E4}
-[data-theme="dark"] .main .hchart figcaption span,[data-theme="dark"] .main .hchart-top,[data-theme="dark"] .main .hchart-ticks,[data-theme="dark"] .main .hrank-value small{color:#A9C4B3}
+[data-theme="dark"] .main .hchart figcaption b,[data-theme="dark"] .main .hrank-label,[data-theme="dark"] .main .hrank-value{color:var(--ws-text,#E8F2E4)}
+[data-theme="dark"] .main .hchart figcaption span,[data-theme="dark"] .main .hchart-top,[data-theme="dark"] .main .hchart-ticks,[data-theme="dark"] .main .hrank-value small{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .main .hchart-plot{border-color:#1F5A3A}
 [data-theme="dark"] .main .hchart-col i,[data-theme="dark"] .main .hrank-track i{background:#4AB012}
 [data-theme="dark"] .main .hchart-col.is-on i{background:#C8E86A}
 [data-theme="dark"] .main .hrank-track{background:#0B3D24}
-[data-theme="dark"] .main .hdesk-res-wrap .erp-row-actions button:not(.menu-btn):not(.btn-ok):not(.btn-danger){background:#0B3D24;border-color:#1F5A3A;color:#E8F2E4}
+[data-theme="dark"] .main .hdesk-res-wrap .erp-row-actions button:not(.menu-btn):not(.btn-ok):not(.btn-danger){background:#0B3D24;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main button.is-on:not(.menu-btn){background:#6FD12F;border-color:#6FD12F;color:#001A0E}
-html[data-theme="dark"] body .main .hotel-rng-nav button[type="button"]:not(.menu-btn):not(.is-on){background:#0B3D24 !important;border-color:#1F5A3A !important;color:#E8F2E4 !important}
+html[data-theme="dark"] body .main .hotel-rng-nav button[type="button"]:not(.menu-btn):not(.is-on){background:#0B3D24 !important;border-color:#1F5A3A !important;color:var(--ws-text,#E8F2E4) !important}
 html[data-theme="dark"] body .main .hotel-rng-nav button.is-on[type="button"]:not(.menu-btn){background:#6FD12F !important;border-color:#6FD12F !important;color:#001A0E !important}
 
 /* Modern hotel dashboard: calm cards, one bold occupancy card, green only where it means something. */
@@ -364,19 +364,19 @@ html[data-theme="dark"] body .main .hotel-rng-nav button.is-on[type="button"]:no
   .main .hdash-label{grid-column:1}
   .main .hdash-quick{grid-template-columns:minmax(0,1fr)}
 }
-[data-theme="dark"] .main .hdash .panel,[data-theme="dark"] .main button.hdash-tile:not(.menu-btn),[data-theme="dark"] .main .hdash-money>div{background:#06281C;border-color:#1F5A3A;color:#E8F2E4;box-shadow:none}
+[data-theme="dark"] .main .hdash .panel,[data-theme="dark"] .main button.hdash-tile:not(.menu-btn),[data-theme="dark"] .main .hdash-money>div{background:#06281C;border-color:#1F5A3A;color:var(--ws-text,#E8F2E4);box-shadow:none}
 [data-theme="dark"] .main .hdash-occ{background:linear-gradient(135deg,#0B3D24 0%,#14593A 100%);box-shadow:none}
 [data-theme="dark"] .main .hdash-icon{background:#0B3D24;color:#C8E86A}
-[data-theme="dark"] .main .hdash-label,[data-theme="dark"] .main .hdash-money span,[data-theme="dark"] .main .hdash-money small{color:#A9C4B3}
-[data-theme="dark"] .main .hdash-money b,[data-theme="dark"] .main .hdash-quick a{color:#E8F2E4}
+[data-theme="dark"] .main .hdash-label,[data-theme="dark"] .main .hdash-money span,[data-theme="dark"] .main .hdash-money small{color:var(--ws-muted,#A9C4B3)}
+[data-theme="dark"] .main .hdash-money b,[data-theme="dark"] .main .hdash-quick a{color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main .hdash-quick a{border-color:#1F5A3A}
 [data-theme="dark"] .main .hdash-quick a:hover,[data-theme="dark"] .main .hdash .hattn a:hover{background:#0B3D24}
 [data-theme="dark"] .main .hdash-count{background:#3A2C10;color:#F6D9A0}
 .main .hdash .hsection-head a{font-weight:700;color:var(--brand-dark);text-decoration:none}
 [data-theme="dark"] .main .hdash .hsection-head a{color:#C8E86A}
 [data-theme="dark"] .main .hattn li+li{border-top-color:#1F5A3A}
-[data-theme="dark"] .main .hotel-avail-quad .q[class] .k{color:#A9C4B3}
-[data-theme="dark"] .main .hotel-avail-quad .q[class] .n{color:#E8F2E4}
+[data-theme="dark"] .main .hotel-avail-quad .q[class] .k{color:var(--ws-muted,#A9C4B3)}
+[data-theme="dark"] .main .hotel-avail-quad .q[class] .n{color:var(--ws-text,#E8F2E4)}
 
 /* Dashboard, second pass: tinted room tiles, one quiet style below the fold. */
 .main .hdash button.hboard-room:not(.menu-btn){position:relative;min-height:74px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--hb,var(--line)) 28%,var(--line));border-left-width:1px;border-radius:14px;background:color-mix(in srgb,var(--hb,var(--line)) 9%,var(--white));transition:transform .15s,border-color .15s}
@@ -404,13 +404,13 @@ html[data-theme="dark"] body .main .hotel-rng-nav button.is-on[type="button"]:no
 [data-theme="dark"] .main .hdash .is-occupied,[data-theme="dark"] .main .hdash .is-leaving{--hb:#6FD12F}
 [data-theme="dark"] .main .hdash .is-arriving{--hb:#C8E86A}
 [data-theme="dark"] .main .hdash .is-ready{--hb:#7FA892}
-[data-theme="dark"] .main .hdash button.hboard-room:not(.menu-btn){background:color-mix(in srgb,var(--hb,#1F5A3A) 10%,#06281C);border-color:color-mix(in srgb,var(--hb,#1F5A3A) 35%,#1F5A3A);color:#E8F2E4}
+[data-theme="dark"] .main .hdash button.hboard-room:not(.menu-btn){background:color-mix(in srgb,var(--hb,#1F5A3A) 10%,#06281C);border-color:color-mix(in srgb,var(--hb,#1F5A3A) 35%,#1F5A3A);color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main .hdash button.hboard-room:not(.menu-btn):hover{background:color-mix(in srgb,var(--hb,#1F5A3A) 18%,#06281C)}
 [data-theme="dark"] .main .hdash .hboard-key-item{border-color:#1F5A3A}
-[data-theme="dark"] .main .hdash .hboard-floor h3{color:#A9C4B3}
+[data-theme="dark"] .main .hdash .hboard-floor h3{color:var(--ws-muted,#A9C4B3)}
 [data-theme="dark"] .main details.hday-more>summary{background:#06281C;border-color:#1F5A3A}
 [data-theme="dark"] .main .hdash .hotel-occ-hero{background:#06281C}
-[data-theme="dark"] .main .hdash .hotel-occ-hero-pct{color:#E8F2E4}
+[data-theme="dark"] .main .hdash .hotel-occ-hero-pct{color:var(--ws-text,#E8F2E4)}
 [data-theme="dark"] .main .hdash .hotel-book-list li,[data-theme="dark"] .main .hdash .hotel-room-chip[class]{background:transparent;border-color:#1F5A3A}
 [data-theme="dark"] .main .hdash .hotel-area-chart path{fill:#1F5A3A;opacity:1}
 

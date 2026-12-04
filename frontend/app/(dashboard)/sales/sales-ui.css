@@ -382,3 +382,13 @@
 .sales-ui-page .sales-paper-bar .print-ui-paper { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted, #4D5D56); }
 .sales-ui-page .sales-paper-bar .print-ui-paper select { min-height: 36px; width: auto; }
 .sales-ui-page .sales-paper-bar label.print-ui-paper { flex-direction: row; }
+.main .retail-offers{display:block}
+.main .retail-offers > summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;cursor:pointer}
+.main .retail-offers fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;align-items:end;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.main .retail-offers label{display:flex;flex-direction:column;gap:4px;margin:0;min-width:0}
+.main .retail-offers input,.main .retail-offers select{width:100%;min-width:0;margin:0}
+.main .retail-offers label.retail-offer-on{flex-direction:row;align-items:center}
+.main .retail-offers label.retail-offer-on input{width:auto}
+.main .retail-offer-row{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.main .retail-offer-row label:first-child{flex:1 1 220px}
+.main .retail-offer-actions{display:flex;gap:10px;flex-wrap:wrap}

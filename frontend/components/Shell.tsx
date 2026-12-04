@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { openCustomerDisplay } from '../lib/customerDisplay';
 import { industryHomePath } from '../lib/industryDashboard';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -47,7 +48,9 @@ import { dispatchDrawerKick, requestPosReturnPanel, requestPosShiftPanel, subscr
 import { PosOfflineTopSlot } from '../lib/posOfflineSlot';
 import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
-import { loadUserTheme, writeUserTheme } from '../lib/theme';
+import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
+import ThemeMenu from './ThemeMenu';
+import GlobalSearch from './GlobalSearch';
 import { StoreProvider } from '../lib/storeContext';
 import {
   ACTIVITY_EVENTS,
@@ -110,6 +113,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Units', '/inventory?tab=units', 'inventory'],
   ['Variants', '/inventory?tab=variants', 'inventory'],
   ['Stock levels', '/inventory?tab=whstock', 'inventory'],
+  ['Warehouse bins', '/inventory/bins', 'inventory'],
   ['Adjust stock', '/inventory?tab=adjust', 'inventory'],
   ['Stock transfer', '/inventory?tab=transfers', 'inventory'],
   ['Stock count', '/inventory?tab=counts', 'inventory'],
@@ -119,6 +123,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Batches', '/inventory?tab=batches', 'inventory'],
   ['Sales', '/sales', 'sales'],
   ['Customers', '/customers', 'sales'],
+  ['Leads and follow-ups', '/sales/crm', 'sales'],
   ['Gift cards', '/gift-cards', 'pos'],
   ['POS', '/pos', 'pos'],
   ['Suppliers', '/purchasing?tab=suppliers', 'purchasing'],
@@ -131,6 +136,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['History', '/purchasing?tab=history', 'purchasing'],
   ['Expenses', '/expenses', 'expenses'],
   ['Accounting', '/accounting', 'accounting'],
+  ['Cost centres and budgets', '/accounting/cost-centres', 'accounting'],
   ['Payment notice', '/billing', 'accounting'],
   ['Customer credit', '/credit?kind=receivable', 'credit'],
   ['Tax', '/tax', 'tax'],
@@ -148,6 +154,7 @@ const TENANT_ITEMS: NavItem[] = [
   ['Backup', '/backup', 'backup'],
   ['Online store', '/ecommerce', 'ecommerce'],
   ['Integrations', '/integrations', 'integrations'],
+  ['Automation rules', '/company/automation', 'company'],
   ['Security', '/security', 'security'],
   ['Printers', '/printers', 'printers'],
   ['AI Assistant', '/ai', 'ai'],
@@ -164,6 +171,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     ['Products', '/inventory?tab=products', 'inventory'],
     ['Categories and brands', '/inventory?tab=categories', 'inventory'],
     ['Stock levels', '/inventory?tab=whstock', 'inventory'],
+    ['Warehouse bins', '/inventory/bins', 'inventory'],
     ['Adjust stock', '/inventory?tab=adjust', 'inventory'],
     ['Stock count', '/inventory?tab=counts', 'inventory'],
     ['Stock transfer', '/inventory?tab=transfers', 'inventory'],
@@ -177,6 +185,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     items: [
       ['Sales', '/sales', 'sales'],
       ['Customers', '/customers', 'sales'],
+      ['Leads and follow-ups', '/sales/crm', 'sales'],
       ['Gift cards', '/gift-cards', 'pos'],
       ['POS', '/pos', 'pos'],
     ],
@@ -197,6 +206,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     items: [
       ['Expenses', '/expenses', 'expenses'],
       ['Accounting', '/accounting', 'accounting'],
+      ['Cost centres and budgets', '/accounting/cost-centres', 'accounting'],
       ['Payment notice', '/billing', 'accounting'],
       ['Customer credit', '/credit?kind=receivable', 'credit'],
       ['Tax', '/tax', 'tax'],
@@ -225,6 +235,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
       ['Subscription billing', '/company/billing', 'company'],
       ['Online store', '/ecommerce', 'ecommerce'],
       ['Integrations', '/integrations', 'integrations'],
+      ['Automation rules', '/company/automation', 'company'],
       ['Security', '/security', 'security'],
       ['Printers', '/printers', 'printers'],
       ['Backup', '/backup', 'backup'],
@@ -312,6 +323,7 @@ const ROLE_NAV_MODULES: Record<string, string[] | '*'> = {
     'dashboard',
     'inventory',
     'purchasing',
+    'credit',
     'restaurant',
     'reports',
     'notifications',
@@ -682,6 +694,10 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/inventory?tab=lowstock': 'd:alert',
   '/inventory?tab=expiry': 'd:calendar',
   '/sales': 'd:receipt',
+  '/sales/crm': 'd:users',
+  '/inventory/bins': 'd:box',
+  '/accounting/cost-centres': 'd:chart',
+  '/company/automation': 'd:check',
   '/pos': 'd:cart',
   '/purchasing?tab=suppliers': 'd:users',
   '/purchasing?tab=orders': 'd:receipt',
@@ -751,6 +767,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/bakery?tab=deliveries': 'fmcg',
   '/bakery?tab=trade': 'customers',
   '/bakery?tab=baking': 'inventory',
+  '/bakery?tab=production': 'd:check',
   '/bakery?tab=waste': 'audit',
   '/bakery?tab=safety': 'audit',
   '/bakery?tab=regulars': 'customers',
@@ -1097,6 +1114,20 @@ function KioskTopButton({ onStart }: { onStart: () => void }) {
   );
 }
 
+/** Opens the screen that faces the customer, for a second monitor. */
+function PosCustomerScreenButton() {
+  return (
+    <button
+      type="button"
+      className="tpos-btn pos-top-drawer-btn"
+      aria-label="Open customer screen"
+      onClick={openCustomerDisplay}
+    >
+      Customer screen
+    </button>
+  );
+}
+
 /** Opens the till's return panel: find a receipt, choose items, refund. */
 function PosReturnTopButton() {
   return (
@@ -1283,7 +1314,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [signOutNotes, setSignOutNotes] = useState('');
   const [signOutError, setSignOutError] = useState('');
   const [signOutBusy, setSignOutBusy] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<ThemePreference>('light');
   const [userId, setUserId] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
   const [bellNotes, setBellNotes] = useState<BellNote[]>([]);
@@ -1547,8 +1578,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const el = document.documentElement;
-    setTheme((el.getAttribute('data-theme') as 'light' | 'dark') || 'light');
+    setTheme((el.getAttribute('data-theme-choice') as ThemePreference) || 'light');
   }, [userId]);
+
+  useEffect(() => followSystemTheme(), []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -1741,9 +1774,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  function toggleTheme() {
+  function chooseTheme(next: ThemePreference) {
     if (!userId) return;
-    const next = theme === 'dark' ? 'light' : 'dark';
     writeUserTheme(userId, next);
     setTheme(next);
   }
@@ -2106,7 +2138,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     });
   }, [pathname, navSearch, navHash, navGroups, visible, isPlatformOwner]);
 
-  const drawerClosed = (mobileNav && !menuOpen) || (!mobileNav && navCompact);
+  // A collapsed sidebar stays as a rail of icons (workspace.css); only the tills hide it fully.
+  const hasRail = !kiosk && pathname !== '/pos' && pathname !== '/restaurant/till';
+  const drawerClosed = (mobileNav && !menuOpen) || (!mobileNav && navCompact && !hasRail);
 
   function toggleNavGroup(id: string) {
     setExpandedNav((prev) => {
@@ -2294,6 +2328,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 }}
               >
                 <summary
+                  title={group.label}
+                  aria-label={group.label}
                   className={childActive ? 'nav-group-active' : undefined}
                   aria-expanded={isOpen}
                   onClick={(e) => {
@@ -2346,6 +2382,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="pos-top-tools">
                   <PosShiftTopButton />
                   <PosReturnTopButton />
+                  <PosCustomerScreenButton />
                   <PosLockTopButton />
                   <PosDrawerTopControls />
                 </div>
@@ -2392,15 +2429,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            <button
-              type="button"
-              className="theme-btn"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              <span aria-hidden>{theme === 'dark' ? '\u2600\ufe0f' : '\ud83c\udf19'}</span>
-            </button>
+            {!tillOnly && !kiosk ? <GlobalSearch /> : null}
+            <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">
                 <button
@@ -2412,7 +2442,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   onClick={() => openBell()}
                 >
                   <span className="bell-ico" aria-hidden>
-                    {'\ud83d\udd14'}
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                    </svg>
                   </span>
                   <span className="bell-label">Alerts</span>
                   {unread > 0 ? <span className="bell-badge">{unread > 99 ? '99+' : unread}</span> : null}

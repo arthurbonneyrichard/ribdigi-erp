@@ -8,14 +8,15 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { OpenArrow } from '../../../../components/WorkspaceParts';
 import { api } from '../../../../lib/api';
+import { sentWhere } from '../../../../lib/restaurantStations';
 import {
   LIVE_STATUSES,
   METHOD_WORDS,
   MODE_WORDS,
   PREP_WORDS,
   STATUS_WORDS,
-  dishSummary,
   minutesSince,
   money,
   problem,
@@ -27,9 +28,17 @@ import '../restaurant-desk.css';
 
 type Lane = 'open' | 'cooking' | 'ready';
 
+/** Which screen has a sent order: drinks go to the bar, food to the kitchen. */
+function sentTag(order: Row): string {
+  const bar = (order.items || []).some((item: Row) => item.station === 'bar');
+  const kitchen = (order.items || []).some((item: Row) => item.station !== 'bar');
+  if (bar && kitchen) return 'Kitchen and bar';
+  return bar ? 'At the bar' : 'In the kitchen';
+}
+
 const LANES: { id: Lane; title: string; empty: string }[] = [
   { id: 'open', title: 'Not sent yet', empty: 'Orders being taken show here.' },
-  { id: 'cooking', title: 'In the kitchen', empty: 'Nothing cooking right now.' },
+  { id: 'cooking', title: 'Being made', empty: 'Nothing being made right now.' },
   { id: 'ready', title: 'Ready to serve', empty: 'Ready dishes show here.' },
 ];
 
@@ -160,7 +169,7 @@ export default function RestaurantOrdersPage() {
           <strong>{live.length}</strong>
         </div>
         <div className="rd-kpi">
-          <span>In the kitchen</span>
+          <span>Being made</span>
           <strong>{live.filter((o) => laneOf(o.status) === 'cooking').length}</strong>
         </div>
         <div className="rd-kpi">
@@ -223,12 +232,24 @@ export default function RestaurantOrdersPage() {
                       aria-label={`Order ${o.order_number}, ${whereWords(o, tables)}`}
                       onClick={() => setOpenId(o.id)}
                     >
+                      <OpenArrow />
                       <div className="rd-card-top">
+                        <span className="rd-tag">
+                          <em>{lane.id === 'open' ? 'Not sent' : lane.id === 'ready' ? 'Ready' : sentTag(o)}</em>
+                        </span>
                         <strong>{whereWords(o, tables)}</strong>
                         <span className="num">{o.order_number}</span>
-                        <span className="amt">{money(o.total_amount)}</span>
                       </div>
-                      <div className="rd-card-dishes">{dishSummary(o)}</div>
+                      <div className="rd-card-lines">
+                        {(o.items || []).slice(0, 3).map((item: Row, index: number) => (
+                          <span key={item.id || index} className="rd-card-line">
+                            <b>{Number(item.quantity)}</b>
+                            <span>{item.name}</span>
+                          </span>
+                        ))}
+                        {(o.items || []).length > 3 ? <span className="rd-card-more">+{o.items.length - 3} more</span> : null}
+                        {(o.items || []).length ? null : <span className="rd-card-more">No dishes yet</span>}
+                      </div>
                       <div className="rd-card-foot">
                         <span className={`rd-pill ${mins >= LATE_MINUTES && lane.id !== 'ready' ? 'late' : 'grey'}`}>
                           ⏱ {waitWords(mins)}
@@ -238,6 +259,7 @@ export default function RestaurantOrdersPage() {
                         {o.allergy || o.allergen ? <span className="rd-pill bad">Allergy</span> : null}
                         {o.rush ? <span className="rd-pill wait">Rush</span> : null}
                         {o.bill_asked ? <span className="rd-pill wait">Wants the bill</span> : null}
+                        <span className="amt">{money(o.total_amount)}</span>
                       </div>
                     </button>
                   );
@@ -281,12 +303,12 @@ function OrderDrawer({
   const live = LIVE_STATUSES.has(status);
   const unsent = (order.items || []).some((i: Row) => i.prep_status === 'queued') && status === 'open';
 
-  async function act(path: string, message: string, close = false) {
+  async function act(path: string, message: string | ((res: any) => string), close = false) {
     setBusy(true);
     setError('');
     try {
-      await api(path, { method: 'POST' });
-      await onChanged(message);
+      const res = await api(path, { method: 'POST' });
+      await onChanged(typeof message === 'function' ? message(res) : message);
       if (close) onClose();
     } catch (err) {
       setError(problem(err));
@@ -431,7 +453,7 @@ function OrderDrawer({
                 className="rd-go full"
                 aria-label="Send to kitchen"
                 disabled={busy}
-                onClick={() => void act(`/restaurant/orders/${order.id}/send`, `Order ${order.order_number} sent to the kitchen`)}
+                onClick={() => void act(`/restaurant/orders/${order.id}/send`, (res) => `Order ${order.order_number} sent to ${sentWhere(res?.data?.stations)}`)}
               >
                 Send to kitchen
               </button>

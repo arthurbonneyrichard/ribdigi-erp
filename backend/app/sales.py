@@ -182,6 +182,7 @@ async def serialize_invoice(db: AsyncSession, invoice: m.SalesInvoice) -> dict:
         "customer_id": invoice.customer_id,
         "customer_name": await _party_name(db, invoice.customer_id),
         "store_id": invoice.store_id,
+        "cost_centre_id": getattr(invoice, "cost_centre_id", None),
         "status": status,
         "subtotal": money_json(invoice.subtotal),
         "tax_amount": money_json(invoice.tax_amount),
@@ -319,10 +320,15 @@ async def create_sales_invoice(
     is_reverse_charge: bool = False,
     coupon_code: str | None = None,
     sales_channel: str | None = None,
+    cost_centre_id: str | None = None,
 ) -> m.SalesInvoice:
     if not items:
         raise HTTPException(status_code=400, detail="Invoice requires at least one line item")
     await require_active_customer(db, tenant_id, customer_id)
+    if cost_centre_id:
+        from app import cost_centres as cc_svc
+
+        await cc_svc.require_active(db, tenant_id, cost_centre_id)
     from app.trade import assert_moq, resolve_document_channel
 
     channel = await resolve_document_channel(
@@ -477,6 +483,7 @@ async def create_sales_invoice(
         tenant_id=tenant_id,
         invoice_number=await next_sales_invoice_number(db, tenant_id),
         customer_id=customer_id,
+        cost_centre_id=cost_centre_id or None,
         status="draft",
         subtotal=subtotal,
         tax_amount=tax_total,
@@ -673,6 +680,7 @@ async def post_sales_invoice(
 ) -> m.SalesInvoice:
     await lock_with_party(db, m.SalesInvoice, invoice_id, tenant_id, "customer_id")
     invoice = await get_invoice(db, tenant_id, invoice_id)
+    await db.refresh(invoice, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if invoice.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot post invoice in status {invoice.status}")
 
@@ -968,6 +976,8 @@ async def record_customer_payment(
     payment_method = normalize_expense_payment_method(payment_method, default="cash")
 
     customer = await get_customer(db, tenant_id, customer_id)
+    # Serialise payments per customer so concurrent requests cannot both apply to the same balance.
+    await db.refresh(customer, with_for_update=True)
     tenant = (
         await db.execute(select(m.Tenant).where(m.Tenant.id == tenant_id))
     ).scalar_one()

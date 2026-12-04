@@ -14,13 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hrm as svc
+from app import auth_guard
 from app import hrm_rfid as rfid
 from app.db import get_db
 from app.schemas import UuidIdValue
 from app.security import require_permission
 
 router = APIRouter(prefix="/hrm/rfid", tags=["hrm"])
-reader_router = APIRouter(prefix="/hrm/rfid", tags=["hrm"])
+# The reader has no login, only its token: limit each source IP (same bucket as the ZKTeco terminals).
+reader_router = APIRouter(prefix="/hrm/rfid", tags=["hrm"], dependencies=[Depends(auth_guard.ip_limit("device"))])
 Read = Depends(require_permission("hrm", "read"))
 Write = Depends(require_permission("hrm", "write"))
 

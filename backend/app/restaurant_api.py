@@ -8,11 +8,13 @@ import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import restaurant as restaurant_svc
+from app import restaurant_combos as combos_svc
+from app import restaurant_tips
 from app import restaurant_report as report_svc
 from app import restaurant_till as till_svc
 from app.db import get_db
@@ -414,6 +416,8 @@ class OrderLineBody(BaseModel):
 
     product_id: str
     quantity: Decimal
+    # Where this dish is made, when staff pick it on the till; otherwise the menu item decides.
+    station: Literal["kitchen", "bar"] | None = None
     unit_price: Decimal | None = None
     modifier_ids: list[str] = Field(default_factory=list)
     course: Literal["starter", "main", "dessert", "drink"] | None = None
@@ -589,6 +593,17 @@ async def restaurant_summary(
     db: AsyncSession = Depends(get_db),
 ):
     return _env(await restaurant_svc.summary(db, claims["tenant_id"], user_id=claims.get("sub")))
+
+
+@router.get("/tables/qr")
+async def restaurant_table_qr_codes(
+    claims=Depends(require_permission("restaurant", "write")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app import restaurant_site as site_svc
+
+    restaurant_tips.require_manager(claims)
+    return _env(await site_svc.table_qr_codes(db, claims["tenant_id"], user_id=claims.get("sub")))
 
 
 @router.get("/tables")
@@ -905,7 +920,10 @@ async def restaurant_send(
 ):
     row = await restaurant_svc.send_to_kitchen(db, claims["tenant_id"], order_id, user_id=claims.get("sub"))
     await db.commit()
-    return _env(restaurant_svc.serialize_order(row), "Sent to kitchen")
+    # Drinks go to the bar, so say where this order's tickets are instead of always "kitchen".
+    stations = await restaurant_svc.order_stations(db, claims["tenant_id"], row.id)
+    where = "the kitchen and the bar" if len(stations) > 1 else f"the {stations[0] if stations else 'kitchen'}"
+    return _env({**restaurant_svc.serialize_order(row), "stations": stations}, f"Sent to {where}")
 
 
 class RestaurantTenderBody(BaseModel):
@@ -973,6 +991,55 @@ async def restaurant_orders_version(
     db: AsyncSession = Depends(get_db),
 ):
     return _env({"version": await restaurant_svc.orders_version(db, claims["tenant_id"], claims.get("sub"))})
+
+
+class ComboDishBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UuidIdValue
+    quantity: int = Field(default=1, ge=1, le=20)
+
+
+class ComboBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UuidIdValue | None = None
+    name: Annotated[str, Field(min_length=2, max_length=60)]
+    price: Annotated[float, Field(gt=0, le=100000, allow_inf_nan=False)]
+    active: bool = True
+    items: list[ComboDishBody] = Field(min_length=1, max_length=12)
+
+
+class CombosBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    combos: list[ComboBody] = Field(max_length=100)
+
+
+@router.get("/combos")
+async def restaurant_combos(
+    claims=Depends(require_permission("restaurant", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    return _env(await combos_svc.list_combos(db, claims["tenant_id"]))
+
+
+@router.put("/combos")
+async def restaurant_combos_save(
+    payload: CombosBody,
+    claims=Depends(require_permission("restaurant", "write")),
+    db: AsyncSession = Depends(get_db),
+):
+    # A set price is a menu price, so a manager sets it.
+    restaurant_tips.require_manager(claims)
+    body = await combos_svc.save_combos(db, claims["tenant_id"], [c.model_dump() for c in payload.combos])
+    await audit_svc.record_event(
+        db, tenant_id=claims["tenant_id"], user_id=claims.get("sub"), module="restaurant",
+        action="restaurant_combos_saved", entity="tenant", entity_id=claims["tenant_id"],
+        details={"sets": len(payload.combos)},
+    )
+    await db.commit()
+    return _env(body, "Set meals saved")
 
 
 @router.get("/happy-hours")
@@ -2225,9 +2292,11 @@ class SiteLine(BaseModel):
 class SiteOrderBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    service: Literal["pickup", "delivery"]
-    customer_name: PartyNameValue
-    phone: E164PhoneValue
+    service: Literal["pickup", "delivery", "table"]
+    customer_name: PartyNameValue | None = None
+    phone: E164PhoneValue | None = None
+    # The code from the QR on a guest's table. With it, name and phone are not needed.
+    table: Annotated[str, Field(min_length=10, max_length=80)] | None = None
     email: EmailStr | None = None
     pay_with: Literal["cash", "mobile_money", "card"] = "cash"
     ready_by: ReadyByValue | None = None
@@ -2236,6 +2305,17 @@ class SiteOrderBody(BaseModel):
     allergy: AllergyValue | None = None
     notes: Annotated[str, Field(max_length=300)] | None = None
     lines: list[SiteLine] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def _who_or_where(self):
+        if self.service == "table":
+            if not self.table:
+                raise ValueError("Scan the code on your table")
+        else:
+            self.table = None
+            if not self.customer_name or not self.phone:
+                raise ValueError("Add your name and a phone number")
+        return self
 
 
 class SiteBookingBody(BaseModel):
@@ -2317,9 +2397,16 @@ async def public_restaurant_site_order(
     tenant, _b, _o = await site_svc._site_tenant(db, slug)
     alerts.schedule(
         background, tenant, "order",
-        alerts.order_info(row, tracked, name=payload.customer_name, phone=payload.phone, payload=payload),
+        alerts.order_info(row, tracked, name=row.customer_name, phone=payload.phone, payload=payload),
     )
     return _env(tracked, "Order received")
+
+
+@site_public_router.get("/{slug}/table/{token}")
+async def public_restaurant_site_table(slug: str, token: str, db: AsyncSession = Depends(get_db)):
+    from app import restaurant_site as site_svc
+
+    return _env(await site_svc.site_table(db, slug, token))
 
 
 @site_public_router.get("/{slug}/order/{order_id}")

@@ -124,6 +124,14 @@ export default function Page() {
   const { storeId: ctxStoreId, setStoreId: setCtxStoreId } = useStoreContext();
   const [branchId, setBranchId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
+  const [costCentreId, setCostCentreId] = useState('');
+  const [costCentres, setCostCentres] = useState<any[]>([]);
+  useEffect(() => {
+    // Optional tag; people without accounting access simply do not see the choice.
+    api('/accounting/cost-centres?status=active')
+      .then((r) => setCostCentres(r.data || []))
+      .catch(() => setCostCentres([]));
+  }, []);
   const [stores, setStores] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -362,6 +370,7 @@ export default function Page() {
           branch_id: branchId.trim() || null,
           department_id: departmentId.trim() || null,
           store_id: storeId.trim() || null,
+          cost_centre_id: costCentreId.trim() || null,
         }),
       });
       setMessage(
@@ -1299,6 +1308,7 @@ export default function Page() {
             onChange={(e) => {
               setBranchId(e.target.value);
               setDepartmentId('');
+              setCostCentreId('');
               setStoreId('');
             }}
             aria-label="Expense branch"
@@ -1355,6 +1365,17 @@ export default function Page() {
               ))}
           </select>
           </label>
+          {costCentres.length > 0 ? (
+            <label>
+              Cost centre
+              <select value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)} aria-label="Expense cost centre" title="Cost centre">
+                <option value="">None</option>
+                {costCentres.map((c) => (
+                  <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
             </div>
           </details>
           <button

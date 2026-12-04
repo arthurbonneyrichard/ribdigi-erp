@@ -8,6 +8,7 @@ import { formatDate, formatMoney, type FormatPrefs } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { industryLabel, normalizeIndustry } from '../../../lib/industries';
 import DashboardGreeting from '../../../components/DashboardGreeting';
+import { OpenArrow } from '../../../components/WorkspaceParts';
 import { roleHomePath } from '../../../lib/tenantNav';
 import {
   dashboardLayout,
@@ -25,6 +26,7 @@ import { useCompanyFormat } from '../../../lib/useCompanyFormat';
 import { useStoreContext } from '../../../lib/storeContext';
 import OfflineProvisionalNotice from '../../../components/OfflineProvisionalNotice';
 import { DeskShortcuts } from '../../../components/DeskDashboard';
+import MyDashboardWidgets from '../../../components/MyDashboardWidgets';
 
 type Subscription = {
   status?: string;
@@ -625,7 +627,7 @@ export default function Page() {
 
   return (
     <>
-      <div className="dash">
+      <div className="dash" data-ws="dashboard">
         <DashboardGreeting
           bare
           desk={liveIndustry && liveIndustry !== 'retail' ? `${industryLabel(liveIndustry)} dashboard` : 'Dashboard'}
@@ -649,6 +651,23 @@ export default function Page() {
             </p>
           )}
         </DashboardGreeting>
+        {dashStatus === 'ready' ? (
+          <div className="ws-counts">
+            {[
+              { name: 'to reorder', n: low, tag: 'Low', tone: 'is-warn', href: links.low_stock || '/inventory?tab=lowstock' },
+              { name: 'sold out', n: oos, tag: 'Out', tone: 'is-bad', href: links.out_of_stock || '/inventory?tab=products&stock=oos' },
+              { name: 'expiring', n: expiring, tag: '30 days', tone: 'is-warn', href: links.expiring || '/inventory?tab=expiry' },
+            ].map((c) => (
+              <Link className="ws-count" key={c.name} href={c.href}>
+                <b>{num(c.n)}</b>
+                <span>
+                  <em className={c.n > 0 ? c.tone : 'is-good'}>{c.n > 0 ? c.tag : 'Clear'}</em>
+                  Products {c.name}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : null}
         {(() => {
           // Shortcuts to the daily jobs, only those this person may open.
           const may = (mod: string) =>
@@ -667,6 +686,7 @@ export default function Page() {
             </div>
           ) : null;
         })()}
+        {dashStatus === 'ready' ? <MyDashboardWidgets d={d as Record<string, any>} /> : null}
         {dashStatus !== 'ready' ? (
           <section className="stat-grid dash-kpis" aria-label="Sales today, sales this month, gross profit, and money owed" aria-busy={dashStatus === 'loading'}>
             {[0, 1, 2, 3, 4].map((i) => (
@@ -678,6 +698,7 @@ export default function Page() {
           </section>
         ) : (
         <>
+        <h2 className="ws-section">Overview</h2>
         <section className="stat-grid dash-kpis" aria-label="Sales today, sales this month, gross profit, and money owed">
           {stats.map((s) => (
             <Link
@@ -694,6 +715,7 @@ export default function Page() {
               </div>
               <div className="val">{s.val}</div>
               {s.line && <p className="hint">{s.line}</p>}
+              <OpenArrow />
             </Link>
           ))}
         </section>
@@ -759,6 +781,7 @@ export default function Page() {
           <WholesaleDeskCards status={dashStatus} desk={d.wholesale_desk} />
         )}
 
+        <h2 className="ws-section">Sales trends</h2>
         <section className="info-grid dash-charts" aria-label="Daily sales, revenue trend, and monthly sales">
           <div className="panel" data-tone="sales">
             <h3>
@@ -808,6 +831,7 @@ export default function Page() {
           </div>
         </section>
 
+        <h2 className="ws-section">Stock and money</h2>
         <section className="dash-pair" aria-label="Inventory health, business mix, cash flow, and money owed">
           <div className="panel" data-tone="stock">
             <h3>
@@ -983,6 +1007,9 @@ export default function Page() {
           </div>
         </section>
 
+        <h2 className="ws-section">
+          Latest activity <b>{num(recent.length)}</b>
+        </h2>
         <div className="dash-tables">
         <section className="panel dash-table-panel" data-tone="stock">
           <h3>

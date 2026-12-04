@@ -7,7 +7,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { printPaymentReceipt } from '../lib/receiptPrint';
 import { api } from '../lib/api';
+import PosGiftCardSale from './PosGiftCardSale';
 
 type Line = { product_id: string; quantity: number; unit_price?: number; name?: string };
 type Row = Record<string, any>;
@@ -18,6 +20,8 @@ type Props = {
   customerName?: string;
   customerId?: string;
   online: boolean;
+  /** Retail companies sell gift cards at the till. */
+  giftCards?: boolean;
   formatMoney: (n: number) => string;
   onHeld: () => void;
   onResume: (lines: Line[]) => void | Promise<void>;
@@ -30,13 +34,28 @@ const METHODS: [string, string][] = [
   ['bank_transfer', 'Bank'],
 ];
 
+const ICONS = {
+  gift: 'M3 6h18v12H3zM3 10h18M6.5 14.5h5',
+  hold: 'M9 5v14M15 5v14',
+  held: 'M4 13l2-8h12l2 8v6H4zM4 13h5a3 3 0 006 0h5',
+  layaway: 'M4 12v8h16v-8M3 8h18v4H3zM12 8v12M12 8C8 8 7 6.5 7 5.5C7 3 11 3 12 8C13 3 17 3 17 5.5C17 6.5 16 8 12 8',
+};
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
 function problem(err: unknown) {
   return err instanceof Error ? err.message : 'Something went wrong. Try again.';
 }
 
-export default function PosHoldLayaway({ storeId, cart, customerName, customerId, online, formatMoney, onHeld, onResume }: Props) {
+export default function PosHoldLayaway({ storeId, cart, customerName, customerId, online, giftCards, formatMoney, onHeld, onResume }: Props) {
   const [held, setHeld] = useState<Row[]>([]);
-  const [panel, setPanel] = useState<'' | 'held' | 'layaway'>('');
+  const [panel, setPanel] = useState<'' | 'held' | 'layaway' | 'gift'>('');
   const [layaways, setLayaways] = useState<Row[]>([]);
   const [form, setForm] = useState({ name: '', phone: '', deposit: '', method: 'cash', due: '' });
   const [pay, setPay] = useState<Record<string, { amount: string; method: string }>>({});
@@ -100,31 +119,46 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
   if (!online) return null;
 
   return (
-    <div className="tpos-hold-bar" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '6px 0' }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" disabled={busy || !cart.length} aria-label="Hold this sale" onClick={holdSale}>
-          Hold sale
+    <div className="tpos-hold-bar">
+      <div className={giftCards ? 'pos-hold-tiles has-four' : 'pos-hold-tiles'}>
+        <button type="button" className="pos-hold-tile" disabled={busy || !cart.length} aria-label="Hold this sale" onClick={holdSale}>
+          <Icon name="hold" />
+          <span>Hold sale</span>
         </button>
-        <button type="button" aria-label="Show held sales" aria-expanded={panel === 'held'} onClick={() => { setPanel(panel === 'held' ? '' : 'held'); void loadHeld(); }}>
-          Held ({held.length})
+        <button type="button" className={panel === 'held' ? 'pos-hold-tile is-open' : 'pos-hold-tile'} aria-label="Show held sales" aria-expanded={panel === 'held'} onClick={() => { setPanel(panel === 'held' ? '' : 'held'); void loadHeld(); }}>
+          <Icon name="held" />
+          <span>Held</span>
+          <b className={held.length ? 'pos-hold-count has-some' : 'pos-hold-count'}>{held.length}</b>
         </button>
-        <button type="button" aria-label="Layaway" aria-expanded={panel === 'layaway'} onClick={() => { setPanel(panel === 'layaway' ? '' : 'layaway'); void loadLayaways(); }}>
-          Layaway
+        <button type="button" className={panel === 'layaway' ? 'pos-hold-tile is-open' : 'pos-hold-tile'} aria-label="Layaway" aria-expanded={panel === 'layaway'} onClick={() => { setPanel(panel === 'layaway' ? '' : 'layaway'); void loadLayaways(); }}>
+          <Icon name="layaway" />
+          <span>Layaway</span>
         </button>
+        {giftCards ? (
+          <button type="button" className={panel === 'gift' ? 'pos-hold-tile is-open' : 'pos-hold-tile'} aria-label="Gift card" aria-expanded={panel === 'gift'} onClick={() => setPanel(panel === 'gift' ? '' : 'gift')}>
+            <Icon name="gift" />
+            <span>Gift card</span>
+          </button>
+        ) : null}
       </div>
-      {notice ? <p role="status" style={{ margin: 0, fontWeight: 600 }} onClick={() => setNotice('')}>{notice}</p> : null}
-      {error ? <p role="alert" style={{ margin: 0, fontWeight: 600 }} onClick={() => setError('')}>{error}</p> : null}
+      {notice ? <p role="status" className="pos-hold-note" onClick={() => setNotice('')}>{notice}</p> : null}
+      {error ? <p role="alert" className="pos-hold-note is-bad" onClick={() => setError('')}>{error}</p> : null}
+
+      {panel === 'gift' ? <PosGiftCardSale formatMoney={formatMoney} /> : null}
 
       {panel === 'held' ? (
-        <div role="region" aria-label="Held sales" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {held.length === 0 ? <p style={{ margin: 0 }}>No sales on hold.</p> : null}
+        <div role="region" aria-label="Held sales" className="pos-hold-panel">
+          {held.length === 0 ? <p className="pos-hold-empty">No sales on hold.</p> : null}
+          {held.length && cart.length ? <p className="pos-hold-empty">Finish or hold the cart on screen to pick one up.</p> : null}
           {held.map((h) => (
-            <div key={h.id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>
-                <strong>{h.label}</strong> · {h.item_count} {h.item_count === 1 ? 'item' : 'items'} · {formatMoney(Number(h.total || 0))}
+            <div key={h.id} className="pos-hold-row">
+              <span className="pos-hold-what">
+                <strong>{h.label}</strong>
+                <small>{h.item_count} {h.item_count === 1 ? 'item' : 'items'} · {formatMoney(Number(h.total || 0))}</small>
               </span>
               <button
                 type="button"
+                className="pos-hold-go"
                 disabled={busy || cart.length > 0}
                 title={cart.length ? 'Finish or hold the cart on screen first' : undefined}
                 aria-label={`Pick up held sale ${h.label}`}
@@ -146,23 +180,25 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
       ) : null}
 
       {panel === 'layaway' ? (
-        <div role="region" aria-label="Layaways" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div role="region" aria-label="Layaways" className="pos-hold-panel">
           {cart.length ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="pos-lay-form">
               <strong>Put the cart on layaway</strong>
-              <input aria-label="Layaway customer name" placeholder="Customer name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <input aria-label="Layaway customer phone" placeholder="Phone (+233…)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^0-9+]/g, '') })} />
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <input className="is-wide" aria-label="Layaway customer name" placeholder="Customer name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input className="is-wide" inputMode="tel" aria-label="Layaway customer phone" placeholder="Phone (+233…)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^0-9+]/g, '') })} />
                 <input aria-label="Layaway deposit" inputMode="decimal" placeholder="Deposit now" value={form.deposit} onChange={(e) => setForm({ ...form, deposit: e.target.value.replace(/[^0-9.]/g, '') })} />
                 <select aria-label="Layaway deposit method" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
                   {METHODS.map(([k, label]) => (
                     <option key={k} value={k}>{label}</option>
                   ))}
                 </select>
-                <input type="date" aria-label="Layaway collect by date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
-              </div>
+                <label className="is-wide">
+                  Collect by
+                  <input type="date" aria-label="Layaway collect by date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
+                </label>
               <button
                 type="button"
+                className="pos-hold-go is-wide"
                 disabled={busy || !form.name.trim() || !form.phone.trim()}
                 aria-label="Open layaway"
                 onClick={() =>
@@ -186,6 +222,7 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
                     setForm({ name: '', phone: '', deposit: '', method: 'cash', due: '' });
                     await loadLayaways();
                     const row = res?.data || {};
+                    if (Number(form.deposit) > 0) printPaymentReceipt('layaway_payment', row.payments?.at(-1)?.id);
                     return `${row.layaway_number}: goods set aside. ${formatMoney(Number(row.balance || 0))} left to pay.`;
                   })
                 }
@@ -194,18 +231,21 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
               </button>
             </div>
           ) : (
-            <p style={{ margin: 0 }}>Add the goods to the cart, then open a layaway. Payments on open layaways are below.</p>
+            <p className="pos-hold-empty">Add the goods to the cart, then open a layaway. Payments on open layaways are below.</p>
           )}
-          {layaways.length === 0 ? <p style={{ margin: 0 }}>No open layaways.</p> : null}
+          {layaways.length === 0 ? <p className="pos-hold-empty">No open layaways.</p> : null}
           {layaways.map((l) => {
             const p = pay[l.id] || { amount: '', method: 'cash' };
+            const share = Number(l.total) > 0 ? Math.min(100, Math.round((Number(l.paid || 0) / Number(l.total)) * 100)) : 0;
             return (
-              <div key={l.id} style={{ borderTop: '1px solid currentColor', paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>
-                  <strong>{l.layaway_number}</strong> · {l.customer_name} · {l.phone} · paid {formatMoney(Number(l.paid || 0))} of {formatMoney(Number(l.total || 0))}
-                  {l.due_date ? ` · collect by ${l.due_date}` : ''}
+              <div key={l.id} className="pos-lay-card">
+                <span className="pos-hold-what">
+                  <strong>{l.customer_name}</strong>
+                  <small>{l.layaway_number} · {l.phone}{l.due_date ? ` · collect by ${l.due_date}` : ''}</small>
                 </span>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span className="pos-lay-bar" aria-hidden="true"><i style={{ width: `${share}%` }} /></span>
+                <small className="pos-lay-paid">paid {formatMoney(Number(l.paid || 0))} of {formatMoney(Number(l.total || 0))}</small>
+                <div className="pos-lay-pay">
                   <input
                     aria-label={`Payment for ${l.layaway_number}`}
                     inputMode="decimal"
@@ -220,12 +260,14 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
                   </select>
                   <button
                     type="button"
+                    className="pos-hold-go is-wide"
                     disabled={busy}
                     aria-label={`Take payment for ${l.layaway_number}`}
                     onClick={() =>
                       void run(async () => {
                         const amount = Number(p.amount) || Number(l.balance);
                         const res = await api(`/pos/layaways/${l.id}/payments`, { method: 'POST', body: JSON.stringify({ amount, method: p.method }) });
+                        printPaymentReceipt('layaway_payment', res?.data?.payments?.at(-1)?.id);
                         await loadLayaways();
                         return res?.data?.status === 'completed'
                           ? `${l.layaway_number} is paid in full. Hand over the goods.`
@@ -235,8 +277,10 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
                   >
                     Take payment
                   </button>
+                </div>
                   <button
                     type="button"
+                    className="pos-lay-cancel"
                     disabled={busy}
                     aria-label={`Cancel ${l.layaway_number}`}
                     onClick={() => {
@@ -254,9 +298,8 @@ export default function PosHoldLayaway({ storeId, cart, customerName, customerId
                       });
                     }}
                   >
-                    Cancel
+                    Cancel layaway
                   </button>
-                </div>
               </div>
             );
           })}

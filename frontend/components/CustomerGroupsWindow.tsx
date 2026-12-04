@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import FormModal from './FormModal';
+import GroupPriceList from './GroupPriceList';
 import { api } from '../lib/api';
 
 export type CustomerGroup = {
@@ -27,6 +28,7 @@ export default function CustomerGroupsWindow({ groups, customers, onClose, onCha
   const [newGroupDiscount, setNewGroupDiscount] = useState('0');
   const [groupDiscountDrafts, setGroupDiscountDrafts] = useState<Record<string, string>>({});
   const [groupManageFilter, setGroupManageFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [priceFor, setPriceFor] = useState<CustomerGroup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -101,6 +103,7 @@ export default function CustomerGroupsWindow({ groups, customers, onClose, onCha
   }
 
   return (
+    <>
     <FormModal title="Customer groups" onClose={onClose} busy={busy}>
       <p className="muted" style={{ marginTop: 0 }}>
         A group gives its customers a discount off your normal prices. Put a customer in a group from their customer form.
@@ -196,6 +199,9 @@ export default function CustomerGroupsWindow({ groups, customers, onClose, onCha
                       >
                         Save
                       </button>
+                      <button type="button" onClick={() => setPriceFor(g)} aria-label={`Show price list for ${g.name}`}>
+                        Prices
+                      </button>
                       <button
                         type="button"
                         className={g.is_active === false ? 'btn-ok' : 'btn-danger'}
@@ -219,5 +225,7 @@ export default function CustomerGroupsWindow({ groups, customers, onClose, onCha
         </table>
       </div>
     </FormModal>
+    {priceFor ? <GroupPriceList groupId={priceFor.id} groupName={priceFor.name} onClose={() => setPriceFor(null)} /> : null}
+    </>
   );
 }
