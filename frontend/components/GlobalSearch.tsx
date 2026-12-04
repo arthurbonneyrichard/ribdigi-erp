@@ -128,6 +128,10 @@ export default function GlobalSearch({ platform = false }: { platform?: boolean 
                         style={{ width: '100%', display: 'flex', gap: 6, justifyContent: 'flex-start', alignItems: 'baseline', textAlign: 'left' }}
                         onClick={() => {
                           setOpen(false);
+                          if (platform) {
+                            const slug = new URL(it.href, window.location.origin).searchParams.get('q');
+                            window.dispatchEvent(new CustomEvent('ribdigi:company-search', { detail: slug }));
+                          }
                           router.push(it.href);
                         }}
                       >

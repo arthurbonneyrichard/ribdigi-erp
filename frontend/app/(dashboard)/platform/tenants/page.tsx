@@ -260,6 +260,13 @@ export default function PlatformTenantsPage() {
     const sought = new URLSearchParams(window.location.search).get('q') || '';
     if (sought) setSearch(sought);
     refresh().catch((err) => setError(err.message || 'Failed to load tenants'));
+    // The top-bar Search can pick a company while this page is already open.
+    const onSought = (event: Event) => {
+      setSearch(String((event as CustomEvent).detail || ''));
+      setFilter('all');
+    };
+    window.addEventListener('ribdigi:company-search', onSought);
+    return () => window.removeEventListener('ribdigi:company-search', onSought);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -767,7 +774,7 @@ export default function PlatformTenantsPage() {
             />
           ) : (
             <div className="plat-table-wrap is-open">
-              <table className="table">
+              <table className="table plat-tenant-table">
                 <thead>
                   <tr>
                     <th>Tenant</th>
@@ -792,7 +799,7 @@ export default function PlatformTenantsPage() {
                             <Avatar name={t.company_name} />
                             <div>
                               <div className="plat-co">{t.company_name}</div>
-                              <span className="plat-small">{t.slug}</span>
+                              <span className="plat-small plat-clip" title={t.slug}>{t.slug}</span>
                             </div>
                           </div>
                         </td>

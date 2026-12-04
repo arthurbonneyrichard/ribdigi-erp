@@ -752,3 +752,18 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-ta
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat.plat-jobs .table td:not(#_){padding:3px 0!important;border:0!important;text-align:left!important}
   .plat-jobs .plat-row-actions{justify-content:flex-start;margin-top:6px}
 }
+
+/* Tenant names get room to read on one or two lines; the long address under them is clipped. */
+@media(min-width:901px){
+  .plat .table td .plat-who{min-width:240px}
+}
+@media(min-width:901px){
+  .plat .table td .plat-clip{max-width:180px}
+}
+/* Narrower desktops: the columns also shown under Manage give way, so the buttons stay on the card. */
+@media(min-width:901px) and (max-width:1360px){
+  .plat .table.plat-tenant-table tr > :nth-child(7){display:none}
+}
+@media(min-width:901px) and (max-width:1100px){
+  .plat .table.plat-tenant-table tr > :is(:nth-child(5),:nth-child(6)){display:none}
+}
