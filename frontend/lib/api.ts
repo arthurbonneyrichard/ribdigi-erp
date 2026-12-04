@@ -8,7 +8,8 @@ import {
   rehydrateAuth,
   setAuthTokens,
 } from './authStorage';
-import { reportFailure, reportSuccess, type DialogMode } from './errorAlerts';
+import { reportFailure, reportSuccess, savedBefore, type DialogMode } from './errorAlerts';
+import { RETRY_HEADER, isGuardedWrite, keyFor, settle, slotFor } from './retryKey';
 import { POS_OPERATOR_HEADER, notePosLockedResponse, noteTillOnlyResponse, tillOperatorToken } from './posLock';
 
 /** Browser calls the Next.js origin; Next rewrites /api/v1 to the backend (avoids CORS Failed to fetch). */
@@ -403,6 +404,7 @@ function announce(err: ApiClientError, path: string, opts: ApiOptions) {
       message: err.message,
       code: typeof code === 'string' ? code : undefined,
       reference: err.requestId,
+      retryProtected: isGuardedWrite(requestMethod(opts), path),
     },
     opts.errorDialog,
     screenPath(),
@@ -413,7 +415,7 @@ function announce(err: ApiClientError, path: string, opts: ApiOptions) {
 function networkError(message: string, network: 'offline' | 'unreachable' | 'timeout', path: string, opts: ApiOptions): Error {
   const method = requestMethod(opts);
   const unsure = method !== 'GET' && method !== 'HEAD' && !isPublicAuthPath(path);
-  reportFailure({ path, method, network, message }, opts.errorDialog, screenPath());
+  reportFailure({ path, method, network, message, retryProtected: isGuardedWrite(method, path) }, opts.errorDialog, screenPath());
   return new Error(unsure ? `${message} We could not confirm that this was saved.` : message);
 }
 
@@ -436,6 +438,12 @@ async function send(path: string, options: ApiOptions, retryOn401: boolean): Pro
   if (operatorToken) headers[POS_OPERATOR_HEADER] = operatorToken;
   // Let the browser set multipart boundary for FormData
   if (isFormData) delete headers['Content-Type'];
+  // Payments and stock actions carry a retry key, so sending one again never books it twice.
+  const retrySlot =
+    typeof window !== 'undefined' && !headers[RETRY_HEADER] && isGuardedWrite(requestMethod(opts), path)
+      ? slotFor(tenantId || '', path, opts.body)
+      : null;
+  if (retrySlot) headers[RETRY_HEADER] = keyFor(retrySlot);
 
   const timeoutMs = isFormData ? 60000 : 20000;
   const merged = mergeAbortSignals(timeoutMs, opts.signal ?? null);
@@ -479,6 +487,14 @@ async function send(path: string, options: ApiOptions, retryOn401: boolean): Pro
     clearSessionAndRedirect(token ? 'session_expired' : undefined);
   }
 
+  if (retrySlot) {
+    const code =
+      response.status === 409
+        ? await response.clone().json().then((b) => b?.detail?.code as string | undefined).catch(() => undefined)
+        : undefined;
+    settle(retrySlot, response.status, code);
+  }
+
   return response;
 }
 
@@ -517,6 +533,7 @@ async function apiOnce(path: string, opts: ApiOptions, retryOn401: boolean, getR
     throw failed;
   }
   reportSuccess(path);
+  if (body?.idempotent_replay === true) savedBefore(path);
   if (!isGetLike(opts)) lastWriteAt = Date.now();
   if (typeof window !== 'undefined' && !isGetLike(opts) && !isPublicAuthPath(path)) {
     bumpLastActivity();

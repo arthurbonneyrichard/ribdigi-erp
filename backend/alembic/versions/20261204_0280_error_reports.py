@@ -4,8 +4,9 @@ Revision ID: 20261204_0280
 Revises: 20261203_0252
 Create Date: 2026-12-04
 
-Numbers 0253-0254, 0260-0263 and 0270 are used by branches still waiting to be merged.
-Whichever of them merges after this one must point its first revision here.
+Numbers 0253-0254, 0260-0263 and 0270 are used by branches waiting to be merged. Whichever side
+reaches a database first keeps its place; the other re-points its first revision after it, or
+that database would silently skip migrations.
 """
 
 from __future__ import annotations

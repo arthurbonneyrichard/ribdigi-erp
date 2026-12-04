@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import AttachmentPreview from '../../../components/AttachmentPreview';
+import BooksHealthPanel from '../../../components/BooksHealthPanel';
 import FormModal from '../../../components/FormModal';
+import { ApprovalAsk, ApprovalQueue, SendForApproval, approvalAsk } from '../../../components/Approvals';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
 import { normalizeIndustry } from '../../../lib/industries';
@@ -95,7 +97,7 @@ function journalSourceHref(sourceType?: string | null): string | null {
   }
 }
 
-type Tab = 'overview' | 'ledger' | 'cash' | 'reconcile' | 'cheques';
+type Tab = 'overview' | 'ledger' | 'cash' | 'reconcile' | 'cheques' | 'health';
 
 export default function Page() {
   const currency = '';
@@ -417,6 +419,12 @@ export default function Page() {
       .catch((e: any) => setError(e.message));
   }, [headerStoreId]);
 
+  const [journalAsk, setJournalAsk] = useState<ApprovalAsk | null>(null);
+  // A changed form is a different request: drop the offer to send the old one.
+  useEffect(() => {
+    setJournalAsk(null);
+  }, [manualLines, description, journalRef, entryDate]);
+
   async function postManual() {
     if (journalBusy) return;
     setError('');
@@ -448,14 +456,15 @@ export default function Page() {
           `Entry is unbalanced (debit ${debitTotal.toFixed(2)} ≠ credit ${creditTotal.toFixed(2)})`,
         );
       }
-      await api('/accounting/journal-entries', {
-        method: 'POST',
-        body: JSON.stringify({
-          description: description.trim(),
-          reference: journalRef.trim() || null,
-          entry_date: entryDate.trim() || null,
-          lines,
-        }),
+      const entry = {
+        description: description.trim(),
+        reference: journalRef.trim() || null,
+        entry_date: entryDate.trim() || null,
+        lines,
+      };
+      await api('/accounting/journal-entries', { method: 'POST', body: JSON.stringify(entry) }).catch((e) => {
+        setJournalAsk(approvalAsk(e, '/approvals/requests/journal', { entry }));
+        throw e;
       });
       setMessage('Journal posted');
       setManualLines([emptyManualLine(), emptyManualLine()]);
@@ -1135,7 +1144,16 @@ export default function Page() {
         >
           Cheques
         </button>
+        <button
+          onClick={() => setTab('health')}
+          disabled={tab === 'health'}
+          aria-label="Show accounting books health tab"
+        >
+          Books health
+        </button>
       </div>
+
+      {tab === 'health' && <BooksHealthPanel />}
 
       {tab === 'overview' && (
         <>
@@ -1213,6 +1231,7 @@ export default function Page() {
 
       {tab === 'ledger' && (
         <>
+          <ApprovalQueue kinds={['journal']} onChanged={() => void refresh()} />
           <p className="muted">
             Accounts, starting balances, and entries. Totals come from saved entries.
           </p>
@@ -1412,6 +1431,7 @@ export default function Page() {
               >
                 {journalBusy ? 'Posting…' : 'Post balanced entry'}
               </button>
+              <SendForApproval ask={journalAsk} onSent={() => { setJournalAsk(null); setError(''); setMessage('Sent for approval. Nothing is posted until someone approves it.'); }} />
             </div>
           </div>
 

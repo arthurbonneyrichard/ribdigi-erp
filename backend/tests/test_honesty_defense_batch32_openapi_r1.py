@@ -143,7 +143,9 @@ def test_money_json_wired_batch32():
     assert "opening = money_json(product.stock_qty)" in api_src
     assert "price=money_json(product.selling_price or 0)" in api_src
     assert "price=money_json(variant.selling_price or product.selling_price or 0)" in api_src
-    assert "quantity_delta=money_json(payload.quantity)" in api_src
+    # The stock adjustment itself moved here so the approval queue can run the same code.
+    limited_src = (ROOT / "backend" / "app" / "limited_actions.py").read_text(encoding="utf-8")
+    assert "quantity_delta=money_json(payload.quantity)" in limited_src
     assert "quantity=money_json(payload.quantity)" in api_src
     assert "list_price = money_json(" in api_src
     assert "amount=money_json(payload.total or 0)" in api_src

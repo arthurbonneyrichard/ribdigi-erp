@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CONNECTION_KEY,
+  SAFE_TO_REPEAT,
   TILL_UNCONFIRMED,
   UNCONFIRMED,
   alertState,
@@ -10,6 +11,7 @@ import {
   reportFailure,
   reportSuccess,
   resetAlerts,
+  savedBefore,
   sessionEndNotice,
   type Failure,
 } from './errorAlerts';
@@ -137,3 +139,32 @@ test('loads a role may not see make one quiet bar; a refused save still pops up'
   assert.equal(alertState().dialogs[0].title, 'ACCESS DENIED');
 });
 
+
+test('a retry-protected save says repeating is safe; an unprotected one never does', () => {
+  resetAlerts();
+  reportFailure({ path: '/sales/payments', method: 'POST', status: 500, retryProtected: true, message: 'The server had a problem. We could not confirm that this was saved. Check before trying again.' });
+  const safe = alertState().dialogs[0];
+  assert.match(safe.saved || '', /will not record it twice/);
+  assert.doesNotMatch(safe.message, /Check before trying again/);
+  resetAlerts();
+  reportFailure({ path: '/users', method: 'POST', status: 500, message: 'The server had a problem.' });
+  assert.doesNotMatch(`${alertState().dialogs[0].saved} ${alertState().dialogs[0].advice}`, /twice/);
+});
+
+test('the retry protection answers say what to do, and a replay is reported as already saved', () => {
+  for (const [code, title] of [['IDEMPOTENCY_UNCONFIRMED', 'MAY ALREADY BE SAVED'], ['IDEMPOTENCY_IN_PROGRESS', 'STILL SAVING'], ['IDEMPOTENCY_KEY_REUSED', 'CHECK BEFORE RETRYING']]) {
+    resetAlerts();
+    reportFailure({ path: '/expenses', method: 'POST', status: 409, code, message: 'x', retryProtected: true });
+    assert.equal(alertState().dialogs[0].title, title);
+    assert.equal(alertState().dialogs[0].actions, undefined);
+  }
+  resetAlerts();
+  savedBefore('/expenses');
+  assert.equal(alertState().toasts[0].title, 'ALREADY SAVED');
+});
+
+test('a lost connection on a protected save also says repeating is safe', () => {
+  resetAlerts();
+  reportFailure({ path: '/expenses', method: 'POST', network: 'unreachable', message: 'The server did not respond.', retryProtected: true });
+  assert.ok(alertState().dialogs.some((d) => d.saved === SAFE_TO_REPEAT));
+});
