@@ -702,8 +702,9 @@ function MarketRunSheet({
     setError('');
     let step = 'saving the seller';
     try {
-      let seller = suppliers.find((s) => String(s.name).trim().toLowerCase() === where.trim().toLowerCase());
-      if (!seller && !list) seller = (await api('/suppliers', { method: 'POST', body: JSON.stringify({ name: where.trim() }) }))?.data;
+      // A saved list is paid to its own supplier; only a fresh market run looks one up by name.
+      let seller: Row | undefined = list ? { id: list.supplier_id } : suppliers.find((s) => String(s.name).trim().toLowerCase() === where.trim().toLowerCase());
+      if (!seller) seller = (await api('/suppliers', { method: 'POST', body: JSON.stringify({ name: where.trim() }) }))?.data;
       if (!seller) throw new Error('The seller could not be saved.');
       const items = ready.map((l) => ({ product_id: l.product_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price), tax_rate: 0 }));
       step = 'saving the purchase';

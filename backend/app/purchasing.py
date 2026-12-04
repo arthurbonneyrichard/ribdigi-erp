@@ -1742,7 +1742,7 @@ def market_list_print_html(
     def _money(value: object) -> str:
         if value is None or value == "":
             return ""
-        return f"{currency} {money_json(value)}".strip()
+        return f"{currency} {money_json(value):.2f}".strip()
 
     items = po.get("items") or []
     has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
@@ -1775,7 +1775,7 @@ def market_list_print_html(
         + (f"<br/>Market day {html.escape(market_day)}" if market_day else "")
         + (f"<br/>Written {html.escape(made)}" if made else "")
         + "<br/>Shopper ______________________</div>"
-        '<table class="doc"><thead><tr><th class="r">#</th><th>Item</th><th class="r">Qty</th>'
+        '<table class="doc"><thead><tr><th class="r" style="width:6%">#</th><th style="width:36%">Item</th><th class="r">Qty</th>'
         f'{estimate_head}<th class="r">Price paid</th><th style="text-align:center">Got it</th>'
         f"</tr></thead><tbody>{rows}</tbody></table>"
         f"{estimate_total}"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pyotp
 import pytest
 
+from app import models as m
 from tests.conftest import auth_headers
 
 pytestmark = pytest.mark.asyncio
@@ -62,6 +63,7 @@ async def test_market_list_prints_and_stays_inside_the_company(client):
     )
     page2 = (await ac.get(f"/api/v1/purchasing/orders/{priced.json()['data']['id']}/market-list", headers=h)).text
     assert "Est. price" in page2 and "Estimated total" in page2
+    assert "GHS 7.50" in page2 and "GHS 15.00" in page2  # money always has two decimals
 
     # Another company cannot print it, and a bad id is refused.
     other = await auth_headers(ac, email="cashier@beta.example.com", tenant_slug="beta")
@@ -125,3 +127,78 @@ def test_market_list_is_wired_into_the_retail_purchasing_screen():
     assert "/purchasing/orders/${po.id}/market-list" in panel
     assert "aria-label=\"Save and print market list\"" in panel
     assert "I bought these" in panel and "/purchasing/orders/${po.id}/amend" in panel
+
+
+# The two screens' "I bought these" requests, key for key. Every body forbids unknown keys,
+# so a screen that sends something wrong only fails when somebody presses the button.
+@pytest.mark.parametrize("method", ["cash", "mobile_money"])
+@pytest.mark.parametrize("screen", ["retail", "retail-batch", "restaurant"])
+async def test_i_bought_these_puts_goods_in_stock_and_pays_the_seller(client, db_session, screen, method):
+    ac, seed = client
+    h = await _admin(ac, seed)
+    product_id = seed["p1"].id
+    if screen == "retail-batch":
+        row = await db_session.get(m.Product, product_id)
+        row.tracks_batches = True
+        await db_session.commit()
+
+    async def stock() -> float:
+        return float((await ac.get(f"/api/v1/products/{product_id}", headers=h)).json()["data"]["stock_qty"])
+
+    before = await stock()
+    seller = (await ac.post("/api/v1/suppliers", headers=h, json={"name": f"Market {screen}"})).json()["data"]
+    po = (
+        await ac.post(
+            "/api/v1/purchasing/orders",
+            headers=h,
+            json={
+                "supplier_id": seller["id"],
+                "notes": "Market list",
+                "items": [{"product_id": product_id, "quantity": 5, "unit_price": 0, "tax_rate": 0}],
+            },
+        )
+    ).json()["data"]
+
+    amended = await ac.post(
+        f"/api/v1/purchasing/orders/{po['id']}/amend",
+        headers=h,
+        json={
+            "reason": "Prices paid at the market",
+            "items": [{"product_id": product_id, "quantity": 4, "unit_price": 6.5, "tax_rate": 0}],
+        },
+    )
+    assert amended.status_code == 200, amended.text
+    bought = amended.json()["data"]
+    assert bought["total_amount"] == 26
+    issued = await ac.post(f"/api/v1/purchasing/orders/{bought['id']}/issue", headers=h)
+    assert issued.status_code == 200, issued.text
+
+    lines = [{"po_item_id": i["id"], "received_qty": i["quantity"], "accepted_qty": i["quantity"]} for i in bought["items"]]
+    if screen != "restaurant":
+        for line in lines:
+            line["rejected_qty"] = 0
+            if screen == "retail-batch":
+                line["batch_number"] = "MKT-001"
+    label = "Market run" if screen == "restaurant" else "Market list"
+    grn = await ac.post(
+        "/api/v1/purchasing/grn", headers=h, json={"purchase_order_id": bought["id"], "notes": label, "items": lines}
+    )
+    assert grn.status_code == 200, grn.text
+    assert await stock() == before + 4
+
+    paid = await ac.post(
+        f"/api/v1/suppliers/{seller['id']}/payments",
+        headers=h,
+        json={
+            "supplier_id": seller["id"],
+            "amount": bought["total_amount"],
+            "payment_method": method,
+            "purchase_order_id": bought["id"],
+            "reference": label,
+        },
+    )
+    assert paid.status_code == 200, paid.text
+    done = (await ac.get(f"/api/v1/purchasing/orders/{bought['id']}", headers=h)).json()["data"]
+    assert done["status"] == "received"
+    owed = (await ac.get(f"/api/v1/suppliers/{seller['id']}", headers=h)).json()["data"]["balance"]
+    assert owed == 0
