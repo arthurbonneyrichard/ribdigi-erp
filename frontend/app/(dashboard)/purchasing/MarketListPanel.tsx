@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import FormModal from '../../../components/FormModal';
 import { api } from '../../../lib/api';
 import { openDocumentPrint } from '../../../lib/documentPrint';
+import { CANNOT_PAY_NOTICE, CHECK_FAILED_NOTICE, useCanPaySuppliers } from '../../../lib/useCanPaySuppliers';
 
 type Party = { id: string; name: string; status?: string | null };
 type Prod = { id: string; name: string; sku?: string; cost_price?: number; tracks_batches?: boolean; is_active?: boolean };
@@ -295,6 +296,7 @@ function BoughtList({
   onDone: (text: string) => Promise<void>;
 }) {
   const [method, setMethod] = useState<'cash' | 'mobile_money'>('cash');
+  const { canPay, failed } = useCanPaySuppliers();
   const [lines, setLines] = useState<Line[]>(() =>
     po.items.map((i) => ({
       key: ++lineKey,
@@ -310,6 +312,7 @@ function BoughtList({
   const total = lines.reduce((s, l) => s + Number(l.qty || 0) * Number(l.price || 0), 0);
 
   async function save() {
+    if (canPay === null) return;
     const ready = lines.filter((l) => l.productId && Number(l.qty) > 0);
     if (!ready.length) return setError('Keep at least one item that was bought.');
     if (ready.some((l) => !(Number(l.price) > 0))) return setError('Enter what each item cost.');
@@ -345,6 +348,12 @@ function BoughtList({
           })),
         }),
       });
+      if (!canPay) {
+        await onDone(
+          `Market list ${amended.po_number} is in stock. ${Number(amended.total_amount).toFixed(2)} is still owed to ${seller}: someone who records payments can pay it under Purchases, Balances.`,
+        );
+        return;
+      }
       step = `recording the payment for ${amended.po_number}`;
       await api(`/suppliers/${amended.supplier_id}/payments`, {
         method: 'POST',
@@ -371,20 +380,24 @@ function BoughtList({
       dirty
       onClose={onClose}
       footer={
-        <button type="button" className="btn-primary" aria-label="Save what was bought" disabled={busy} onClick={() => void save()}>
-          {busy ? 'Saving…' : `Save ${total.toFixed(2)}`}
+        <button type="button" className="btn-primary" aria-label="Save what was bought" disabled={busy || canPay === null} onClick={() => void save()}>
+          {busy ? 'Saving…' : canPay === false ? `Receive only, leave ${total.toFixed(2)} owing` : `Save ${total.toFixed(2)}`}
         </button>
       }
     >
       <p className="muted">
-        Bought from {seller}. Write in what each item really cost. Remove anything you did not buy. It goes into stock and is booked as paid.
+        Bought from {seller}. Write in what each item really cost. Remove anything you did not buy.{canPay ? ' It goes into stock and is booked as paid.' : ''}
       </p>
-      <div className="erp-form-grid">
-        <select aria-label="Market list paid with" value={method} onChange={(e) => setMethod(e.target.value as 'cash' | 'mobile_money')}>
-          <option value="cash">Paid in cash</option>
-          <option value="mobile_money">Paid with MoMo</option>
-        </select>
-      </div>
+      {canPay === false ? <p className="form-flash err" role="status">{CANNOT_PAY_NOTICE}</p> : null}
+      {failed ? <p className="form-flash err" role="alert">{CHECK_FAILED_NOTICE}</p> : null}
+      {canPay ? (
+        <div className="erp-form-grid">
+          <select aria-label="Market list paid with" value={method} onChange={(e) => setMethod(e.target.value as 'cash' | 'mobile_money')}>
+            <option value="cash">Paid in cash</option>
+            <option value="mobile_money">Paid with MoMo</option>
+          </select>
+        </div>
+      ) : null}
       <div className="cat-table-wrap erp-modal-lines" style={{ marginTop: 12 }}>
         <table className="table">
           <thead>
