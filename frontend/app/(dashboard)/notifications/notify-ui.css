@@ -260,3 +260,9 @@
 [data-theme="dark"] .main .table td button.notify-ui-switch:not(.is-on) {
   background: transparent;
 }
+/* Phones: the table scrolls sideways, so keep the alert text wide enough to read. */
+@media (max-width: 720px) {
+  .main .notify-ui td:has(> .notify-ui-title) {
+    min-width: 230px;
+  }
+}
