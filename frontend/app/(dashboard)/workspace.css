@@ -607,3 +607,14 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):
 /* ---------- Order, kitchen and bar cards 30% bigger ---------- */
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(li.rd-ticket,button.rd-card){zoom:1.3}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-kds-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,377px),1fr))!important}
+/* ---------- Faults found by capturing every menu screen (4 Dec 2026) ---------- */
+/* Owner banners became workspace cards but their links and buttons stayed white for the old green box. */
+html[data-theme] .shell:not(#_):not(#_) .main .plat .page-head-card.plat-hero :is(.plat-welcome-links a,.page-head-actions > button:not(.menu-btn):not(.plat-cta):not(.list-btn-primary):not(.btn-primary),.plat-menu > summary):not(#_):not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main .plat .page-head-card.plat-hero :is(.plat-welcome-links a,.page-head-actions > button:not(.menu-btn):not(.plat-cta):not(.list-btn-primary):not(.btn-primary),.plat-menu > summary):not(#_):not(#_):hover{border-color:var(--ws-accent)!important}
+/* Owner console empty states stayed a light box in the dark theme. */
+html[data-theme="dark"] .shell:not(#_):not(#_) .main .plat .page-empty:not(#_):not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_) .main .plat .page-empty :is(p,span,strong):not(#_):not(#_){color:var(--ws-text)!important}
+/* Count chips take the colour of the tab or chip they sit in. */
+html[data-theme] .shell:not(#_):not(#_) .main .plat :is(.plat-tab-count:not(.is-alert),.plat-chip-count):not(#_):not(#_){color:inherit!important;background:color-mix(in srgb,currentColor 12%,transparent)!important}
+/* Subscription: the plan name was drawn in page ink on the green plan card. */
+html[data-theme] .shell:not(#_):not(#_) .main .billing-page-hero .billing-page-plan-name:not(#_):not(#_){color:#fff!important}
