@@ -1439,7 +1439,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           return;
         }
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
           return;
         }
         const status = (err as { status?: number }).status;
@@ -1876,7 +1876,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (enrollmentRequired(err)) return;
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
         }
       }
     }
@@ -1971,7 +1971,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       setIdleWarn(false);
     } catch (err) {
       if (isConfirmedAuthExpiry(err)) {
-        clearSessionAndRedirect();
+        clearSessionAndRedirect('session_expired');
         return;
       }
       setIdleWarn(false);
@@ -1987,11 +1987,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* sign-out still proceeds */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort */
     }
-    clearSessionAndRedirect();
+    clearSessionAndRedirect('idle');
   }
 
   // BR-19.3: opening an already-idle session returns to login. Use does not reset that clock.

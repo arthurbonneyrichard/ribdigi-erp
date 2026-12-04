@@ -8,6 +8,7 @@ import {
   rehydrateAuth,
   setAuthTokens,
 } from './authStorage';
+import { reportFailure, reportSuccess, type DialogMode } from './errorAlerts';
 import { POS_OPERATOR_HEADER, notePosLockedResponse, noteTillOnlyResponse, tillOperatorToken } from './posLock';
 
 /** Browser calls the Next.js origin; Next rewrites /api/v1 to the backend (avoids CORS Failed to fetch). */
@@ -21,6 +22,9 @@ export function apiRoot(): string {
 }
 
 const base = apiRoot();
+
+/** `errorDialog: false` keeps a failure quiet (the caller tells the person itself); 'banner' shows a bar. */
+export type ApiOptions = RequestInit & { errorDialog?: DialogMode };
 
 export type ApiClientError = Error & {
   detail?: unknown;
@@ -147,9 +151,11 @@ export function isConfirmedAuthExpiry(err: unknown): boolean {
   return status === 401;
 }
 
-/** Clear local auth and send the user to login (used on 401 and idle timeout). */
-export function clearSessionAndRedirect() {
-  if (typeof window === 'undefined') return;
+let leaving = false;
+
+/** Clear local auth and send the user to login (log out, 401 and idle timeout). */
+export function clearSessionAndRedirect(reason?: 'session_expired' | 'idle') {
+  if (typeof window === 'undefined' || leaving) return;
   void clearAuthTokens();
   localStorage.removeItem('tenant');
   clearLastActivity();
@@ -175,7 +181,9 @@ export function clearSessionAndRedirect() {
     .then((m) => m.clearOfflineOnLogout())
     .catch(() => undefined);
   if (window.location.pathname !== '/') {
-    window.location.replace('/');
+    // The first caller wins, so a second one cannot drop the reason before the page changes.
+    leaving = true;
+    window.location.replace(reason ? `/?reason=${reason}` : '/');
   }
 }
 
@@ -222,7 +230,7 @@ async function refreshSession(): Promise<boolean> {
 }
 
 /** Safe user-facing API error. Never include tokens, passwords, SQL, or stack traces. */
-export function formatApiError(body: unknown, status: number, path?: string): string {
+export function formatApiError(body: unknown, status: number, path?: string, method?: string): string {
   const hotelRequest = typeof path === 'string' && path.includes('/hotel/');
   const loginRequest =
     typeof path === 'string' &&
@@ -232,14 +240,19 @@ export function formatApiError(body: unknown, status: number, path?: string): st
     if (code === 403) return 'You do not have permission to do that.';
     if (code === 404) return 'Not found.';
     if (code === 409) return 'That record already exists.';
-    if (code === 422) return 'Some fields are invalid. Check email, role, phone (E.164), and password.';
+    if (code === 422) return 'Some details are not valid. Check what you entered and try again.';
     if (code === 429) return 'Too many requests. Wait a moment, then retry.';
-    if (code === 503) return 'This extra is not ready on the server yet. Rooms and reservations still work.';
+    if (code === 503) {
+      if (hotelRequest) return 'This extra is not ready on the server yet. Rooms and reservations still work.';
+      return 'This service is not available at the moment. Try again shortly.';
+    }
     if (code >= 500) {
       if (hotelRequest) {
         return 'Could not complete that. Try again. Hotel extras may need a database update; rooms and reservations are separate.';
       }
-      return 'Could not complete that. Try again.';
+      const verb = String(method || 'GET').toUpperCase();
+      if (verb === 'GET' || verb === 'HEAD') return 'The server had a problem and could not complete this. Try again shortly.';
+      return 'The server had a problem. We could not confirm that this was saved. Check before trying again.';
     }
     return 'Request failed';
   };
@@ -257,6 +270,8 @@ export function formatApiError(body: unknown, status: number, path?: string): st
     const text = raw.replace(/^Value error,\s*/i, '').trim();
     if (!text || looksUnsafe(text)) return '';
     if (/^RATE_LIMIT_EXCEEDED$/i.test(text)) return '';
+    // The server's catch-all sentence does not say whether a save happened; ours does.
+    if (status >= 500 && text === 'The server could not complete this request.') return '';
     return text;
   };
 
@@ -335,9 +350,10 @@ function attachApiError(
   status: number,
   retryAfter?: number,
   requestId?: string,
-  path?: string
+  path?: string,
+  method?: string
 ): ApiClientError {
-  const err = new Error(formatApiError(body, status, path)) as ApiClientError;
+  const err = new Error(formatApiError(body, status, path, method)) as ApiClientError;
   err.detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : undefined;
   err.status = status;
   if (retryAfter && retryAfter > 0) err.retryAfter = retryAfter;
@@ -353,7 +369,49 @@ function attachApiError(
 export { getAccessTokenSync as getAccessToken, setAuthTokens, hydrateAuth, rehydrateAuth };
 
 /** Same-origin fetch with auth headers. Use for blobs/PDFs; JSON callers use `api()`. */
-export async function apiFetch(path: string, opts: RequestInit = {}, retryOn401 = true): Promise<Response> {
+export async function apiFetch(path: string, opts: ApiOptions = {}, retryOn401 = true): Promise<Response> {
+  const response = await send(path, opts, retryOn401);
+  if (response.ok) reportSuccess(path);
+  else {
+    const body = await response.clone().json().catch(() => ({}));
+    const requestId = response.headers.get('X-Request-ID') || undefined;
+    announce(attachApiError(body, response.status, undefined, requestId, path, requestMethod(opts)), path, opts);
+  }
+  return response;
+}
+
+function screenPath(): string {
+  return typeof window === 'undefined' ? '' : window.location?.pathname || '';
+}
+
+/** Pop up an HTTP failure. */
+function announce(err: ApiClientError, path: string, opts: ApiOptions) {
+  const detail = err.detail;
+  const code = detail && typeof detail === 'object' ? (detail as { code?: unknown }).code : detail;
+  reportFailure(
+    {
+      path,
+      method: requestMethod(opts),
+      status: err.status,
+      message: err.message,
+      code: typeof code === 'string' ? code : undefined,
+      reference: err.requestId,
+    },
+    opts.errorDialog,
+    screenPath(),
+  );
+}
+
+/** Pop up a request that got no answer, and return the error to throw. */
+function networkError(message: string, network: 'offline' | 'unreachable' | 'timeout', path: string, opts: ApiOptions): Error {
+  const method = requestMethod(opts);
+  const unsure = method !== 'GET' && method !== 'HEAD' && !isPublicAuthPath(path);
+  reportFailure({ path, method, network, message }, opts.errorDialog, screenPath());
+  return new Error(unsure ? `${message} We could not confirm that this was saved.` : message);
+}
+
+async function send(path: string, options: ApiOptions, retryOn401: boolean): Promise<Response> {
+  const { errorDialog: _ours, ...opts } = options;
   const publicAuth = isPublicAuthPath(path);
   if (typeof window !== 'undefined') await hydrateAuth();
   const token = typeof window !== 'undefined' && !publicAuth ? getAccessTokenSync() : null;
@@ -390,14 +448,15 @@ export async function apiFetch(path: string, opts: RequestInit = {}, retryOn401 
         throw aborted;
       }
       if (merged.timedOut()) {
-        throw new Error('The request timed out. Check your connection and try again.');
+        throw networkError('The request timed out. Check your connection and try again.', 'timeout', path, options);
       }
       const aborted = new DOMException('The operation was aborted.', 'AbortError');
       throw aborted;
     }
     const raw = err instanceof Error ? err.message : '';
     if (!raw || /failed to fetch|networkerror|load failed/i.test(raw)) {
-      throw new Error(unreachableApiMessage(path));
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      throw networkError(unreachableApiMessage(path), offline ? 'offline' : 'unreachable', path, options);
     }
     throw err;
   }
@@ -408,21 +467,21 @@ export async function apiFetch(path: string, opts: RequestInit = {}, retryOn401 
   if (response.status === 401 && retryOn401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
     const refreshed = await refreshSession();
     if (refreshed) {
-      return apiFetch(path, opts, false);
+      return send(path, options, false);
     }
-    clearSessionAndRedirect();
+    clearSessionAndRedirect(token ? 'session_expired' : undefined);
   }
 
   return response;
 }
 
-async function apiOnce(path: string, opts: RequestInit, retryOn401: boolean, getRetries: number): Promise<any> {
-  const response = await apiFetch(path, opts, retryOn401);
+async function apiOnce(path: string, opts: ApiOptions, retryOn401: boolean, getRetries: number): Promise<any> {
+  const response = await send(path, opts, retryOn401);
+  const method = requestMethod(opts);
   const body = await response.json().catch(() => ({}));
   const requestId = response.headers.get('X-Request-ID') || undefined;
   if (response.status === 429) {
     const retryAfter = parseRetryAfterHeader(response.headers.get('Retry-After'));
-    const method = requestMethod(opts);
     if (method === 'GET' && getRetries < GET_429_MAX_RETRIES) {
       const backoffKey = inflightKey(path);
       const untilExisting = getBackoffUntil.get(backoffKey) || 0;
@@ -438,14 +497,19 @@ async function apiOnce(path: string, opts: RequestInit, retryOn401: boolean, get
       }
       return apiOnce(path, opts, retryOn401, getRetries + 1);
     }
-    throw attachApiError(body, 429, retryAfter, requestId, path);
+    const limited = attachApiError(body, 429, retryAfter, requestId, path);
+    announce(limited, path, opts);
+    throw limited;
   }
   if (!response.ok) {
     if (response.status === 403 && body?.detail?.code === 'TILL_ONLY' && typeof window !== 'undefined') {
       noteTillOnlyResponse();
     }
-    throw attachApiError(body, response.status, undefined, requestId, path);
+    const failed = attachApiError(body, response.status, undefined, requestId, path, method);
+    announce(failed, path, opts);
+    throw failed;
   }
+  reportSuccess(path);
   if (!isGetLike(opts)) lastWriteAt = Date.now();
   if (typeof window !== 'undefined' && !isGetLike(opts) && !isPublicAuthPath(path)) {
     bumpLastActivity();
@@ -460,10 +524,10 @@ export function lastApiWriteAt(): number {
   return lastWriteAt;
 }
 
-export async function api(path: string, opts: RequestInit = {}, retryOn401 = true): Promise<any> {
+export async function api(path: string, opts: ApiOptions = {}, retryOn401 = true): Promise<any> {
   // Do not share in-flight GETs that the caller may abort (stale search / navigation).
   if (isGetLike(opts) && !opts.signal) {
-    const key = inflightKey(path);
+    const key = `${inflightKey(path)}::${String(opts.errorDialog)}`;
     const pending = inflightGets.get(key);
     if (pending) return pending;
     const run = apiOnce(path, opts, retryOn401, 0).finally(() => {
@@ -476,9 +540,10 @@ export async function api(path: string, opts: RequestInit = {}, retryOn401 = tru
 }
 
 /** Load a GET without failing sibling Promise.all calls (pages must not stay on Loading). */
-export async function apiOptional(path: string, opts: RequestInit = {}) {
+export async function apiOptional(path: string, opts: ApiOptions = {}) {
   try {
-    const body = await api(path, opts);
+    // The page carries on without this, so it is shown as a bar rather than a pop-up.
+    const body = await api(path, { errorDialog: 'banner', ...opts });
     return { ...body, error: null as string | null };
   } catch (err: unknown) {
     if (isAbortError(err)) {
