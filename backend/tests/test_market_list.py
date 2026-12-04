@@ -257,3 +257,39 @@ async def test_a_user_who_cannot_pay_is_told_so_and_can_receive_only(client, db_
     assert seller["id"] in aging
     assert (await ac.post(f"/api/v1/suppliers/{seller['id']}/payments", headers=admin, json=payment)).status_code == 200
     assert (await ac.get(f"/api/v1/suppliers/{seller['id']}", headers=admin)).json()["data"]["balance"] == 0
+
+
+async def test_market_list_prints_on_80mm_receipt_paper(client):
+    ac, seed = client
+    h = await _admin(ac, seed)
+    seller = (await ac.post("/api/v1/suppliers", headers=h, json={"name": "Makola Market"})).json()["data"]
+    po = (
+        await ac.post(
+            "/api/v1/purchasing/orders",
+            headers=h,
+            json={
+                "supplier_id": seller["id"],
+                "items": [{"product_id": seed["p1"].id, "quantity": 3, "unit_price": 7.5, "tax_rate": 0}],
+                "notes": "Market list: <fresh> only",
+            },
+        )
+    ).json()["data"]
+    url = f"/api/v1/purchasing/orders/{po['id']}/market-list"
+    slip = await ac.get(url, headers=h, params={"paper": " 80MM "})
+    assert slip.status_code == 200, slip.text
+    for part in ("size:80mm auto", "Makola Market", seed["p1"].name, "Qty 3", "Est price GHS 7.50", "Price paid ___", "GHS 22.50", "&lt;fresh&gt; only"):
+        assert part in slip.text, part
+    assert "<button" not in slip.text and "<table" not in slip.text
+    assert (await ac.get(url, headers=h)).text == (await ac.get(url, headers=h, params={"paper": "a4"})).text
+    for bad in ("", "a5", "58mm"):
+        assert (await ac.get(url, headers=h, params={"paper": bad})).status_code == 422, bad
+
+
+def test_receipt_printer_button_is_on_both_purchasing_screens():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    dash = root / "app" / "(dashboard)"
+    assert "on receipt printer`}" in (dash / "purchasing" / "MarketListPanel.tsx").read_text(encoding="utf-8")
+    assert 'aria-label="Print market list on receipt printer"' in (dash / "restaurant" / "purchasing" / "page.tsx").read_text(encoding="utf-8")
+    assert "market-list?paper=80mm" in (root / "lib" / "marketListSlip.ts").read_text(encoding="utf-8")
