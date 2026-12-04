@@ -63,6 +63,13 @@ export function unreachableApiMessage(path = ''): string {
   if (browserOffline && signingIn) {
     return 'You are offline, so sign-in cannot finish. Reconnect, then sign in again. A till that was already prepared can keep selling only while its saved session is still open.';
   }
+  // The restaurant and bakery tills are not the Point of Sale; name neither on their screens.
+  const deskTill = !signingIn && ['/restaurant/till', '/bakery'].includes(screenPath().replace(/\/+$/, ''));
+  if (deskTill) {
+    return browserOffline
+      ? 'You are offline. Reconnect to continue. A prepared till can keep selling from this device; other pages wait until the connection returns.'
+      : 'The server did not respond. Check the connection and try again. Sales kept on this till stay on this device until sync succeeds.';
+  }
   if (browserOffline) {
     return 'You are offline. Reconnect to continue. A prepared Point of Sale can keep selling from this device; other pages wait until the connection returns.';
   }
