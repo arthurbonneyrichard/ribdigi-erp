@@ -10,6 +10,7 @@ const tests = [
   'lib/connectivity.test.ts',
   'lib/csp.test.ts',
   'lib/errorAlerts.test.ts',
+  'lib/errorReports.test.ts',
   'lib/formatSession.test.ts',
   'lib/logoBackdrop.test.ts',
   'lib/posKiosk.test.ts',

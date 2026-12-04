@@ -602,6 +602,9 @@ api.include_router(platform_monitor_api_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
+from app import error_log_api as error_log_api_mod
+
+api.include_router(error_log_api_mod.router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)

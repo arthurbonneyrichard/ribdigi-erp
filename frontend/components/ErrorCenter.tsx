@@ -4,7 +4,8 @@
 
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { unreachableApiMessage } from '../lib/api';
+import { apiFetch, unreachableApiMessage } from '../lib/api';
+import { getAccessTokenSync } from '../lib/authStorage';
 import { probeApi } from '../lib/connectivity';
 import {
   CONNECTION_KEY,
@@ -16,11 +17,26 @@ import {
   leaveScreen,
   raiseNotice,
   sessionEndNotice,
+  setFailureRecorder,
   subscribeAlerts,
   type AlertState,
   type Notice,
 } from '../lib/errorAlerts';
+import { createReporter } from '../lib/errorReports';
+import { hydrateDeviceId } from '../lib/posOffline';
 import './error-center.css';
+
+let deviceId = '';
+const reporter = createReporter({
+  store: () => (typeof localStorage === 'undefined' ? null : localStorage),
+  tenant: () => (typeof window !== 'undefined' && getAccessTokenSync() ? localStorage.getItem('tenant') || '' : ''),
+  deviceId: () => deviceId,
+  send: async (reports) =>
+    (await apiFetch('/error-reports', { method: 'POST', body: JSON.stringify({ reports }), errorDialog: false })).status,
+});
+const sendReports = () => {
+  if (!isConnectionDown()) void reporter.flush();
+};
 
 const ICON: Record<Notice['severity'], string> = { critical: '!', error: '!', warning: '!', info: 'i', success: '✓' };
 
@@ -33,6 +49,22 @@ export default function ErrorCenter() {
   const currentKey = current?.key;
 
   useEffect(() => subscribeAlerts(setState), []);
+
+  useEffect(() => {
+    void hydrateDeviceId()
+      .then((id) => {
+        deviceId = id || '';
+      })
+      .catch(() => undefined);
+    let soon = 0;
+    setFailureRecorder((event) => {
+      if (!reporter.add(event)) return;
+      window.clearTimeout(soon);
+      soon = window.setTimeout(sendReports, 1500);
+    });
+    const timer = window.setInterval(sendReports, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const pathname = usePathname();
   const lastPath = useRef(pathname);
