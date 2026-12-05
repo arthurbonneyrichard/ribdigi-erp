@@ -22,6 +22,7 @@ const tests = [
   'lib/tableExport.test.ts',
   'lib/savedFilters.test.ts',
   'lib/industryNav.test.ts',
+  'lib/restaurantFloor.test.ts',
 ];
 
 try {
