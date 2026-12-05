@@ -1122,8 +1122,9 @@ export default function RestaurantPage() {
         const place = item.id === row.id ? latest : floorSpot(item, itemIndex);
         return { table_id: item.id, x: place.x, y: place.y };
       });
-      // The floor holds 40 tables; the one just moved is always among those saved.
-      places.sort((a, b) => Number(b.table_id === row.id) - Number(a.table_id === row.id));
+      // The floor holds 40 places: keep the table just moved, then those already placed by hand.
+      const rank = (id: string) => (id === row.id ? 2 : floorPlaces.some((place) => place.table_id === id) ? 1 : 0);
+      places.sort((a, b) => rank(b.table_id) - rank(a.table_id));
       void saveFloorPlaces(places.slice(0, 40));
     }
     target.addEventListener('pointermove', move);

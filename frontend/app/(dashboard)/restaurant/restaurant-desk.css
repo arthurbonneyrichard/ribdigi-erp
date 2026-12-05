@@ -266,7 +266,7 @@
 .main .rdesk .rd-floor-tools button{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 14px;border:1px solid var(--rd-line);border-radius:12px;background:var(--rd-panel);color:var(--rd-ink,inherit);font:700 16px var(--app-font);box-shadow:none}
 .main .rdesk .rd-floor-tools button:disabled{opacity:.45;cursor:default}
 .main .rdesk .rd-floor-tools input[type=range]{width:180px;min-height:44px;margin:0;padding:0;border:0;background:transparent;box-shadow:none;accent-color:var(--rd-brand)}
-/* The page entrance animation moves the page, which would trap a fixed full-screen floor inside it. */
+/* Guard: no page entrance movement while the floor covers the window. */
 .page-view:has(.rd-floor-panel.full){animation:none;transform:none}
 .main .rdesk .rd-floor-panel.full{position:fixed;inset:0;z-index:1200;margin:0;padding:16px;border-radius:0;display:flex;flex-direction:column;gap:10px;overflow:auto;background:var(--rd-panel);color:var(--rd-ink)}
 .main .rdesk .rd-floor-panel.full h3{margin:0}
