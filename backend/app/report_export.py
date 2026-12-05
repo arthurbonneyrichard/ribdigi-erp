@@ -9,6 +9,8 @@ from typing import Any
 
 from fastapi import HTTPException
 from openpyxl import Workbook
+
+from app.spreadsheet import is_formula_like, safe_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import accounting as accounting_svc
@@ -74,7 +76,7 @@ def _csv_cell(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, (list, dict)):
         return str(value)
-    return value
+    return safe_text(value)
 
 
 def _xlsx_cell(value: Any) -> Any:
@@ -123,6 +125,9 @@ def to_xlsx_sheets(
         ws.append(headers)
         for row in rows:
             ws.append([_xlsx_cell(row.get(k)) for k in headers])
+            for cell in ws[ws.max_row]:
+                if is_formula_like(cell.value):
+                    cell.data_type = "s"  # text, never a formula
     if first:
         # no sheets provided
         pass

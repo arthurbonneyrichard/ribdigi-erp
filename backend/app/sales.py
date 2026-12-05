@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row, lock_with_party
 from app.document_display import enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.tax import resolve_product_tax
@@ -677,6 +678,7 @@ async def post_sales_invoice(
     override_reason: str | None = None,
     credit_override_allowed: bool = False,
 ) -> m.SalesInvoice:
+    await lock_with_party(db, m.SalesInvoice, invoice_id, tenant_id, "customer_id")
     invoice = await get_invoice(db, tenant_id, invoice_id)
     await db.refresh(invoice, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if invoice.status != "draft":
@@ -924,6 +926,7 @@ async def cancel_sales_invoice(
     invoice_id: str,
     reason: str | None = None,
 ) -> m.SalesInvoice:
+    await lock_row(db, m.SalesInvoice, invoice_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     invoice = await get_invoice(db, tenant_id, invoice_id)
     if invoice.status != "draft":
@@ -963,6 +966,8 @@ async def record_customer_payment(
     currency: str | None = None,
     exchange_rate: float | None = None,
 ) -> m.CustomerPayment:
+    await lock_row(db, m.Party, customer_id, tenant_id)
+    await lock_row(db, m.SalesInvoice, sales_invoice_id, tenant_id)
     from app.expenses import normalize_expense_payment_method
 
     amount = money_json(amount)
@@ -1031,6 +1036,8 @@ async def record_customer_payment(
                     m.SalesInvoice.status.in_(list(SALES_INVOICE_OPEN)),
                 )
                 .order_by(m.SalesInvoice.due_date.asc(), m.SalesInvoice.posted_at.asc())
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
             )
         ).scalars().all()
         remaining = amount

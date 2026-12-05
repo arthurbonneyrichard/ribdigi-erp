@@ -186,18 +186,27 @@ export function TillReturnPanel({
             ...(line.tracks_serials ? { serials: picked[lineKey(line)] || [] } : {}),
           })),
           reason,
-          refund_method: refund,
+          // A walk-in gift card sale goes back onto the card; the server picks that.
+          refund_method: !receipt.customer_id && receipt.payment_method === 'gift_card' ? null : refund,
         }),
       });
       const done = r.data || {};
       const amount = Number(done.total_amount || refundTotal);
-      onDone({
-        message:
-          refund === 'store_credit'
-            ? `Return ${done.return_number} saved. ${money(amount)} added to the customer's store credit.`
-            : `Return ${done.return_number} saved. Refund ${money(amount)} — ${REFUND_LABELS[refund] || refund}.`,
-        session: done.session,
-      });
+      // Say what was really paid back: money still owed on the receipt is cancelled, not refunded.
+      const paidBack = Number(done.refunded_amount || 0);
+      const how = String(done.refund_payment_method || '');
+      const toCard = Number(done.gift_card_restored || 0);
+      let outcome: string;
+      if (toCard > 0 && paidBack - toCard > 0.004) {
+        outcome = `Refund ${money(paidBack - toCard)} — ${REFUND_LABELS[how] || how}. ${money(toCard)} went back onto the gift card.`;
+      } else if (paidBack > 0) {
+        const rest = amount - paidBack;
+        outcome = `Refund ${money(paidBack)} — ${how === 'gift_card' ? 'Back to the gift card' : REFUND_LABELS[how] || how}.`;
+        if (rest > 0.004) outcome += ` ${money(rest)} taken off what the customer owes.`;
+      } else {
+        outcome = `${money(amount)} taken off the customer's account. Do not hand out money.`;
+      }
+      onDone({ message: `Return ${done.return_number} saved. ${outcome}`, session: done.session });
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'The return could not be saved.');

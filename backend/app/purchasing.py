@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row, lock_with_party
 from app.document_display import document_item_label, enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.schemas import validate_webhook_url_value
@@ -528,6 +529,7 @@ async def cancel_purchase_order(
     po_id: str,
     reason: str | None = None,
 ) -> m.PurchaseOrder:
+    await lock_row(db, m.PurchaseOrder, po_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     po = await get_po(db, tenant_id, po_id)
     if po.status in {"received", "cancelled"}:
@@ -570,6 +572,7 @@ async def amend_purchase_order(
 
     Blocked after any receipt. Optional supplier notify fails closed (rollback amend).
     """
+    await lock_row(db, m.PurchaseOrder, po_id, tenant_id)
     from app import emailer
 
     reason_s = require_honest_narrative(reason, label="amend reason")
@@ -794,6 +797,7 @@ async def create_grn(
     notes: str | None = None,
     post_supplier_balance: bool = True,
 ) -> m.GoodsReceipt:
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
     if not items:
         raise HTTPException(status_code=400, detail="GRN requires at least one line item")
 
@@ -1079,6 +1083,9 @@ async def record_supplier_payment(
     currency: str | None = None,
     exchange_rate: float | None = None,
 ) -> m.SupplierPayment:
+    await lock_row(db, m.Party, supplier_id, tenant_id)
+    await lock_row(db, m.PurchaseInvoice, purchase_invoice_id, tenant_id)
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
     from app.expenses import normalize_expense_payment_method
 
     amount = money_json(amount)
@@ -1911,6 +1918,7 @@ async def cancel_purchase_return(
     return_id: str,
     reason: str | None = None,
 ) -> m.PurchaseReturn:
+    await lock_row(db, m.PurchaseReturn, return_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     ret = await get_purchase_return(db, tenant_id, return_id)
     if ret.status != "draft":
@@ -2045,6 +2053,7 @@ async def post_purchase_return(
     user_id: str,
     return_id: str,
 ) -> m.PurchaseReturn:
+    await lock_with_party(db, m.PurchaseReturn, return_id, tenant_id, "supplier_id")
     ret = await get_purchase_return(db, tenant_id, return_id)
     await db.refresh(ret, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if ret.status != "draft":
@@ -2435,6 +2444,8 @@ async def create_purchase_invoice(
     store_id: str | None = None,
     cost_centre_id: str | None = None,
 ) -> m.PurchaseInvoice:
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
+    await lock_row(db, m.GoodsReceipt, goods_receipt_id, tenant_id)
     if cost_centre_id:
         from app import cost_centres as cc_svc
 
@@ -2632,6 +2643,7 @@ async def approve_purchase_invoice(
     user_id: str,
     invoice_id: str,
 ) -> m.PurchaseInvoice:
+    await lock_with_party(db, m.PurchaseInvoice, invoice_id, tenant_id, "supplier_id")
     inv = await get_purchase_invoice(db, tenant_id, invoice_id)
     await db.refresh(inv, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if inv.status != "draft":
@@ -2711,6 +2723,7 @@ async def cancel_purchase_invoice(
     invoice_id: str,
     reason: str | None = None,
 ) -> m.PurchaseInvoice:
+    await lock_with_party(db, m.PurchaseInvoice, invoice_id, tenant_id, "supplier_id")
     inv = await get_purchase_invoice(db, tenant_id, invoice_id)
     if inv.status == "cancelled":
         return inv
