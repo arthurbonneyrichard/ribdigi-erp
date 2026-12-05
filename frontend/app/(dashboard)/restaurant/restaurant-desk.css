@@ -254,16 +254,37 @@
 .main .rdesk .rd-legend-item.is-occupied .sw{background:var(--rd-wait)}
 .main .rdesk .rd-legend-item.is-reserved .sw{background:#5B8DEF}
 .main .rdesk .rd-legend-item.is-held .sw{background:var(--rd-muted)}
-.main .rdesk .rest-floor-map.rd-floor{height:360px;margin:0;border:2px dashed var(--rd-line);border-radius:16px;background:
+.main .rdesk .rest-floor-map.rd-floor{height:640px;margin:0;touch-action:auto;border:2px dashed var(--rd-line);border-radius:16px;background:
   radial-gradient(circle,rgba(0,61,31,.08) 1px,transparent 1px) 0 0/22px 22px,var(--rd-bg)}
 .main .rdesk button.rest-floor-spot.rd-spot{
-  position:absolute;width:86px;height:86px;min-height:0;padding:0;border-radius:50%;border:4px solid var(--rd-brand);
+  --spot-w:calc(86px * var(--spot-scale,1));--spot-h:calc(86px * var(--spot-scale,1));position:absolute;width:var(--spot-w);height:var(--spot-h);min-height:0;padding:0;border-radius:50%;border:4px solid var(--rd-brand);
   background:var(--rd-panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;text-align:center;
   box-shadow:0 6px 16px rgba(0,61,31,.15);cursor:grab;touch-action:none
 }
-.main .rdesk button.rest-floor-spot.rd-spot.big{width:110px;height:76px;border-radius:22px}
-.main .rdesk button.rest-floor-spot.rd-spot strong{font-size:18px;font-family:var(--app-font)}
-.main .rdesk button.rest-floor-spot.rd-spot span{font-size:12px;color:var(--rd-muted);font-weight:700}
+.main .rdesk button.rest-floor-spot.rd-spot.big{--spot-w:calc(110px * var(--spot-scale,1));--spot-h:calc(76px * var(--spot-scale,1));border-radius:calc(22px * var(--spot-scale,1))}
+.main .rdesk button.rest-floor-spot.rd-spot.compact{border-width:3px;overflow:hidden}
+.main .rdesk button.rest-floor-spot.rd-spot.compact span{display:none}
+.main .rdesk .rd-floor-size{display:inline-flex;align-items:center;gap:8px}
+.main .rdesk .rd-floor-size b{font-size:13px;color:var(--rd-muted);min-width:46px}
+.main .rdesk .rd-floor-panel .rd-panel-head,.main .rdesk .rd-floor-panel.full .rd-panel-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.main .rdesk .rd-floor-tools{display:flex;align-items:center;gap:8px 22px;flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap}
+.main .rdesk .rd-floor-tools button{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 14px;border:1px solid var(--rd-line);border-radius:12px;background:var(--rd-panel);color:var(--rd-ink,inherit);font:700 16px var(--app-font);box-shadow:none}
+.main .rdesk .rd-floor-tools button:disabled{opacity:.45;cursor:default}
+.main .rdesk .rd-floor-tools input[type=range]{width:130px;min-height:44px;margin:0;padding:0;border:0;background:transparent;box-shadow:none;accent-color:var(--rd-brand)}
+/* Guard: no page entrance movement while the floor covers the window. */
+.page-view:has(.rd-floor-panel.full){animation:none;transform:none}
+.main .rdesk .rd-floor-panel.full{position:fixed;inset:0;z-index:1200;margin:0;padding:16px;border-radius:0;display:flex;flex-direction:column;gap:10px;overflow:auto;background:var(--rd-panel);color:var(--rd-ink)}
+.main .rdesk .rd-floor-panel.full h3{margin:0}
+.main .rdesk .rd-floor-panel.full .rest-floor-map.rd-floor{height:auto;min-height:420px}
+/* A narrow screen scrolls across the room instead of squeezing the tables on top of each other. */
+.main .rdesk .rd-floor-scroll{overflow-x:auto;overscroll-behavior-x:contain;min-width:0}
+.main .rdesk .rd-floor-scroll .rest-floor-map.rd-floor{min-width:700px}
+.main .rdesk .rd-floor-panel.full .rd-floor-scroll{flex:1 0 auto;display:flex}
+.main .rdesk .rd-floor-panel.full .rd-floor-scroll .rest-floor-map.rd-floor{flex:1 0 700px}
+.main .rdesk .rd-floor-note{margin:0;font-weight:700;color:#B42318}
+@media (max-width:640px){.main .rdesk .rd-floor-tools{width:100%;gap:8px}.main .rdesk .rd-floor-size{display:flex;flex-wrap:wrap;width:100%}.main .rdesk .rd-floor-tools input[type=range]{flex:1 1 60px;width:auto;min-width:0}.main .rdesk .rd-floor-tools .rd-floor-full{flex:1 1 100%}}
+.main .rdesk button.rest-floor-spot.rd-spot strong{font-size:max(11px,calc(18px * var(--spot-scale,1)));font-family:var(--app-font)}
+.main .rdesk button.rest-floor-spot.rd-spot span{font-size:max(10px,calc(12px * var(--spot-scale,1)));color:var(--rd-muted);font-weight:700}
 .main .rdesk button.rest-floor-spot.rd-spot.is-occupied{border-color:var(--rd-wait);background:var(--rd-wait-tint)}
 .main .rdesk button.rest-floor-spot.rd-spot.is-reserved{border-color:#5B8DEF}
 .main .rdesk button.rest-floor-spot.rd-spot.is-held{border-color:var(--rd-muted);border-style:dashed}
@@ -1082,3 +1103,11 @@
 .main .rdesk .rd-card-line span{min-width:0;overflow-wrap:anywhere}
 .main .rdesk .rd-card-more{color:var(--rd-muted);font-size:13px}
 @media (max-width:700px){.main .rdesk .rd-ticket{border-radius:22px}}
+/* Narrow phones: Print drops to its own line and long tab rows scroll, so neither is cut off. */
+@media (max-width:480px){
+  .main .rdesk.rd-dayclose .rd-head-actions{flex-wrap:wrap}
+}
+@media (max-width:700px){
+  .main .rdesk .rd-tabs{max-width:100%;overflow-x:auto}
+  .main .rdesk .rd-tabs button{flex:0 0 auto;white-space:nowrap}
+}

@@ -976,6 +976,79 @@ async def test_store_scoped_user_cannot_see_another_store_table(client, db_sessi
     assert all(row["code"] != "A1" for row in listed.json()["data"])
 
 
+async def test_store_scoped_floor_save_keeps_other_stores_places(client, db_session):
+    ac, seed = client
+    await set_tenant_industry(db_session, seed["t1"], "restaurant")
+    admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
+    stores = {}
+    for code in ("FA", "FB"):
+        made = await ac.post("/api/v1/stores", json={"name": f"Floor {code}", "code": code}, headers=admin)
+        assert made.status_code == 200, made.text
+        stores[code] = made.json()["data"]["id"]
+    tables = {}
+    for code, store_id in (("FA1", stores["FA"]), ("FB1", stores["FB"]), ("ANY1", None)):
+        made = await ac.post(
+            "/api/v1/restaurant/tables", json={"code": code, "name": code, "store_id": store_id}, headers=admin
+        )
+        assert made.status_code == 200, made.text
+        tables[code] = made.json()["data"]["id"]
+    everything = [{"table_id": table_id, "x": 10 * n, "y": 10} for n, table_id in enumerate(tables.values(), 1)]
+    saved = await ac.put("/api/v1/restaurant/floor-places", headers=admin, json={"places": everything})
+    assert saved.status_code == 200, saved.text
+    cashier = (
+        await db_session.execute(select(m.User).where(m.User.email == "cashier@alpha.example.com"))
+    ).scalar_one()
+    db_session.add(
+        m.UserStoreMembership(tenant_id=seed["t1"].id, user_id=cashier.id, store_id=stores["FB"], is_active=True)
+    )
+    await db_session.commit()
+    scoped = await auth_headers(ac, email="cashier@alpha.example.com", tenant_slug="alpha")
+
+    seen = await ac.get("/api/v1/restaurant/floor-places", headers=scoped)
+    assert seen.status_code == 200, seen.text
+    assert [row["table_id"] for row in seen.json()["data"]] == [tables["FB1"]]
+    for hidden in ("FA1", "ANY1"):
+        refused = await ac.put(
+            "/api/v1/restaurant/floor-places",
+            headers=scoped,
+            json={"places": [{"table_id": tables[hidden], "x": 90, "y": 90}]},
+        )
+        assert refused.status_code == 404, refused.text
+
+    async def admin_places():
+        listed = await ac.get("/api/v1/restaurant/floor-places", headers=admin)
+        assert listed.status_code == 200, listed.text
+        return {row["table_id"]: (row["x"], row["y"]) for row in listed.json()["data"]}
+
+    moved = await ac.put(
+        "/api/v1/restaurant/floor-places",
+        headers=scoped,
+        json={"places": [{"table_id": tables["FB1"], "x": 55, "y": 66}]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert [row["table_id"] for row in moved.json()["data"]] == [tables["FB1"]]
+    assert await admin_places() == {tables["FA1"]: (10, 10), tables["FB1"]: (55, 66), tables["ANY1"]: (30, 10)}
+    cleared = await ac.put("/api/v1/restaurant/floor-places", headers=scoped, json={"places": []})
+    assert cleared.status_code == 200, cleared.text
+    assert await admin_places() == {tables["FA1"]: (10, 10), tables["ANY1"]: (30, 10)}
+
+
+async def test_restaurant_floor_holds_many_tables(client, db_session):
+    ac, seed = client
+    await set_tenant_industry(db_session, seed["t1"], "restaurant")
+    admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
+    places = []
+    for number in range(45):
+        made = await ac.post("/api/v1/restaurant/tables", json={"code": f"M{number}", "name": f"Many {number}"}, headers=admin)
+        assert made.status_code == 200, made.text
+        places.append({"table_id": made.json()["data"]["id"], "x": number, "y": 5})
+    saved = await ac.put("/api/v1/restaurant/floor-places", headers=admin, json={"places": places})
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["data"]) == 45
+    too_many = await ac.put("/api/v1/restaurant/floor-places", headers=admin, json={"places": places * 5})
+    assert too_many.status_code == 422, too_many.text
+
+
 async def test_fmcg_pack_conversion_and_expired_lot_block(client, db_session):
     ac, seed = client
     await set_tenant_industry(db_session, seed["t1"], "fmcg")
