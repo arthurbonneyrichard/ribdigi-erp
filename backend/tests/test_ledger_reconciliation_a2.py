@@ -319,6 +319,131 @@ async def test_concurrent_duplicate_pos_sale_posts_once(client, db_session):
     assert n == 1, f"concurrent duplicates posted {n} POS journals"
 
 
+@_needs_pg
+@pytest.mark.asyncio
+async def test_concurrent_distinct_pos_sales_never_oversell(client, db_session):
+    ac, seed = client
+    headers = await _admin(ac, seed)
+    tenant_id = seed["t1"].id
+    pid = await _product(ac, headers, db_session, seed)
+    await ac.post("/api/v1/inventory/stock-in", headers=headers, json={"product_id": pid, "quantity": 10})
+    await ac.get("/api/v1/accounting/accounts", headers=headers)
+    await db_session.rollback()
+    start = float((await db_session.execute(select(m.Product.stock_qty).where(m.Product.id == pid)
+                   .execution_options(populate_existing=True))).scalar_one())
+    sess = await ac.post("/api/v1/pos/sessions/open", headers=headers, json={"opening_cash": 50})
+    if sess.status_code != 200:
+        pytest.skip(f"POS not available: {sess.text[:120]}")
+    def body(i):
+        return {"payment_method": "cash", "client_request_id": f"load-{i:04d}",
+                "items": [{"product_id": pid, "quantity": 3, "unit_price": 10}]}
+    results = await asyncio.gather(*[ac.post("/api/v1/pos/sales", headers=headers, json=body(i)) for i in range(12)],
+                                   return_exceptions=True)
+    bad = [r for r in results if isinstance(r, Exception) or r.status_code >= 500]
+    assert not bad, [(getattr(r, "status_code", r), getattr(r, "text", "")[:150]) for r in bad]
+    ok = [r for r in results if r.status_code == 200]
+    assert len(ok) <= int(start // 3), f"{len(ok)} sales of 3 accepted against stock of {start}"
+    await db_session.rollback()
+    stock = (await db_session.execute(select(m.Product.stock_qty).where(m.Product.id == pid)
+             .execution_options(populate_existing=True))).scalar_one()
+    assert float(stock) >= 0 and abs(float(stock) - (start - 3 * len(ok))) < 1e-6
+    await _assert_books_reconcile(db_session, tenant_id)
+
+
+@_needs_pg
+@pytest.mark.asyncio
+async def test_concurrent_customer_payments_never_overpay(client, db_session):
+    ac, seed = client
+    headers = await _admin(ac, seed)
+    tenant_id = seed["t1"].id
+    pid = await _product(ac, headers, db_session, seed)
+    await ac.post("/api/v1/inventory/stock-in", headers=headers, json={"product_id": pid, "quantity": 40})
+    await ac.get("/api/v1/accounting/accounts", headers=headers)
+    cid = (await ac.post("/api/v1/customers", headers=headers,
+                         json={"name": "Pay Race", "credit_limit": 100000})).json()["data"]["id"]
+    iid = (await ac.post("/api/v1/sales/invoices", headers=headers, json={
+        "customer_id": cid, "items": [{"product_id": pid, "quantity": 10, "unit_price": 10}]})).json()["data"]["id"]
+    assert (await ac.post(f"/api/v1/sales/invoices/{iid}/post", headers=headers)).status_code == 200
+    body = {"customer_id": cid, "amount": 40, "payment_method": "cash", "sales_invoice_id": iid}
+    results = await asyncio.gather(
+        *[ac.post(f"/api/v1/customers/{cid}/payments", headers=headers, json=body) for _ in range(5)],
+        return_exceptions=True)
+    seen = [(getattr(r, "status_code", r), getattr(r, "text", "")[:150]) for r in results]
+    assert all(not isinstance(r, Exception) and r.status_code in (200, 409) for r in results), seen
+    assert sum(r.status_code == 200 for r in results) == 2, seen  # 40 + 40 fit into 100, a third does not
+    await db_session.rollback()
+    inv = (await db_session.execute(select(m.SalesInvoice).where(m.SalesInvoice.id == iid)
+           .execution_options(populate_existing=True))).scalar_one()
+    assert abs(float(inv.paid_amount) - 80) < 0.01
+    assert abs(await _party_balance_sum(db_session, tenant_id, "customer") - Decimal("20")) < Decimal("0.01")
+    await _assert_books_reconcile(db_session, tenant_id)
+
+
+@_needs_pg
+@pytest.mark.asyncio
+async def test_concurrent_supplier_payments_never_overpay(client, db_session):
+    ac, seed = client
+    headers = await _admin(ac, seed)
+    tenant_id = seed["t1"].id
+    pid = await _product(ac, headers, db_session, seed)
+    await ac.get("/api/v1/accounting/accounts", headers=headers)
+    sid = (await ac.post("/api/v1/suppliers", headers=headers, json={"name": "Pay Race Supplier"})).json()["data"]["id"]
+    po = (await ac.post("/api/v1/purchasing/orders", headers=headers, json={
+        "supplier_id": sid, "items": [{"product_id": pid, "quantity": 10, "unit_price": 10}]})).json()["data"]
+    await ac.post(f"/api/v1/purchasing/orders/{po['id']}/issue", headers=headers)
+    grn = await ac.post("/api/v1/purchasing/grn", headers=headers, json={
+        "purchase_order_id": po["id"],
+        "items": [{"po_item_id": po["items"][0]["id"], "received_qty": 10, "accepted_qty": 10}]})
+    assert grn.status_code == 200, grn.text
+    pi = await ac.post("/api/v1/purchasing/invoices", headers=headers, json={
+        "supplier_id": sid, "goods_receipt_id": grn.json()["data"]["id"], "supplier_invoice_number": "RACE-1"})
+    assert pi.status_code == 200, pi.text
+    bill = pi.json()["data"]["id"]
+    assert (await ac.post(f"/api/v1/purchasing/invoices/{bill}/approve", headers=headers)).status_code == 200
+    body = {"supplier_id": sid, "amount": 40, "payment_method": "cash", "purchase_invoice_id": bill}
+    results = await asyncio.gather(
+        *[ac.post(f"/api/v1/suppliers/{sid}/payments", headers=headers, json=body) for _ in range(5)],
+        return_exceptions=True)
+    seen = [(getattr(r, "status_code", r), getattr(r, "text", "")[:150]) for r in results]
+    assert all(not isinstance(r, Exception) and r.status_code in (200, 409) for r in results), seen
+    assert sum(r.status_code == 200 for r in results) == 2, seen
+    await db_session.rollback()
+    row = (await db_session.execute(select(m.PurchaseInvoice).where(m.PurchaseInvoice.id == bill)
+           .execution_options(populate_existing=True))).scalar_one()
+    assert abs(float(row.paid_amount) - 80) < 0.01
+    assert abs(await _party_balance_sum(db_session, tenant_id, "supplier") - Decimal("20")) < Decimal("0.01")
+    await _assert_books_reconcile(db_session, tenant_id)
+
+
+@_needs_pg
+@pytest.mark.asyncio
+async def test_concurrent_webhooks_and_desk_payment_settle_an_invoice_once(client, db_session):
+    from tests.test_customer_portal_p1 import _hook, _setup_paying_shopper
+
+    ac, seed = client
+    preview, admin, sh, cid, inv = await _setup_paying_shopper(ac, db_session, seed)
+    start = await ac.post(f"/api/v1/storefront/account/invoices/{inv['id']}/pay?preview_token={preview}", headers=sh)
+    ref = start.json()["data"]["reference"]
+    hooks = [_hook(preview, ref, 30, f"evt_race_{i}") for i in range(4)]
+    desk = ac.post(f"/api/v1/customers/{cid}/payments", headers=admin, json={
+        "customer_id": cid, "amount": 30, "payment_method": "cash", "sales_invoice_id": inv["id"]})
+    results = await asyncio.gather(*[ac.post(u, content=b, headers=h) for u, b, h in hooks], desk,
+                                   return_exceptions=True)
+    seen = [(getattr(r, "status_code", r), getattr(r, "text", "")[:150]) for r in results]
+    assert all(not isinstance(r, Exception) and r.status_code in (200, 409) for r in results), seen
+    await db_session.rollback()
+    payments = (await db_session.execute(select(m.CustomerPayment).where(
+        m.CustomerPayment.customer_id == cid))).scalars().all()
+    assert len(payments) == 1, seen
+    row = (await db_session.execute(select(m.SalesInvoice).where(m.SalesInvoice.id == inv["id"])
+           .execution_options(populate_existing=True))).scalar_one()
+    assert abs(float(row.paid_amount) - 30) < 0.01
+    portal = (await db_session.execute(select(m.PortalInvoicePayment).where(
+        m.PortalInvoicePayment.reference == ref).execution_options(populate_existing=True))).scalar_one()
+    assert portal.status == ("paid" if payments[0].reference == ref else "void")
+    await _assert_books_reconcile(db_session, seed["t1"].id)
+
+
 @pytest.mark.asyncio
 async def test_checker_detects_tampered_balance_and_unbalanced_entry(client, db_session):
     """The reconciliation helper itself must fail when the books are wrong."""

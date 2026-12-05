@@ -1117,6 +1117,7 @@ async def record_supplier_payment(
 
     if purchase_invoice_id:
         inv = await get_purchase_invoice(db, tenant_id, purchase_invoice_id)
+        await db.refresh(inv)  # a caller may have read it before the lock above
         if inv.supplier_id != supplier_id:
             raise HTTPException(status_code=400, detail="Invoice does not belong to this supplier")
         if inv.status not in PURCHASE_INVOICE_OPEN and inv.status != "draft":
@@ -1150,10 +1151,12 @@ async def record_supplier_payment(
             invoice_allocations.append((inv, amount, 0.0))
         if inv.purchase_order_id:
             po = await get_po(db, tenant_id, inv.purchase_order_id)
+            await db.refresh(po)
             settlement = invoice_allocations[0][1]
             po_allocations.append((po, settlement))
     elif purchase_order_id:
         po = await get_po(db, tenant_id, purchase_order_id)
+        await db.refresh(po)
         if po.supplier_id != supplier_id:
             raise HTTPException(status_code=400, detail="PO does not belong to this supplier")
         open_invs = (
@@ -1165,6 +1168,7 @@ async def record_supplier_payment(
                     m.PurchaseInvoice.status.in_(list(PURCHASE_INVOICE_OPEN)),
                 )
                 .order_by(m.PurchaseInvoice.due_date.asc(), m.PurchaseInvoice.created_at.asc())
+                .execution_options(populate_existing=True)
             )
         ).scalars().all()
         remaining = amount
