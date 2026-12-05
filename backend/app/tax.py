@@ -1228,9 +1228,10 @@ async def tax_filing_pack(
             net_share, tax_share = shares.get(po.id, (1.0, 1.0))
             tax = money_json(round(float(po.tax_amount or 0) * tax_share, 2))
             net = money_json(round(float(po.subtotal or 0) * net_share, 2))
-            gross = money_json(
-                po.total_amount or 0 if po.status == "received" else round(net + tax, 2)
-            )
+            if po.status == "received":
+                gross = money_json(round(money_json(po.total_amount or 0), 2))
+            else:
+                gross = money_json(round(net + tax, 2))
             input_tax += tax
             taxable_inputs += net
             input_schedule.append(
@@ -1242,7 +1243,7 @@ async def tax_filing_pack(
                     "document_date": po.created_at,
                     "net_amount": money_json(round(net, 2)),
                     "tax_amount": money_json(round(tax, 2)),
-                    "gross_amount": money_json(round(gross, 2)),
+                    "gross_amount": gross,
                     "party_id": po.supplier_id,
                 }
             )
