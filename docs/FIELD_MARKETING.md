@@ -63,7 +63,7 @@ username the owner gave them.
 ## Operations
 
 - Migration `20261205_0270` (parent `20261203_0252`). Other unmerged branches also add migrations on
-  or after that parent (portal 0253/0254, enterprise 0260–0263): whichever merges second must
+  or after that parent (portal 0253/0254, enterprise 0260–0263, error log 0280): whichever merges second must
   re-point its `down_revision`, then check `alembic heads` shows one head.
 - Run `alembic upgrade head`, then restart the API, `celery_worker` and `celery_beat`.
 - Job `scan_field_marketing` runs every 15 minutes: closes forgotten check-ins, sends follow-up,

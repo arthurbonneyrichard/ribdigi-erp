@@ -6,7 +6,7 @@ Revises: 20261203_0252
 Create Date: 2026-12-05
 
 Other branches hold unmerged migrations on the same parent (portal 0253/0254, enterprise
-0260-0263). Whichever merges second must re-point its down_revision.
+0260-0263, error log 0280). Whichever merges second must re-point its down_revision.
 """
 
 from __future__ import annotations
