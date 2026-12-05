@@ -623,6 +623,31 @@ async def tax_report(
     }
 
 
+async def _received_shares(db: AsyncSession, po_ids: list[str]) -> dict[str, tuple[float, float]]:
+    """(share of net, share of tax) that has arrived, per part-delivered purchase order."""
+    if not po_ids:
+        return {}
+    rows = (
+        await db.execute(select(m.PurchaseOrderItem).where(m.PurchaseOrderItem.purchase_order_id.in_(po_ids)))
+    ).scalars().all()
+    sums: dict[str, list[float]] = {po_id: [0.0, 0.0, 0.0, 0.0] for po_id in po_ids}
+    for item in rows:
+        ordered = float(item.quantity or 0)
+        arrived = min(float(item.received_qty or 0) / ordered, 1.0) if ordered > 0 else 0.0
+        value = float(item.line_total or 0)
+        taxed = value * float(item.tax_rate or 0)
+        total = sums[item.purchase_order_id]
+        total[0] += value * arrived
+        total[1] += value
+        total[2] += taxed * arrived
+        total[3] += taxed
+    out: dict[str, tuple[float, float]] = {}
+    for po_id, (net_in, net_all, tax_in, tax_all) in sums.items():
+        net_share = net_in / net_all if net_all else 0.0
+        out[po_id] = (net_share, tax_in / tax_all if tax_all else net_share)
+    return out
+
+
 async def tax_filing_pack(
     db: AsyncSession,
     tenant_id: str,
@@ -1185,7 +1210,8 @@ async def tax_filing_pack(
         input_source = "purchase_orders"
         po_stmt = select(m.PurchaseOrder).where(
             m.PurchaseOrder.tenant_id == tenant_id,
-            m.PurchaseOrder.status.in_(["received", "partial", "sent", "closed"]),
+            # Only goods that have arrived can be claimed: an order merely sent to a supplier cannot.
+            m.PurchaseOrder.status.in_(["received", "partially_received"]),
         )
         if from_date:
             po_stmt = po_stmt.where(m.PurchaseOrder.created_at >= from_date)
@@ -1197,9 +1223,14 @@ async def tax_filing_pack(
             else:
                 po_stmt = po_stmt.where(m.PurchaseOrder.warehouse_id.in_(warehouse_ids))
         orders = (await db.execute(po_stmt)).scalars().all()
+        shares = await _received_shares(db, [po.id for po in orders if po.status == "partially_received"])
         for po in orders:
-            tax = money_json(po.tax_amount or 0)
-            net = money_json(po.subtotal or 0)
+            net_share, tax_share = shares.get(po.id, (1.0, 1.0))
+            tax = money_json(round(float(po.tax_amount or 0) * tax_share, 2))
+            net = money_json(round(float(po.subtotal or 0) * net_share, 2))
+            gross = money_json(
+                po.total_amount or 0 if po.status == "received" else round(net + tax, 2)
+            )
             input_tax += tax
             taxable_inputs += net
             input_schedule.append(
@@ -1211,7 +1242,7 @@ async def tax_filing_pack(
                     "document_date": po.created_at,
                     "net_amount": money_json(round(net, 2)),
                     "tax_amount": money_json(round(tax, 2)),
-                    "gross_amount": money_json(round(money_json(po.total_amount or 0), 2)),
+                    "gross_amount": money_json(round(gross, 2)),
                     "party_id": po.supplier_id,
                 }
             )
