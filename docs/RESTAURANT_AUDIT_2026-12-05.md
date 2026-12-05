@@ -39,6 +39,8 @@ Related documents: `docs/INDUSTRY_ARCHITECTURE_AND_RELEASES.md` (boundaries, per
 | End-of-day Print button cut off on a narrow phone | could not print from a phone | checked on phone width |
 | Expenses tab row cut off on a phone | tab unreachable | checked on phone width |
 | Manager opening Staff by address saw a bare error | confusing | checked in browser |
+| Help page said a bill is paid one way (the till splits bills and payments); the order editor pointed to a till credit option that does not exist | staff told the wrong thing | help checked in browser |
+| A happy-hour price appeared only after sending, with nothing on the unsent ticket | cashier could quote the menu price | `tests/test_restaurant_till_happy_note.py`, checked in browser |
 | `opentelemetry-api` 1.46.0 broke every request under the pinned FastAPI | a rebuild could take the API down | pinned to 1.45.3 |
 | No guard against one industry breaking another | | isolation tests, menu snapshot, per-industry CI, release gate, safe rollback |
 
@@ -46,11 +48,27 @@ The videos were filmed on the live code, so they do not show these fixes. R40 sh
 
 ## Test results
 
-| Check | Result |
+Backend suite on the final code (commit `6b2bb3d3a8`): **4,318 passed, 0 failed, 5 skipped** (1,112 test files, 55 minutes). An earlier run found 2 failures caused by the first version of the VAT fix (a rounding-style source check); the code was changed, the tests were not.
+
+| Industry (its own test files, from `ops/industry/industries.json`) | Files | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- |
+| Retail | 49 | 213 | 0 | 0 |
+| Wholesale | 4 | 13 | 0 | 0 |
+| Pharmacy | 2 | 8 | 0 | 0 |
+| Restaurant | 22 | 222 | 0 | 0 |
+| Hotel | 11 | 187 | 0 | 0 |
+| Bakery | 9 | 76 | 0 | 0 |
+| FMCG | 24 | 256 | 0 | 0 |
+| Gym | 15 | 78 | 0 | 0 |
+| HRM | 31 | 120 | 0 | 0 |
+| Shared set run with every industry (isolation, ledger, backup) | 7 | 64 | 0 | 3 |
+
+The remaining files are general tests of the shared back office; they ran in the same full run.
+
+| Other check | Result |
 | --- | --- |
-| Full backend suite on the branch | 4,314 passed, 2 failed, 5 skipped. Both failures were source checks on rounding style in `tax.py`, caused by the VAT fix. The code was changed (tests untouched) and the tax, isolation and ledger tests rerun: 82 passed, 3 skipped. The whole suite was not run again after that last change |
-| Web tests and type check | 67 of 67 passed, type check clean (before the one-rule CSS change) |
-| Industries | every industry's test files are part of the full run; neither failing file belongs to an industry list |
+| Web tests and type check, final code | 67 of 67 passed, type check clean |
+| Web production build, final web code | built; happy-hour note and help text checked in the browser, no page errors |
 | Browser walk, live code | 37 screens at desktop, laptop, tablet and phone widths: 148 loads, no console errors or failed API calls for the owner |
 | Staff roles, live code | waiter, cashier and kitchen saw only their pages; manager pages worked |
 | Print drill, live code, real till agent, stand-in network printers | 7 of 7: kitchen and bar tickets split correctly; receipt with change; no second copy on repeat; reprint marked; printer off fails the job and keeps the payment; retry prints once |
@@ -60,14 +78,21 @@ The videos were filmed on the live code, so they do not show these fixes. R40 sh
 ## Seen, not changed
 
 * Faults already fixed in open PR #318 (till "Open bills" cut off and a blank search button on phones) are still on the live site.
-* Branches page offers "Create store" to a manager who may only read.
-* A happy-hour price appears only after the order is sent; the unsent ticket shows the menu price.
+* Branches page offers "Create store" to a manager who may only read. Left because the page is shared by every industry; the server refuses the action.
+* On a till with no receipt printer, every payment shows a "Printer unavailable" card over the change amount. Turning off automatic printing for that till (Printers) stops it. Left because the card is shared by every desk's till.
+* The unsent ticket's total still shows menu prices during a happy hour; it now carries a note. A happy hour that starts or ends while the till is idle updates at the next refresh.
 * Extras, set meals, happy hours and discounts sit in the "full order editor", reached through an order's "More details". The discount controls are crowded.
 * VAT from supplier orders is dated by the order, not the delivery; and if any supplier bill exists in the period, orders and market runs without a bill are not counted. An accountant should confirm the rule.
 
 ## Isolation and deployment
 
 Industries are **not** separately deployable: one backend, one web app, one Compose file. What the branch adds is detection and control inside that single deployment. See `INDUSTRY_ARCHITECTURE_AND_RELEASES.md` for shared-component risks. Branch protection requiring the release gate is not switched on.
+
+## After release
+
+The VAT correction applies to every industry and to past periods: re-running an old period that relied on supplier orders can give a different input VAT. Tell anyone who has already filed from it. The figure shown in R33 is unaffected (every order counted there had been delivered).
+
+The November tutorial folder (`Tutorials\Restaurant`) is outdated but has been kept; replace any published copies.
 
 ## Open before "market-ready"
 
