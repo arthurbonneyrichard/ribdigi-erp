@@ -1200,25 +1200,21 @@ def _stored_floor_places(tenant: m.Tenant) -> list[dict]:
     return kept
 
 
-async def list_floor_places(db: AsyncSession, tenant_id: str) -> list[dict]:
+async def list_floor_places(db: AsyncSession, tenant_id: str, user_id: str | None = None) -> list[dict]:
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
-    active = set(
-        (
-            await db.execute(
-                select(m.RestaurantTable.id).where(
-                    m.RestaurantTable.tenant_id == tenant.id,
-                    m.RestaurantTable.is_active.is_(True),
-                )
-            )
-        ).scalars()
-    )
-    return [place for place in _stored_floor_places(tenant) if place["table_id"] in active]
+    visible = {table.id for table in await list_tables(db, tenant.id, user_id)}
+    return [place for place in _stored_floor_places(tenant) if place["table_id"] in visible]
 
 
-async def replace_floor_places(db: AsyncSession, tenant_id: str, places: list) -> list[dict]:
+async def replace_floor_places(
+    db: AsyncSession, tenant_id: str, places: list, user_id: str | None = None
+) -> list[dict]:
+    """Replace the places of the tables this person can see; other stores' places stay as they are."""
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
-    if len(places) > 40:
-        raise HTTPException(status_code=422, detail="Keep 40 tables on the floor or fewer.")
+    if len(places) > 200:
+        raise HTTPException(status_code=422, detail="Keep 200 tables on the floor or fewer.")
+    visible = {table.id for table in await list_tables(db, tenant.id, user_id)}
+    active = {table.id for table in await list_tables(db, tenant.id)}
     cleaned: list[dict] = []
     seen: set[str] = set()
     for place in places:
@@ -1229,16 +1225,15 @@ async def replace_floor_places(db: AsyncSession, tenant_id: str, places: list) -
         y = int(place.y)
         if x < 0 or x > 100 or y < 0 or y > 100:
             raise HTTPException(status_code=422, detail="Place the table on the floor.")
-        table = await db.get(m.RestaurantTable, table_id)
-        if table is None or table.tenant_id != tenant.id or not table.is_active:
+        if table_id not in visible:
             raise HTTPException(status_code=404, detail="Table not found")
-        if table.id in seen:
-            raise HTTPException(status_code=422, detail="Table is already on the floor.")
-        seen.add(table.id)
-        cleaned.append({"table_id": table.id, "x": x, "y": y})
+        seen.add(table_id)
+        cleaned.append({"table_id": table_id, "x": x, "y": y})
+    hidden = active - visible
+    kept = [place for place in _stored_floor_places(tenant) if place["table_id"] in hidden]
     data = dict(tenant.document_numbering) if isinstance(tenant.document_numbering, dict) else {}
-    if cleaned:
-        data[FLOOR_KEY] = cleaned
+    if kept or cleaned:
+        data[FLOOR_KEY] = kept + cleaned
     else:
         data.pop(FLOOR_KEY, None)
     tenant.document_numbering = data
@@ -2785,6 +2780,16 @@ def happy_hour_for(tenant: m.Tenant | None, product_id: str, when: datetime | No
         if _rule_running(rule, now) and (best is None or float(rule.get("percent") or 0) > float(best.get("percent") or 0)):
             best = rule
     return best
+
+
+def happy_hours_running(tenant: m.Tenant | None, when: datetime | None = None) -> list[dict]:
+    """Discounts running now, so the till can say so before a dish is sent."""
+    now = when or _local_now(tenant)
+    return [
+        {"name": r.get("name"), "percent": float(r.get("percent") or 0), "product_ids": list(r.get("product_ids") or [])}
+        for r in _stored_happy_hours(tenant)
+        if _rule_running(r, now)
+    ]
 
 
 async def list_happy_hours(db: AsyncSession, tenant_id: str) -> dict:
