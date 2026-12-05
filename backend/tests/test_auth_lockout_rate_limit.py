@@ -23,7 +23,7 @@ from app.auth_guard import GENERIC_LOGIN_FAILURE
 from app.config import settings
 from app.rate_limit import rate_limiter
 from app.security import hash_password
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, needs_postgres
 
 LOGIN = "/api/v1/auth/login"
 GOOD = "SecurePass123!"
@@ -298,6 +298,7 @@ async def test_one_account_from_many_ips_still_locks(client, db_session, ip_limi
 # ---------------------------------------------------------------- 12
 
 
+@needs_postgres
 @pytest.mark.asyncio
 async def test_simultaneous_wrong_tries_lock_once(client, db_session):
     ac, _ = client

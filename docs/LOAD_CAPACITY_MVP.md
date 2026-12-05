@@ -31,7 +31,7 @@ python -m loadtest.run_baseline --ci-capacity \
   --output /opt/ribdigi/artifacts/loadtest/stage26_c1_capacity_cli.json
 ```
 
-Automated CI proof writes `stage26_c1_capacity_evidence.json` via `test_load_capacity_c1.py` (ASGI transport — no invented 1000-VU certificate).
+Automated CI proof writes `stage26_c1_capacity_evidence.json` via `test_load_capacity_c1.py` (ASGI transport — no invented 1000-VU certificate). It sends requests at the same time, so it runs against a throwaway Postgres in the CI `postgres` job and is skipped without `TEST_DATABASE_URL`. One untimed request is made first, because a new process builds its route handlers on the first request.
 
 ## Operator staging 1000-VU checklist (Stage 28 C1 packaging)
 

@@ -40,10 +40,30 @@ jobs:
    - run: pip install -r backend/requirements-dev.txt pytest-xdist==3.8.0
    - name: Suite for ${{ matrix.industry }}
      run: cd backend && PYTHONPATH=. pytest -q -n 4 --dist loadfile $(python ../ops/industry/impact.py --tests ${{ matrix.industry }})
+ # Tests that send requests at the same time. The SQLite database of the other jobs is a single
+ # shared connection, so they are skipped there and run here against a throwaway Postgres.
+ postgres:
+  runs-on: ubuntu-latest
+  services:
+   postgres:
+    image: postgres:16-alpine
+    env: {POSTGRES_PASSWORD: throwaway, POSTGRES_DB: ci}
+    ports: ['5432:5432']
+    options: >-
+     --health-cmd "pg_isready -U postgres -d ci" --health-interval 5s --health-timeout 5s --health-retries 20
+  env:
+   TEST_DATABASE_URL: postgresql+asyncpg://postgres:throwaway@localhost:5432/ci
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - uses: actions/setup-python@v5
+     with: {python-version: '3.11'}
+   - run: pip install -r backend/requirements-dev.txt
+   - run: cd backend && PYTHONPATH=. pytest -v -rs tests/test_auth_lockout_rate_limit.py tests/test_auth_lockout_followups.py tests/test_load_capacity_c1.py
  # The single check that must be green before anything is promoted to production.
  release-gate:
   if: always()
-  needs: [backend, frontend, web-tests, industry]
+  needs: [backend, frontend, web-tests, industry, postgres]
   runs-on: ubuntu-latest
   steps:
    - uses: actions/checkout@v4
