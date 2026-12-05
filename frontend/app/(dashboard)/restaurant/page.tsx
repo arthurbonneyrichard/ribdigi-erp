@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 // @ts-ignore -- @types/react-dom is not installed; createPortal is a stable React API
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -13,6 +13,7 @@ import { formatDateTime, formatMoney } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { moduleEnabledForTenant } from '../../../lib/industryModules';
 import { whereWords as deskWhere } from '../../../lib/restaurantDesk';
+import { defaultFloorSpot, fitSpotScale, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, FLOOR_STEP, SCALE_MAX, SCALE_MIN, SCALE_STEP, useFloorView } from '../../../lib/restaurantFloor';
 import { sentWhere } from '../../../lib/restaurantStations';
 import KitchenPrintTool from './KitchenPrintTool';
 import RestaurantCombos from '../../../components/RestaurantCombos';
@@ -136,12 +137,6 @@ function playKitchenChime(ctx: AudioContext) {
   level.connect(ctx.destination);
   tone.start();
   tone.stop(ctx.currentTime + 0.18);
-}
-
-function defaultFloorSpot(index: number) {
-  const col = index % 3;
-  const row = Math.floor(index / 3);
-  return { x: 4 + col * 28, y: 8 + row * 32 };
 }
 
 function orderWord(code: unknown) {
@@ -312,6 +307,8 @@ export default function RestaurantPage() {
   const [soldOut, setSoldOut] = useState<Row[]>([]);
   const [soldOutId, setSoldOutId] = useState('');
   const floorMapRef = useRef<HTMLDivElement | null>(null);
+  const floorView = useFloorView();
+  const [floorNote, setFloorNote] = useState('');
   const heardTickets = useRef<Set<string> | null>(null);
   const heardScreen = useRef<string>('');
   const [moveTarget, setMoveTarget] = useState<Record<string, string>>({});
@@ -1081,43 +1078,68 @@ export default function RestaurantPage() {
     if (floorDraft[row.id]) return floorDraft[row.id];
     const saved = floorPlaces.find((place) => place.table_id === row.id);
     if (saved) return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 };
-    return defaultFloorSpot(index);
+    return defaultFloorSpot(index, tables.length);
   }
 
   function startFloorDrag(event: ReactPointerEvent<HTMLButtonElement>, row: Row, index: number) {
     const map = floorMapRef.current;
     if (!map) return;
     event.preventDefault();
-    const rect = map.getBoundingClientRect();
-    const origin = floorSpot(row, index);
+    const target = event.currentTarget;
+    const width = Math.max(map.clientWidth, 1);
+    const height = Math.max(map.clientHeight, 1);
+    // How far a table can go before it leaves the floor depends on the floor's size right now.
+    const maxX = Math.max(0, Math.floor(((width - target.offsetWidth) / width) * 100));
+    const maxY = Math.max(0, Math.floor(((height - target.offsetHeight) / height) * 100));
+    const originX = (target.offsetLeft / width) * 100;
+    const originY = (target.offsetTop / height) * 100;
     const startX = event.clientX;
     const startY = event.clientY;
     let moved = false;
-    let latest = origin;
-    const target = event.currentTarget;
+    let latest = floorSpot(row, index);
     target.setPointerCapture(event.pointerId);
     function move(ev: PointerEvent) {
-      const dx = ((ev.clientX - startX) / Math.max(rect.width, 1)) * 100;
-      const dy = ((ev.clientY - startY) / Math.max(rect.height, 1)) * 100;
-      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) < 6) return;
+      moved = true;
       latest = {
-        x: Math.max(0, Math.min(76, Math.round(origin.x + dx))),
-        y: Math.max(0, Math.min(76, Math.round(origin.y + dy))),
+        x: Math.max(0, Math.min(maxX, Math.round(originX + ((ev.clientX - startX) / width) * 100))),
+        y: Math.max(0, Math.min(maxY, Math.round(originY + ((ev.clientY - startY) / height) * 100))),
       };
       setFloorDraft((current) => ({ ...current, [row.id]: latest }));
     }
-    function up() {
+    function stop() {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+    }
+    function cancel() {
+      stop();
+      setFloorDraft({});
+    }
+    function up() {
+      stop();
       if (!moved) return;
       const places = tables.map((item, itemIndex) => {
         const place = item.id === row.id ? latest : floorSpot(item, itemIndex);
         return { table_id: item.id, x: place.x, y: place.y };
       });
-      void saveFloorPlaces(places);
+      // One save holds a limited number of places: keep the table just moved, then those already placed by hand.
+      const rank = (id: string) => (id === row.id ? 2 : floorPlaces.some((place) => place.table_id === id) ? 1 : 0);
+      places.sort((a, b) => rank(b.table_id) - rank(a.table_id));
+      void saveFloorPlaces(places.slice(0, FLOOR_PLACES_MAX));
     }
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', cancel);
+  }
+
+  function fitFloorTables() {
+    const map = floorMapRef.current;
+    if (!map) return;
+    const spots = tables.map((row, index) => ({ ...floorSpot(row, index), big: Number(row.seats || 0) > 4 }));
+    const fit = fitSpotScale(spots, map.clientWidth, map.clientHeight);
+    floorView.rescale(fit.scale);
+    setFloorNote(fit.clear ? '' : 'Some tables still cover each other. Make the floor taller, or drag them apart.');
   }
 
   async function saveFloorPlaces(places: Array<{ table_id: string; x: number; y: number }>) {
@@ -2360,33 +2382,83 @@ export default function RestaurantPage() {
             </form>
           ) : null}
 
-          <div className="rd-panel">
+          {/* Full screen drops rd-panel: the workspace look pins panels in place and would stop it covering the window. */}
+          <div className={floorView.full ? 'rd-floor-panel full' : 'rd-panel rd-floor-panel'}>
             <div className="rd-panel-head">
               <h3>Floor</h3>
               <span className="rd-hint">Drag a table to place it on the floor. Double-tap it to edit.</span>
+              <div className="rd-floor-tools" role="group" aria-label="Restaurant floor size">
+                {floorView.full ? null : (
+                  <span className="rd-floor-size">
+                    <b>Floor</b>
+                    <button type="button" aria-label="Make the floor smaller" disabled={floorView.height <= FLOOR_MIN} onClick={() => floorView.resize(floorView.height - FLOOR_STEP * 2)}>−</button>
+                    <input
+                      type="range"
+                      aria-label="Restaurant floor height"
+                      min={FLOOR_MIN}
+                      max={FLOOR_MAX}
+                      step={FLOOR_STEP}
+                      value={floorView.height}
+                      onChange={(e) => floorView.resize(Number(e.target.value))}
+                    />
+                    <button type="button" aria-label="Make the floor bigger" disabled={floorView.height >= FLOOR_MAX} onClick={() => floorView.resize(floorView.height + FLOOR_STEP * 2)}>+</button>
+                  </span>
+                )}
+                <span className="rd-floor-size" role="group" aria-label="Restaurant table size">
+                  <b>Tables</b>
+                  <button type="button" aria-label="Make the tables smaller" disabled={floorView.scale <= SCALE_MIN} onClick={() => { setFloorNote(''); floorView.rescale(floorView.scale - SCALE_STEP); }}>−</button>
+                  <input
+                    type="range"
+                    aria-label="Restaurant table size slider"
+                    aria-valuetext={`${floorView.scale}%`}
+                    min={SCALE_MIN}
+                    max={SCALE_MAX}
+                    step={SCALE_STEP}
+                    value={floorView.scale}
+                    onChange={(e) => { setFloorNote(''); floorView.rescale(Number(e.target.value)); }}
+                  />
+                  <button type="button" aria-label="Make the tables bigger" disabled={floorView.scale >= SCALE_MAX} onClick={() => { setFloorNote(''); floorView.rescale(floorView.scale + SCALE_STEP); }}>+</button>
+                  <button type="button" aria-label="Fit all tables on the floor" onClick={fitFloorTables}>Fit all</button>
+                </span>
+                <button
+                  type="button"
+                  className="rd-floor-full"
+                  aria-label={floorView.full ? 'Close full screen floor' : 'Show the floor full screen'}
+                  onClick={() => floorView.setFull(!floorView.full)}
+                >
+                  {floorView.full ? 'Close full screen' : 'Full screen'}
+                </button>
+              </div>
             </div>
-            <div className="rest-floor-map rd-floor" aria-label="Restaurant floor map" ref={floorMapRef}>
-              {tables.map((row, index) => {
-                const spot = floorSpot(row, index);
-                const bill = openOrders.find((order) => order.table_id === row.id);
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    className={`rest-floor-spot rd-spot is-${bill ? 'occupied' : row.status || 'available'}${Number(row.seats || 0) > 4 ? ' big' : ''}${editingTable === row.id ? ' on' : ''}`}
-                    style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
-                    aria-label={`Place table ${row.code} on the floor`}
-                    onPointerDown={(event) => startFloorDrag(event, row, index)}
-                    onDoubleClick={() => {
-                      setEditingTable(row.id);
-                      setAddingTable(false);
-                    }}
-                  >
-                    <strong>{row.code}</strong>
-                    <span>{bill ? formatMoney(bill.total_amount) : Number(row.seats || 0) === 1 ? '1 seat' : `${row.seats} seats`}</span>
-                  </button>
-                );
-              })}
+            {floorView.full && error ? <p className="rd-floor-note" role="alert">{error}</p> : null}
+            {floorNote ? <p className="rd-floor-note" role="status">{floorNote}</p> : null}
+            <div className="rd-floor-scroll">
+              <div className="rest-floor-map rd-floor" aria-label="Restaurant floor map" ref={floorMapRef} style={{ '--spot-scale': floorView.scale / 100, ...(floorView.full ? {} : { height: floorView.height }) } as CSSProperties}>
+                {tables.map((row, index) => {
+                  const spot = floorSpot(row, index);
+                  const bill = openOrders.find((order) => order.table_id === row.id);
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className={`rest-floor-spot rd-spot is-${bill ? 'occupied' : row.status || 'available'}${Number(row.seats || 0) > 4 ? ' big' : ''}${editingTable === row.id ? ' on' : ''}${floorView.scale < 80 ? ' compact' : ''}`}
+                      title={`${row.code} · ${bill ? formatMoney(bill.total_amount) : Number(row.seats || 0) === 1 ? '1 seat' : `${row.seats} seats`}`}
+                      style={{ left: `min(${spot.x}%, calc(100% - var(--spot-w)))`, top: `min(${spot.y}%, calc(100% - var(--spot-h)))` }}
+                      aria-label={`Place table ${row.code} on the floor`}
+                      onPointerDown={(event) => startFloorDrag(event, row, index)}
+                      onDoubleClick={() => {
+                        floorView.setFull(false);
+                        setEditingTable(row.id);
+                        setAddingTable(false);
+                        window.setTimeout(() => document.querySelector('.rd-table-card.editing')?.scrollIntoView({ block: 'center' }), 60);
+                      }}
+                    >
+                      <strong>{row.code}</strong>
+                      <span>{bill ? formatMoney(bill.total_amount) : Number(row.seats || 0) === 1 ? '1 seat' : `${row.seats} seats`}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -3045,7 +3117,7 @@ export default function RestaurantPage() {
               order (seat, course, pager, packaging and more).
             </p>
             <p className="rd-hint-line">
-            Completing a bill posts the ingredient cost to cost of goods and takes it off inventory. A menu item with no recipe uses its own stock and cost. A refund puts that cost back. A restaurant bill cannot be put on credit. Credit stays on the restaurant till, where a customer can be selected.
+            Completing a bill posts the ingredient cost to cost of goods and takes it off inventory. A menu item with no recipe uses its own stock and cost. A refund puts that cost back. A restaurant bill cannot be put on credit.
             </p>
           </div>
           <h2 className="rd-h2">Menu settings</h2>

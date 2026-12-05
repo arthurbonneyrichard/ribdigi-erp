@@ -2098,7 +2098,7 @@ class FloorPlaceBody(BaseModel):
 class FloorPlacesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=40)
+    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=200)
 
 
 @router.get("/floor-places")
@@ -2106,7 +2106,7 @@ async def restaurant_floor_places(
     claims=Depends(require_permission("restaurant", "read")),
     db: AsyncSession = Depends(get_db),
 ):
-    return _env(await restaurant_svc.list_floor_places(db, claims["tenant_id"]))
+    return _env(await restaurant_svc.list_floor_places(db, claims["tenant_id"], claims["sub"]))
 
 
 @router.put("/floor-places")
@@ -2115,7 +2115,7 @@ async def restaurant_save_floor_places(
     claims=Depends(require_permission("restaurant", "write")),
     db: AsyncSession = Depends(get_db),
 ):
-    body = await restaurant_svc.replace_floor_places(db, claims["tenant_id"], payload.places)
+    body = await restaurant_svc.replace_floor_places(db, claims["tenant_id"], payload.places, claims["sub"])
     await db.commit()
     return _env(body, "Floor saved")
 
