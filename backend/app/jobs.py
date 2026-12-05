@@ -463,7 +463,23 @@ async def job_run_automation_rules() -> dict:
     return await _for_each_tenant(work)
 
 
+async def job_scan_field_marketing() -> dict:
+    """Field team reminders, missed visits, forgotten check-outs and location retention."""
+    from app import field_jobs
+
+    async with SessionLocal() as db:
+        try:
+            outcome = await field_jobs.scan(db)
+            await db.commit()
+            return {"ok": True, **outcome}
+        except Exception:  # noqa: BLE001
+            logger.exception("Field marketing scan failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "scan_field_marketing": job_scan_field_marketing,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "scan_low_stock": job_scan_low_stock,
