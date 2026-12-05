@@ -28,6 +28,7 @@ EXPECTED_HANDLERS = {
     "sample_server_health",
     "send_gym_renewal_reminders",
     "run_automation_rules",
+    "scan_field_marketing",
 }
 
 EXPECTED_BEAT = {

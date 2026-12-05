@@ -299,6 +299,8 @@ IMAGE_MAX_SIDE = {
     "purchase_invoices": 2400,
     "expenses": 2400,
     "journals": 2400,
+    "field_marketing": 2000,
+    "field_photos": 512,
 }
 
 
