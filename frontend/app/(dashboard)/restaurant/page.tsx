@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 // @ts-ignore -- @types/react-dom is not installed; createPortal is a stable React API
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -13,7 +13,7 @@ import { formatDateTime, formatMoney } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { moduleEnabledForTenant } from '../../../lib/industryModules';
 import { whereWords as deskWhere } from '../../../lib/restaurantDesk';
-import { defaultFloorSpot, FLOOR_MAX, FLOOR_MIN, FLOOR_STEP, useFloorView } from '../../../lib/restaurantFloor';
+import { defaultFloorSpot, fitSpotScale, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, FLOOR_STEP, SCALE_MAX, SCALE_MIN, SCALE_STEP, useFloorView } from '../../../lib/restaurantFloor';
 import { sentWhere } from '../../../lib/restaurantStations';
 import KitchenPrintTool from './KitchenPrintTool';
 import RestaurantCombos from '../../../components/RestaurantCombos';
@@ -308,6 +308,7 @@ export default function RestaurantPage() {
   const [soldOutId, setSoldOutId] = useState('');
   const floorMapRef = useRef<HTMLDivElement | null>(null);
   const floorView = useFloorView();
+  const [floorNote, setFloorNote] = useState('');
   const heardTickets = useRef<Set<string> | null>(null);
   const heardScreen = useRef<string>('');
   const [moveTarget, setMoveTarget] = useState<Record<string, string>>({});
@@ -1122,14 +1123,23 @@ export default function RestaurantPage() {
         const place = item.id === row.id ? latest : floorSpot(item, itemIndex);
         return { table_id: item.id, x: place.x, y: place.y };
       });
-      // The floor holds 40 places: keep the table just moved, then those already placed by hand.
+      // One save holds a limited number of places: keep the table just moved, then those already placed by hand.
       const rank = (id: string) => (id === row.id ? 2 : floorPlaces.some((place) => place.table_id === id) ? 1 : 0);
       places.sort((a, b) => rank(b.table_id) - rank(a.table_id));
-      void saveFloorPlaces(places.slice(0, 40));
+      void saveFloorPlaces(places.slice(0, FLOOR_PLACES_MAX));
     }
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', cancel);
+  }
+
+  function fitFloorTables() {
+    const map = floorMapRef.current;
+    if (!map) return;
+    const spots = tables.map((row, index) => ({ ...floorSpot(row, index), big: Number(row.seats || 0) > 4 }));
+    const fit = fitSpotScale(spots, map.clientWidth, map.clientHeight);
+    floorView.rescale(fit.scale);
+    setFloorNote(fit.clear ? '' : 'Some tables still cover each other. Make the floor taller, or drag them apart.');
   }
 
   async function saveFloorPlaces(places: Array<{ table_id: string; x: number; y: number }>) {
@@ -2379,7 +2389,8 @@ export default function RestaurantPage() {
               <span className="rd-hint">Drag a table to place it on the floor. Double-tap it to edit.</span>
               <div className="rd-floor-tools" role="group" aria-label="Restaurant floor size">
                 {floorView.full ? null : (
-                  <>
+                  <span className="rd-floor-size">
+                    <b>Floor</b>
                     <button type="button" aria-label="Make the floor smaller" disabled={floorView.height <= FLOOR_MIN} onClick={() => floorView.resize(floorView.height - FLOOR_STEP * 2)}>−</button>
                     <input
                       type="range"
@@ -2391,8 +2402,24 @@ export default function RestaurantPage() {
                       onChange={(e) => floorView.resize(Number(e.target.value))}
                     />
                     <button type="button" aria-label="Make the floor bigger" disabled={floorView.height >= FLOOR_MAX} onClick={() => floorView.resize(floorView.height + FLOOR_STEP * 2)}>+</button>
-                  </>
+                  </span>
                 )}
+                <span className="rd-floor-size" role="group" aria-label="Restaurant table size">
+                  <b>Tables</b>
+                  <button type="button" aria-label="Make the tables smaller" disabled={floorView.scale <= SCALE_MIN} onClick={() => { setFloorNote(''); floorView.rescale(floorView.scale - SCALE_STEP); }}>−</button>
+                  <input
+                    type="range"
+                    aria-label="Restaurant table size slider"
+                    aria-valuetext={`${floorView.scale}%`}
+                    min={SCALE_MIN}
+                    max={SCALE_MAX}
+                    step={SCALE_STEP}
+                    value={floorView.scale}
+                    onChange={(e) => { setFloorNote(''); floorView.rescale(Number(e.target.value)); }}
+                  />
+                  <button type="button" aria-label="Make the tables bigger" disabled={floorView.scale >= SCALE_MAX} onClick={() => { setFloorNote(''); floorView.rescale(floorView.scale + SCALE_STEP); }}>+</button>
+                  <button type="button" aria-label="Fit all tables on the floor" onClick={fitFloorTables}>Fit all</button>
+                </span>
                 <button
                   type="button"
                   className="rd-floor-full"
@@ -2404,8 +2431,9 @@ export default function RestaurantPage() {
               </div>
             </div>
             {floorView.full && error ? <p className="rd-floor-note" role="alert">{error}</p> : null}
+            {floorNote ? <p className="rd-floor-note" role="status">{floorNote}</p> : null}
             <div className="rd-floor-scroll">
-              <div className="rest-floor-map rd-floor" aria-label="Restaurant floor map" ref={floorMapRef} style={floorView.full ? undefined : { height: floorView.height }}>
+              <div className="rest-floor-map rd-floor" aria-label="Restaurant floor map" ref={floorMapRef} style={{ '--spot-scale': floorView.scale / 100, ...(floorView.full ? {} : { height: floorView.height }) } as CSSProperties}>
                 {tables.map((row, index) => {
                   const spot = floorSpot(row, index);
                   const bill = openOrders.find((order) => order.table_id === row.id);
@@ -2413,7 +2441,8 @@ export default function RestaurantPage() {
                     <button
                       key={row.id}
                       type="button"
-                      className={`rest-floor-spot rd-spot is-${bill ? 'occupied' : row.status || 'available'}${Number(row.seats || 0) > 4 ? ' big' : ''}${editingTable === row.id ? ' on' : ''}`}
+                      className={`rest-floor-spot rd-spot is-${bill ? 'occupied' : row.status || 'available'}${Number(row.seats || 0) > 4 ? ' big' : ''}${editingTable === row.id ? ' on' : ''}${floorView.scale < 80 ? ' compact' : ''}`}
+                      title={`${row.code} · ${bill ? formatMoney(bill.total_amount) : Number(row.seats || 0) === 1 ? '1 seat' : `${row.seats} seats`}`}
                       style={{ left: `min(${spot.x}%, calc(100% - var(--spot-w)))`, top: `min(${spot.y}%, calc(100% - var(--spot-h)))` }}
                       aria-label={`Place table ${row.code} on the floor`}
                       onPointerDown={(event) => startFloorDrag(event, row, index)}

@@ -1033,6 +1033,22 @@ async def test_store_scoped_floor_save_keeps_other_stores_places(client, db_sess
     assert await admin_places() == {tables["FA1"]: (10, 10), tables["ANY1"]: (30, 10)}
 
 
+async def test_restaurant_floor_holds_many_tables(client, db_session):
+    ac, seed = client
+    await set_tenant_industry(db_session, seed["t1"], "restaurant")
+    admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
+    places = []
+    for number in range(45):
+        made = await ac.post("/api/v1/restaurant/tables", json={"code": f"M{number}", "name": f"Many {number}"}, headers=admin)
+        assert made.status_code == 200, made.text
+        places.append({"table_id": made.json()["data"]["id"], "x": number, "y": 5})
+    saved = await ac.put("/api/v1/restaurant/floor-places", headers=admin, json={"places": places})
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["data"]) == 45
+    too_many = await ac.put("/api/v1/restaurant/floor-places", headers=admin, json={"places": places * 5})
+    assert too_many.status_code == 422, too_many.text
+
+
 async def test_fmcg_pack_conversion_and_expired_lot_block(client, db_session):
     ac, seed = client
     await set_tenant_industry(db_session, seed["t1"], "fmcg")

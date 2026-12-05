@@ -2098,7 +2098,7 @@ class FloorPlaceBody(BaseModel):
 class FloorPlacesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=40)
+    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=200)
 
 
 @router.get("/floor-places")

@@ -1211,8 +1211,8 @@ async def replace_floor_places(
 ) -> list[dict]:
     """Replace the places of the tables this person can see; other stores' places stay as they are."""
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
-    if len(places) > 40:
-        raise HTTPException(status_code=422, detail="Keep 40 tables on the floor or fewer.")
+    if len(places) > 200:
+        raise HTTPException(status_code=422, detail="Keep 200 tables on the floor or fewer.")
     visible = {table.id for table in await list_tables(db, tenant.id, user_id)}
     active = {table.id for table in await list_tables(db, tenant.id)}
     cleaned: list[dict] = []
