@@ -73,7 +73,13 @@ The remaining files are general tests of the shared back office; they ran in the
 | Staff roles, live code | waiter, cashier and kitchen saw only their pages; manager pages worked |
 | Print drill, live code, real till agent, stand-in network printers | 7 of 7: kitchen and bar tickets split correctly; receipt with change; no second copy on repeat; reprint marked; printer off fails the job and keeps the payment; retry prints once |
 | Offline drill, live code, Chrome | takeaway cash sale queued with the network cut; till reopened offline; booked exactly once with a journal on reconnect; no page errors |
-| CI changes | **not yet run on GitHub** (nothing pushed) |
+| CI on GitHub, pull request #326 at `e8d49266de` | push run all passed; the pull request run failed one sign-in test on first attempt and passed when rerun |
+
+## Two unreliable tests (changed with the owner's approval)
+
+* `test_simultaneous_wrong_tries_lock_once` failed at random on GitHub and 1 in 20 times locally. The SQLite test database is one connection shared by every session, so simultaneous requests broke each other's transactions. On Postgres it passed 40 of 40.
+* `test_c1_capacity_evidence_artifact` failed once on GitHub (dashboard 95th percentile 21.7 s). That stall was not reproduced or explained; the same shared connection produced dozens of swallowed sign-in errors per run, and none on Postgres. Run alone, it also always failed because a new process builds its route handlers on the first request (8 to 19 s here).
+* Both now run in a CI `postgres` job that the release gate requires, and are skipped in the SQLite jobs. The load test makes one untimed request first. No limit or assertion was changed. Locally: the three files in that job 40 passed, 1 skipped (needs Redis); the load test 10 of 10; the lockout test still fails if the already-locked guard is removed.
 
 ## Seen, not changed
 
@@ -96,7 +102,7 @@ The November tutorial folder (`Tutorials\Restaurant`) is outdated but has been k
 
 ## Open before "market-ready"
 
-1. Push, review and merge the branch; let the new CI jobs pass on GitHub; release with owner approval.
+1. Review and merge pull request #326; let the new `postgres` job pass on GitHub; release with owner approval.
 2. External penetration test.
 3. Production backup restore drill.
 4. Real printer test on site (80 mm and 58 mm, cutter, paper out, Retry).
