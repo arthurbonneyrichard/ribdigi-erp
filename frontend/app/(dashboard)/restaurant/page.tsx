@@ -3045,7 +3045,7 @@ export default function RestaurantPage() {
               order (seat, course, pager, packaging and more).
             </p>
             <p className="rd-hint-line">
-            Completing a bill posts the ingredient cost to cost of goods and takes it off inventory. A menu item with no recipe uses its own stock and cost. A refund puts that cost back. A restaurant bill cannot be put on credit. Credit stays on the restaurant till, where a customer can be selected.
+            Completing a bill posts the ingredient cost to cost of goods and takes it off inventory. A menu item with no recipe uses its own stock and cost. A refund puts that cost back. A restaurant bill cannot be put on credit.
             </p>
           </div>
           <h2 className="rd-h2">Menu settings</h2>

@@ -2787,6 +2787,16 @@ def happy_hour_for(tenant: m.Tenant | None, product_id: str, when: datetime | No
     return best
 
 
+def happy_hours_running(tenant: m.Tenant | None, when: datetime | None = None) -> list[dict]:
+    """Discounts running now, so the till can say so before a dish is sent."""
+    now = when or _local_now(tenant)
+    return [
+        {"name": r.get("name"), "percent": float(r.get("percent") or 0), "product_ids": list(r.get("product_ids") or [])}
+        for r in _stored_happy_hours(tenant)
+        if _rule_running(r, now)
+    ]
+
+
 async def list_happy_hours(db: AsyncSession, tenant_id: str) -> dict:
     tenant = await db.get(m.Tenant, tenant_id)
     rules = _stored_happy_hours(tenant)
