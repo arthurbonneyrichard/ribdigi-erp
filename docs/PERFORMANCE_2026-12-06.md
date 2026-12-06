@@ -65,10 +65,19 @@ Every endpoint tops out around 45-60 req/s on this PC, even `/health` (63 req/s 
 test machine, not the database. Products list at c=60: 4.2 req/s before the index -> ~45 req/s after.
 Cached dashboard: 21 ms sequential.
 
+### Stale-while-revalidate dashboard (second round)
+After the TTL (`DASHBOARD_CACHE_TTL_SECONDS`, 45 s) the previous dashboard is still served for
+`DASHBOARD_STALE_SECONDS` (60 s) while one worker rebuilds it in the background with its own database session.
+Measured on a warm two-worker server (TTL 15 s for the test): expired requests answered in 34-41 ms with the
+previous figures (the screen's `generated_at` shows their age); the next read has the rebuilt figures. Before,
+every expiry made one caller wait ~7 s. A failed rebuild keeps serving the old copy until the stale window ends.
+Figures can therefore trail by up to TTL + stale (105 s by default); set `DASHBOARD_STALE_SECONDS=0` to turn it off.
+The very first load after a restart, or after nobody has opened the dashboard for TTL + stale, still builds in-request.
+
 ## Known limits / still open
-- A cold dashboard rebuild for a very large tenant (7 s) is Python work on the event loop and slows other requests
-  on that worker while it runs. The Redis lock keeps it to one rebuild per TTL (45 s). Next step: move rebuilds to a
-  Celery job for big tenants, or reduce the remaining product-stock scan (100k rows).
+- A dashboard rebuild for a very large tenant (7 s) is still Python work on one worker's event loop, so other
+  requests on that worker can be slowed while it runs (users no longer wait for it themselves). Moving rebuilds to
+  Celery or reducing the product-stock scan (100k rows) would remove this.
 - `credit.ar_aging` still loads every open invoice; fine for normal open sets (thousands), slow for hundreds of thousands.
 - Not measured: browser metrics (LCP/INP/CLS), slow-device/slow-network behaviour, RabbitMQ/Celery under load,
   table partitioning (no table is large enough to justify it yet; revisit past ~10M rows), multiple API instances behind a load balancer.

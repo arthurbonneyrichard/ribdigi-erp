@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # Read cache (app/cache.py). Off switch for emergencies; Redis outages are tolerated either way.
     CACHE_ENABLED: bool = True
     DASHBOARD_CACHE_TTL_SECONDS: int = 45
+    # After the TTL the old dashboard is still served for this long while one worker rebuilds it.
+    DASHBOARD_STALE_SECONDS: int = 60
     # Postgres connection pool, per API worker process. Total = workers x (size + overflow); keep it
     # under Postgres max_connections minus Celery and admin headroom.
     DB_POOL_SIZE: int = 10
