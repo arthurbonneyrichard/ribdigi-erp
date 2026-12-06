@@ -4956,6 +4956,19 @@ async def dashboard(
             store_ids=scope["store_ids"],
         )
 
+    desk = current_desk()
+    tenant_id = claims["tenant_id"]
+
+    async def _refresh():
+        # Runs after the request has ended, so it opens its own session on the same desk database.
+        from app.db import SessionLocal, on_desk
+
+        with on_desk(desk):
+            async with SessionLocal() as bg_db:
+                return await build_dashboard(
+                    bg_db, tenant_id, store_id=scope["store_id"], store_ids=scope["store_ids"]
+                )
+
     # Key carries tenant, desk database and the exact store scope this user may see, so one
     # user's narrower view is never served to another. Short TTL: figures may trail by seconds.
     return env(
@@ -4966,6 +4979,8 @@ async def dashboard(
             int(settings.DASHBOARD_CACHE_TTL_SECONDS),
             _load,
             lock_wait_seconds=25.0,
+            stale_seconds=int(settings.DASHBOARD_STALE_SECONDS),
+            refresh_loader=_refresh,
         )
     )
 

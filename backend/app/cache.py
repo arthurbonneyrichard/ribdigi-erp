@@ -98,6 +98,57 @@ async def _generation(client: Any, tenant_id: str, namespace: str) -> int:
         return 0
 
 
+_SWR = "__swr"
+_refreshing: set = set()
+
+
+def _wrap(value: Any, ttl_seconds: int, stale_seconds: int) -> str:
+    if stale_seconds > 0:
+        return json.dumps({_SWR: 1, "exp": time.time() + max(1, int(ttl_seconds)), "v": value}, default=str, separators=(",", ":"))
+    return json.dumps(value, default=str, separators=(",", ":"))
+
+
+def _unwrap(raw: str) -> tuple[Any, bool]:
+    """(value, still_fresh). Entries written without a stale window are always fresh."""
+    data = json.loads(raw)
+    if isinstance(data, dict) and data.get(_SWR) == 1 and "v" in data:
+        return data["v"], time.time() < float(data.get("exp", 0))
+    return data, True
+
+
+async def _kick_refresh(client, key, ttl_seconds, stale_seconds, refresh_loader, st) -> None:
+    """Start one background rebuild (across all workers) for a stale entry."""
+    import asyncio
+
+    try:
+        if not await client.set(f"{key}:refresh", "1", nx=True, ex=60):
+            return  # another worker is already rebuilding
+    except Exception:  # noqa: BLE001
+        return
+
+    async def _run() -> None:
+        try:
+            # Let the stale response leave first: a heavy rebuild holds the event loop in bursts.
+            await asyncio.sleep(0.25)
+            value = await refresh_loader()
+            blob = _wrap(value, ttl_seconds, stale_seconds)
+            if len(blob) <= MAX_VALUE_BYTES:
+                await client.set(key, blob, ex=max(1, int(ttl_seconds) + int(stale_seconds)))
+                st["set"] += 1
+        except Exception:  # noqa: BLE001 - the stale entry keeps serving until it expires
+            st["error"] += 1
+            log.warning("background cache refresh failed", exc_info=True)
+        finally:
+            try:
+                await client.delete(f"{key}:refresh")
+            except Exception:  # noqa: BLE001
+                pass
+
+    task = asyncio.get_running_loop().create_task(_run())
+    _refreshing.add(task)
+    task.add_done_callback(_refreshing.discard)
+
+
 async def get_or_set(
     tenant_id: str,
     namespace: str,
@@ -106,6 +157,8 @@ async def get_or_set(
     loader: Callable[[], Awaitable[Any]],
     *,
     lock_wait_seconds: float = 0.0,
+    stale_seconds: int = 0,
+    refresh_loader: Callable[[], Awaitable[Any]] | None = None,
 ) -> Any:
     """Return the cached JSON value or run ``loader`` and cache its (JSON-safe) result."""
     st = stats[namespace]
@@ -118,8 +171,15 @@ async def get_or_set(
         key = make_key(tenant_id, namespace, gen, *parts)
         raw = await client.get(key)
         if raw is not None:
-            st["hit"] += 1
-            return json.loads(raw)
+            value, fresh = _unwrap(raw)
+            if fresh:
+                st["hit"] += 1
+                return value
+            # Past its fresh time but inside the stale window: answer now, rebuild in the background.
+            if refresh_loader is not None and stale_seconds > 0:
+                st["stale"] = st.get("stale", 0) + 1
+                await _kick_refresh(client, key, ttl_seconds, stale_seconds, refresh_loader, st)
+                return value
         st["miss"] += 1
     except Exception:  # noqa: BLE001
         st["error"] += 1
@@ -141,7 +201,7 @@ async def get_or_set(
                     raw = await client.get(key)
                     if raw is not None:
                         st["hit"] += 1
-                        return json.loads(raw)
+                        return _unwrap(raw)[0]
         except Exception:  # noqa: BLE001
             st["error"] += 1
             held = False
@@ -162,9 +222,9 @@ async def get_or_set(
         value = await loader()
         # Store before releasing the in-flight marker so late arrivals find the entry, not a gap.
         try:
-            blob = json.dumps(value, default=str, separators=(",", ":"))
+            blob = _wrap(value, ttl_seconds, stale_seconds)
             if len(blob) <= MAX_VALUE_BYTES:
-                await client.set(key, blob, ex=max(1, int(ttl_seconds)))
+                await client.set(key, blob, ex=max(1, int(ttl_seconds) + max(0, int(stale_seconds))))
                 st["set"] += 1
         except Exception:  # noqa: BLE001
             st["error"] += 1

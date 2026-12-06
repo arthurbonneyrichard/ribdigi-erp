@@ -16,6 +16,7 @@ class FakeRedis:
         if nx and k in self.d:
             return None
         self.d[k] = v
+        return True
 
     async def incr(self, k):
         self.d[k] = str(int(self.d.get(k, 0)) + 1)
@@ -132,3 +133,69 @@ async def test_cross_worker_lock_makes_second_worker_wait_for_first(fake):
     cache._inflight.update(saved)
     assert (await first) == {"n": 1} and second == {"n": 1}
     assert len(calls) == 1
+
+
+async def test_stale_entry_is_served_at_once_and_refreshed_in_background(fake):
+    import asyncio
+
+    calls = []
+
+    async def first():
+        calls.append("first")
+        return {"v": 1}
+
+    async def refresh():
+        calls.append("refresh")
+        await asyncio.sleep(0.1)
+        return {"v": 2}
+
+    args = ("t1", "dashboard", ("s",), 1)
+    await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=refresh)
+    await asyncio.sleep(1.2)  # past fresh time, inside the stale window
+    t0 = asyncio.get_running_loop().time()
+    served = await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=refresh)
+    assert asyncio.get_running_loop().time() - t0 < 0.08  # did not wait for the rebuild
+    assert served == {"v": 1}  # old value, immediately
+    await asyncio.sleep(0.4)
+    fresh = await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=refresh)
+    assert fresh == {"v": 2}
+    assert calls.count("refresh") == 1 and calls.count("first") == 1
+
+
+async def test_stale_refresh_runs_once_even_if_many_ask(fake):
+    import asyncio
+
+    calls = []
+
+    async def refresh():
+        calls.append(1)
+        await asyncio.sleep(0.2)
+        return {"v": 2}
+
+    async def first():
+        return {"v": 1}
+
+    args = ("t1", "dashboard", ("s",), 1)
+    await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=refresh)
+    await asyncio.sleep(1.2)
+    got = await asyncio.gather(*(cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=refresh) for _ in range(20)))
+    assert all(g == {"v": 1} for g in got)
+    await asyncio.sleep(0.5)
+    assert len(calls) == 1
+
+
+async def test_failed_refresh_keeps_serving_stale_and_never_raises(fake):
+    import asyncio
+
+    async def first():
+        return {"v": 1}
+
+    async def boom():
+        raise RuntimeError("db down")
+
+    args = ("t1", "dashboard", ("s",), 1)
+    await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=boom)
+    await asyncio.sleep(1.2)
+    assert (await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=boom)) == {"v": 1}
+    await asyncio.sleep(0.2)
+    assert (await cache.get_or_set(*args, first, stale_seconds=30, refresh_loader=boom)) == {"v": 1}
