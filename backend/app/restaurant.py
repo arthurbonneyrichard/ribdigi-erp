@@ -5358,17 +5358,7 @@ async def _restaurant_tenant(db: AsyncSession, *, tenant_id: str | None = None, 
     industry = packages_svc.canonicalize_industry(getattr(tenant, "industry", None) if tenant else None)
     if tenant is None or industry != "restaurant":
         raise HTTPException(status_code=404, detail="Restaurant booking is not available")
-    if not tenant_id:
-        # A slug means a guest on a public page.
-        _assert_public_pages_allowed(tenant)
     return tenant
-
-
-def _assert_public_pages_allowed(tenant: m.Tenant) -> None:
-    from app import restaurant_plan
-
-    if not restaurant_plan.site_allowed(tenant):
-        raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
 
 
 async def get_booking_link(db: AsyncSession, tenant_id: str) -> dict:
@@ -5427,8 +5417,17 @@ async def save_booking_link(db: AsyncSession, tenant_id: str, *, hostname: str, 
     return _serialize_booking_link(tenant, row)
 
 
+async def _require_website(db: AsyncSession, tenant: m.Tenant) -> None:
+    """Online booking and ordering pages are closed when the package has no website."""
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant, "restaurant_website"):
+        raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
+
+
 async def booking_page(db: AsyncSession, slug: str) -> dict:
     tenant = await _restaurant_tenant(db, slug=slug)
+    await _require_website(db, tenant)
     row = (
         await db.execute(select(m.RestaurantBookingLink).where(m.RestaurantBookingLink.tenant_id == tenant.id))
     ).scalar_one_or_none()
@@ -5450,12 +5449,13 @@ async def booking_page_for_host(db: AsyncSession, hostname: str) -> dict:
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Restaurant booking is not open")
-    _assert_public_pages_allowed(await _restaurant_tenant(db, tenant_id=row.tenant_id))
+    await _require_website(db, await _restaurant_tenant(db, tenant_id=row.tenant_id))
     return await booking_page_by_tenant(db, row.tenant_id)
 
 
 async def booking_page_by_tenant(db: AsyncSession, tenant_id: str) -> dict:
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
+    await _require_website(db, tenant)
     row = (
         await db.execute(select(m.RestaurantBookingLink).where(m.RestaurantBookingLink.tenant_id == tenant.id))
     ).scalar_one_or_none()
@@ -5664,6 +5664,7 @@ async def create_public_booking(
     notes: str | None,
 ) -> m.RestaurantBooking:
     tenant = await _restaurant_tenant(db, slug=slug)
+    await _require_website(db, tenant)
     link = (
         await db.execute(select(m.RestaurantBookingLink).where(m.RestaurantBookingLink.tenant_id == tenant.id))
     ).scalar_one_or_none()
@@ -5763,6 +5764,7 @@ class _GuestOrder:
 
 async def public_order_page(db: AsyncSession, slug: str) -> dict:
     tenant = await _restaurant_tenant(db, slug=slug)
+    await _require_website(db, tenant)
     if not _online_orders_open(tenant):
         raise HTTPException(status_code=404, detail="Online food orders are closed")
     return {
@@ -5783,6 +5785,7 @@ async def create_public_order(
     lines: list,
 ) -> m.RestaurantOrder:
     tenant = await _restaurant_tenant(db, slug=slug)
+    await _require_website(db, tenant)
     if not _online_orders_open(tenant):
         raise HTTPException(status_code=404, detail="Online food orders are closed")
     name = require_honest_narrative(customer_name, label="customer name", min_length=1, max_length=180)

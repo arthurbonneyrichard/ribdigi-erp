@@ -95,6 +95,8 @@ import {
   rememberLogoVersion,
 } from '../lib/companyLogo';
 import OnboardingChecklist from './OnboardingChecklist';
+import { PackageBanner, PackageLockedPage, PackageUpgradeDialog } from './PackageUpgrade';
+import { locksForHref, type LockedFeature } from '../lib/packageLocks';
 import StoreSwitcher from './StoreSwitcher';
 import StaffLocationSharer from './StaffLocationSharer';
 
@@ -678,6 +680,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/gift-cards': 'gift',
   '/platform': 'dashboard',
   '/platform/billing': 'credit',
+  '/platform/packages': 'd:box',
   '/platform/email': 'd:mail',
   '/platform/privacy': 'security',
   '/platform/field-marketing': 'd:map',
@@ -1286,6 +1289,15 @@ function PosSellingStatus() {
   );
 }
 
+function NavLockIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 export default function Shell({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [authGateError, setAuthGateError] = useState('');
@@ -1295,6 +1307,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [industry, setIndustry] = useState<string | null>(null);
   const [industryValid, setIndustryValid] = useState<boolean | null>(null);
   const [multiStore, setMultiStore] = useState(true);
+  const [lockedFeatures, setLockedFeatures] = useState<LockedFeature[]>([]);
   const [role, setRole] = useState('');
   const [countDrawerOnSignOut, setCountDrawerOnSignOut] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1388,6 +1401,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         count_drawer_on_sign_out?: boolean;
         till_only?: boolean;
         job_role?: string;
+        package_locked_features?: LockedFeature[];
       }) => {
         if (!active) return;
         setAuthGateError('');
@@ -1399,6 +1413,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           typeof data.industry_valid === 'boolean' ? data.industry_valid : Boolean(normalizeIndustry(data.industry))
         );
         setMultiStore(tenantIsMultiStore(data));
+        setLockedFeatures(Array.isArray(data.package_locked_features) ? data.package_locked_features : []);
         setRole(data.job_role || data.role || '');
         if (data.till_only) setTillOnlyLocal(true);
         else if (typeof data.till_only === 'boolean' && !tillOnlyPendingServer()) setTillOnlyLocal(false);
@@ -1870,6 +1885,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             : Boolean(normalizeIndustry(meRes.data?.industry))
         );
         setMultiStore(tenantIsMultiStore(meRes.data));
+        setLockedFeatures(
+          Array.isArray(meRes.data?.package_locked_features) ? meRes.data.package_locked_features : []
+        );
         setRole(meRes.data?.job_role || meRes.data?.role || '');
         setCountDrawerOnSignOut(meRes.data?.count_drawer_on_sign_out !== false);
         setFullName(meRes.data?.full_name || '');
@@ -2072,6 +2090,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               : Boolean(normalizeIndustry(meRes.data?.industry))
           );
           setMultiStore(tenantIsMultiStore(meRes.data));
+        setLockedFeatures(
+          Array.isArray(meRes.data?.package_locked_features) ? meRes.data.package_locked_features : []
+        );
           setRole(meRes.data?.job_role || meRes.data?.role || '');
           setCountDrawerOnSignOut(meRes.data?.count_drawer_on_sign_out !== false);
           setCompanyName(meRes.data?.company_name || '');
@@ -2121,6 +2142,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (!navRedirectTo) return;
     router.replace(navRedirectTo);
   }, [navRedirectTo, router]);
+  const pageLocks = isPlatformOwner
+    ? []
+    : locksForHref(`${pathname || '/'}${navSearch ? `?${navSearch}` : ''}`, lockedFeatures);
+  const pageLocked = pageLocks.find((lock) => lock.page === 'locked') || null;
+  const canBuyPackage = role === 'company_admin';
   const autoOpenedForPath = useRef('');
   const navStorageSeeded = useRef(false);
 
@@ -2215,6 +2241,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
+    if (locksForHref(href, lockedFeatures).length) return;
     for (const path of prefetchPathsForHref(href)) void prefetchGet(path);
   }
 
@@ -2301,6 +2328,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <ItemIcon name={NAV_ITEM_ICON[h] || NAV_ITEM_ICON[hrefParts(h).path] || module} />
                   </span>
                   <span className="nav-label">{label}</span>
+                  {!isPlatformOwner && locksForHref(h, lockedFeatures).some((lock) => lock.page !== 'partial') ? (
+                    <span className="nav-lock" role="img" aria-label="Needs a higher package">
+                      <NavLockIcon />
+                    </span>
+                  ) : null}
                 </Link>
               );
             });
@@ -2554,10 +2586,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <p>{industryPageBlock}</p>
               <Link href={industryHomePath(industry)}>Back to the dashboard</Link>
             </div>
+          ) : pageLocked ? (
+            <PackageLockedPage lock={pageLocked} canBuy={canBuyPackage} home={industryHomePath(industry)} />
           ) : (
-            children
+            <>
+              {pageLocks.map((lock) => (
+                <PackageBanner key={lock.key} lock={lock} canBuy={canBuyPackage} />
+              ))}
+              {children}
+            </>
           )}
         </div>
+        <PackageUpgradeDialog canBuy={canBuyPackage} />
       </main>
       {idleWarn ? (
         <div className="idle-warn" role="alertdialog" aria-labelledby="idle-warn-title" aria-describedby="idle-warn-body">

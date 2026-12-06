@@ -5,6 +5,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    StringConstraints,
     BaseModel,
     AfterValidator,
     BeforeValidator,
@@ -270,6 +271,12 @@ def coerce_package_code_value(value: object) -> object:
 
 PackageCodeValue = Annotated[
     Literal["trial", "starter", "professional", "enterprise"],
+    BeforeValidator(coerce_package_code_value),
+]
+# A package the platform owner added (app.packages_api); the service checks it exists and is on sale.
+CustomPackageCodeValue = Annotated[
+    str,
+    StringConstraints(pattern=r"^pkg_[a-z0-9_]{1,36}$"),
     BeforeValidator(coerce_package_code_value),
 ]
 
@@ -988,7 +995,7 @@ class TenantSubscriptionAssign(BaseModel):
 
     # BR-1.x / platform — schema Literal (+ strip/lower); blank/invalid → 422
     # (was free str; service still defense-in-depth vs VALID_PACKAGE_CODES)
-    package_code: PackageCodeValue
+    package_code: PackageCodeValue | CustomPackageCodeValue
     term_value: int = Field(..., ge=1, le=120)
     # BR-1.x / platform — schema Literal; omit → months; blank/invalid → 422
     term_unit: Literal["months", "years"] = "months"
@@ -1007,6 +1014,8 @@ class TenantSubscriptionAssign(BaseModel):
     amount: Annotated[float | None, BeforeValidator(_subscription_amount_in)] = None
     # Saved package code from POST /platform/billing/plans. Omit uses the catalog price row.
     plan_code: Annotated[str | None, BeforeValidator(_billing_plan_code_in)] = None
+    # The currency this company is billed in. Omit keeps it (a new company is billed in GHS).
+    billing_currency: Literal["GHS", "USD"] | None = None
 
     @model_validator(mode="after")
     def _paid_package_needs_positive_amount(self) -> TenantSubscriptionAssign:

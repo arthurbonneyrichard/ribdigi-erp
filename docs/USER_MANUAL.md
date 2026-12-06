@@ -1207,3 +1207,7 @@ Restaurant tenants may set a **prep station** (kitchen or bar) on a category or 
   <em>One ERP Platform. Unlimited Business.</em><br><br>
   © 2026 RIBDIGI. All rights reserved.
 </p>
+
+## Your package
+
+Open **Settings > Subscription billing** to see your package, its price and what each package includes. A menu item with a lock belongs to a higher package: opening it tells you which one. Your records are never deleted when a feature is not in your package. Company administrators can press **Ask to upgrade**; the request goes to Ribdigi House and nothing is charged until it confirms.

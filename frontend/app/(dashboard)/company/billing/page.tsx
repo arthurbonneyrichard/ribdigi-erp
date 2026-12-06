@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import DeskIcon from '../../../../components/DeskIcon';
+import PackageOffers from '../../../../components/PackageOffers';
 import PageHeader from '../../../../components/PageHeader';
 import { api } from '../../../../lib/api';
 import { billingGatewayLabel } from '../../../../lib/billingStatus';
@@ -580,6 +581,8 @@ export default function SubscriptionBillingPage() {
           </>
         )}
       </section>
+
+      <PackageOffers prefs={prefs} />
 
       <section className="billing-page-stop" aria-label="Turn off renewal">
         <div className="billing-page-stop-text">

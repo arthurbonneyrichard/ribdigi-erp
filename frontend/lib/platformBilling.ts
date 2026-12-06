@@ -125,7 +125,7 @@ export function packageCreateBody(
     return { error: 'Use a short code with letters, numbers, and hyphens' };
   }
   const packageCode = draft.packageCode.trim().toLowerCase();
-  if (!PAID_FEATURE_SETS.has(packageCode)) return { error: 'Choose Starter, Professional, or Enterprise' };
+  if (!PAID_FEATURE_SETS.has(packageCode)) return { error: 'Choose Bronze, Silver, or Gold' };
   const interval = draft.interval.trim().toLowerCase();
   if (interval !== 'month' && interval !== 'year') return { error: 'Choose monthly or yearly' };
   const currency = draft.currency.trim().toUpperCase();

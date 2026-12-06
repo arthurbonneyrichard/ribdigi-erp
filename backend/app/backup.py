@@ -1311,6 +1311,10 @@ async def run_scheduled_backup_if_due(
     Never raises for expected schedule/create failures — returns ``ran=false`` with a
     reason so the Celery tenant loop can commit the failed job + admin notification.
     """
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "scheduled_backup"):
+        return {"ran": False, "reason": "not_in_package", "tenant_id": tenant_id}
     from datetime import timedelta
 
     row = await get_or_create_settings(db, tenant_id)

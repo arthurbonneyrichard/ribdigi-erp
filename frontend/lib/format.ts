@@ -247,6 +247,14 @@ const PLAIN_LABELS: Record<string, string> = {
   no: 'No',
 };
 
+/** The customer-facing names of the packages (the codes stay starter, professional, enterprise). */
+const PACKAGE_LABELS: Record<string, string> = { starter: 'Bronze', professional: 'Silver', enterprise: 'Gold' };
+
+export function packageLabel(value?: string | null): string {
+  const key = String(value ?? '').trim().toLowerCase();
+  return PACKAGE_LABELS[key] || plainLabel(value);
+}
+
 /** Turn stored codes such as past_due into words a company user can read. */
 export function plainLabel(value?: string | number | null): string {
   const key = String(value ?? '').trim().toLowerCase();

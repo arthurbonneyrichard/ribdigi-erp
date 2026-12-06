@@ -118,7 +118,7 @@ async def test_industry_plans_seeded_and_listed(client):
     assert by_code["starter-month"]["industry"] is None
     assert by_code["starter-month-hotel"]["industry"] == "hotel"
     assert by_code["starter-month-hotel"]["amount"] != by_code["starter-month"]["amount"]
-    assert by_code["professional-year-restaurant"]["amount"] == 5990.0
+    assert by_code["professional-year-restaurant"]["amount"] == 1990.0
 
 
 async def test_catalog_picks_own_industry_then_general(client):
@@ -215,32 +215,32 @@ async def test_vat_added_to_company_price_consent_and_invoice(client):
 
     account = (await ac.get("/api/v1/billing/account", headers=admin)).json()["data"]
     plan = account["plan"]
-    assert plan["amount"] == 199.0
-    assert plan["tax_amount"] == 39.8
-    assert plan["total_amount"] == 238.8
+    assert plan["amount"] == 149.0
+    assert plan["tax_amount"] == 29.8
+    assert plan["total_amount"] == 178.8
     assert account["tax"]["enabled"] is True
 
     consent = await ac.post(
         "/api/v1/billing/consent", json={"plan_code": "starter-month", "accept": True}, headers=admin
     )
     assert consent.status_code == 200, consent.text
-    assert consent.json()["data"]["consent_amount"] == 238.8
+    assert consent.json()["data"]["consent_amount"] == 178.8
 
     paid = await ac.post(
         "/api/v1/platform/billing/tenants/alpha/payments",
-        json={"amount": "238.80", "currency": "GHS", "reference": "BANK-REF-77"},
+        json={"amount": "178.80", "currency": "GHS", "reference": "BANK-REF-77"},
         headers=owner,
     )
     assert paid.status_code == 200, paid.text
     inv = paid.json()["data"]
-    assert inv["amount"] == 238.8
-    assert inv["net_amount"] == 199.0
-    assert inv["tax_amount"] == 39.8
+    assert inv["amount"] == 178.8
+    assert inv["net_amount"] == 149.0
+    assert inv["tax_amount"] == 29.8
     assert inv["tax_rate"] == 20.0
 
     short = await ac.post(
         "/api/v1/platform/billing/tenants/alpha/payments",
-        json={"amount": "199.00", "currency": "GHS", "reference": "BANK-REF-78"},
+        json={"amount": "149.00", "currency": "GHS", "reference": "BANK-REF-78"},
         headers=owner,
     )
     assert short.status_code == 422

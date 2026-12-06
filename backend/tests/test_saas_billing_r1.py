@@ -103,8 +103,8 @@ async def test_consented_renewal_charges_once(client):
     assert len(rows) == 1
     assert rows[0]["status"] == "paid"
     assert rows[0]["currency"] == "GHS"
-    assert rows[0]["amount"] == 499
-    assert rows[0]["description"] == "Professional monthly subscription"
+    assert rows[0]["amount"] == 189
+    assert rows[0]["description"] == "Silver monthly subscription"
     assert rows[0]["period_end"]
     account = await ac.get("/api/v1/billing/account", headers=headers)
     body = account.json()["data"]
@@ -169,7 +169,7 @@ async def test_duplicate_webhook_does_not_duplicate_invoice(client, monkeypatch)
         "event": "charge.success",
         "data": {
             "reference": invoices[0]["idempotency_key"],
-            "amount": 49900,
+            "amount": 18900,
             "currency": "GHS",
             "tenant_id": seed["t1"].id,
             "gateway_reference": "mock_tx_once",
@@ -418,7 +418,7 @@ async def test_active_company_without_billing_profile_shows_package_only(client)
     assert body["billing_status"] == "active"
     assert "trial ends" not in body["access_note"].lower()
     assert "read-only" not in body["access_note"].lower()
-    assert body["plan"]["name"] == "Professional"
+    assert body["plan"]["name"] == "Gold"
     assert body["plan"]["code"] == ""
     assert body["plan"]["amount"] is None
     plans = await ac.get("/api/v1/billing/plans", headers=admin)
@@ -544,7 +544,7 @@ async def test_pending_charge_waits_for_webhook(client, monkeypatch):
         "event": "charge.failed",
         "data": {
             "reference": invoices[0]["idempotency_key"],
-            "amount": 49900,
+            "amount": 18900,
             "currency": "GHS",
             "tenant_id": seed["t1"].id,
         },

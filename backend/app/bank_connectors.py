@@ -543,6 +543,10 @@ async def sync_connection(
 async def sync_tenant_auto_connections(
     db: AsyncSession, *, tenant_id: str, user_id: str | None = None
 ) -> dict:
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "bank_tools"):
+        return {"skipped": True, "reason": "not_in_package"}
     rows = (
         await db.execute(
             select(m.BankAccountConnection).where(

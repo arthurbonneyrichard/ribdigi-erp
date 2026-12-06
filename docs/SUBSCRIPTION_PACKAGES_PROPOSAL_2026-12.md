@@ -1,7 +1,8 @@
 # Subscription and pricing restructure: audit and proposal
 
 **Date:** 5 December 2026
-**Status:** Awaiting approval. No application code, schema or data has been changed.
+**Status:** All recommendations (D1 to D11) approved by the owner on 5 Dec 2026. Built and tested in the `subscription-packages-2026-12` working copy; not committed or deployed. Prices were then set by the owner on 6 Dec 2026 (section 1.2). The approved matrices are implemented in `backend/app/features.py`; company exceptions are a JSON column on `tenants` (`feature_overrides`) rather than a separate table. Hotel, bakery, FMCG, gym and HRM tiers remain deferred (D10).
+**Names:** Customer-facing package names (6 Dec 2026): Bronze = Starter, Silver = Professional, Gold = Enterprise. The codes `starter`, `professional` and `enterprise` are unchanged in the API, database and code; only the displayed names changed (`entitlements.BUILTIN_NAMES`, `packages.PACKAGES`, `saas_billing.PACKAGE_DISPLAY`, `lib/format.ts packageLabel`). Older text below may still use the old names.
 **Scope:** Starter, Professional and Enterprise for single-store businesses. Multi-store pricing is out of scope.
 
 ## 0. Decisions needed from you
@@ -48,17 +49,17 @@ The billing side (consent, VAT, invoices, renewals, webhooks) is sound for this 
 
 Professional and Enterprise effectively grant the same modules today. They differ by store allowance and price.
 
-Seed prices in code (GHS per month, yearly = 10 months). **Your live prices may differ.**
+Prices set by the owner on 6 Dec 2026 (GHS per month, yearly = 10 months). **Your live prices may differ.**
 
 | Industry | Starter | Professional | Enterprise |
 |---|---|---|---|
-| Retail, wholesale | 149 | 599 | 1,099 |
-| Restaurant | 179 | 599 | 1,099 |
-| Hotel | 349 | 799 | 1,499 |
-| FMCG | 299 | 699 | 1,399 |
-| Bakery | 179 | 449 | 899 |
-| Gym, HRM | 149 | 349 | 699 |
-| Pharmacy (general prices) | 199 | 499 | 999 |
+| Retail, wholesale | 149 | 189 | 229 |
+| Restaurant | 179 | 199 | 239 |
+| Hotel | 179 | 199 | 239 |
+| FMCG | 199 | 239 | 279 |
+| Bakery | 99 | 129 | 159 |
+| Gym, HRM | 99 | 129 | 159 |
+| Pharmacy (general prices) | 149 | 189 | 229 |
 
 ### 1.3 How store limits are enforced
 

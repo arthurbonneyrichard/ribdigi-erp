@@ -133,6 +133,9 @@ class Tenant(Base):
     # Offline POS auth window in hours (default 168 = 7 days, aligned with refresh-token policy).
     # Configurable 1–168; not hardcoded in the POS client.
     offline_auth_hours: Mapped[int] = mapped_column(Integer, default=168, server_default="168")
+    # Per-feature say of the software owner on top of the package (app.entitlements):
+    # {feature: {"effect": "grant"|"deny", "source": "owner"|"grandfathered", "package", "note", "at", "expires_at"}}
+    feature_overrides: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -3019,6 +3022,37 @@ class PrintJobAttempt(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class SubscriptionPackage(Base):
+    """A package the owner added, or the owner's new name for a built-in one (main database)."""
+
+    __tablename__ = "subscription_packages"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The built-in package it starts from (starter, professional or enterprise).
+    base_code: Mapped[str] = mapped_column(String(40), default="starter")
+    max_stores: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PackageFeature(Base):
+    """The owner's change to what a package includes. No row means the built-in default."""
+
+    __tablename__ = "package_features"
+    __table_args__ = (UniqueConstraint("package_code", "industry", "feature_key", name="uq_package_feature"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    package_code: Mapped[str] = mapped_column(String(40), index=True)
+    industry: Mapped[str] = mapped_column(String(40), default="*", server_default="*")
+    feature_key: Mapped[str] = mapped_column(String(60))
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class PlatformBillingPlan(Base):
     """Software-owner price for an ERP package. Not a customer sale."""
 
@@ -3060,6 +3094,8 @@ class TenantBillingAccount(Base):
     consent_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     price_override_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     price_override_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    # The currency this company is billed in (GHS or USD). Prices are never taken from the other.
+    billing_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     consent_interval: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # VAT rate (percent) already inside consent_amount when consent was recorded.
     consent_tax_rate: Mapped[float | None] = mapped_column(Numeric(6, 3), nullable=True)

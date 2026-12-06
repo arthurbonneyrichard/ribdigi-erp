@@ -6,7 +6,7 @@ import PageHeader from '../../../components/PageHeader';
 import EmailDesigner from '../../../components/EmailDesigner';
 import { api, apiFetch, apiOptional } from '../../../lib/api';
 import { getMe, invalidateMeCache } from '../../../lib/meCache';
-import { formatDateTime, formatNumber, formatWhen, plainLabel, rememberFormatPrefs } from '../../../lib/format';
+import { formatDateTime, formatNumber, formatWhen, packageLabel, plainLabel, rememberFormatPrefs } from '../../../lib/format';
 import { canDownloadStaffGuide, industryLabel, normalizeIndustry } from '../../../lib/industries';
 import { isHotelIndustry } from '../../../lib/tenantNav';
 import { TAX_COUNTRIES } from '../../../lib/taxCountries';
@@ -1700,7 +1700,7 @@ export default function Page() {
           </p>
           <p className="muted" style={{ marginTop: 0 }}>
             Business type: {industryLabel(tenant.industry)}
-            {tenant.package_code ? ` · Package: ${plainLabel(tenant.package_code)}` : ''}
+            {tenant.package_code ? ` · Package: ${packageLabel(tenant.package_code)}` : ''}
           </p>
           <p className="muted" style={{ marginTop: 0 }}>
             Enabled modules:{' '}

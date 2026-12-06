@@ -9,6 +9,7 @@ import {
   rehydrateAuth,
   setAuthTokens,
 } from './authStorage';
+import { announceUpgrade } from './packageLocks';
 import { POS_OPERATOR_HEADER, notePosLockedResponse, noteTillOnlyResponse, tillOperatorToken } from './posLock';
 
 /** Browser calls the Next.js origin; Next rewrites /api/v1 to the backend (avoids CORS Failed to fetch). */
@@ -456,6 +457,8 @@ async function apiOnce(path: string, opts: RequestInit, retryOn401: boolean, get
     if (response.status === 403 && body?.detail?.code === 'TILL_ONLY' && typeof window !== 'undefined') {
       noteTillOnlyResponse();
     }
+    // Something the person tried to do needs a higher package: offer it. Background reads stay quiet.
+    if (response.status === 403 && !isGetLike(opts)) announceUpgrade(body?.detail);
     throw attachApiError(body, response.status, undefined, requestId, path);
   }
   if (!isGetLike(opts)) lastWriteAt = Date.now();
