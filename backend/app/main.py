@@ -107,6 +107,10 @@ app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(DeskRoutingMiddleware)
 
 app.include_router(api)
+from app import tracing as _tracing  # noqa: E402
+from app.db import engine as _engine  # noqa: E402
+
+_tracing.setup(app, _engine.sync_engine)
 # ZKTeco terminals push punches to /iclock/* at the server root (no login; found by serial).
 from app.hrm_time_api import device_router as hrm_device_router  # noqa: E402
 

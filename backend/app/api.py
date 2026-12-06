@@ -4945,12 +4945,26 @@ async def dashboard(
         user_id=claims["sub"],
         store_id=store_id,
     )
-    return env(
-        await build_dashboard(
+    from app import cache as cache_svc
+    from app.db import current_desk
+
+    async def _load():
+        return await build_dashboard(
             db,
             claims["tenant_id"],
             store_id=scope["store_id"],
             store_ids=scope["store_ids"],
+        )
+
+    # Key carries tenant, desk database and the exact store scope this user may see, so one
+    # user's narrower view is never served to another. Short TTL: figures may trail by seconds.
+    return env(
+        await cache_svc.get_or_set(
+            claims["tenant_id"],
+            "dashboard",
+            (current_desk(), scope["store_id"], sorted(scope["store_ids"]) if scope["store_ids"] is not None else None),
+            int(settings.DASHBOARD_CACHE_TTL_SECONDS),
+            _load,
         )
     )
 
