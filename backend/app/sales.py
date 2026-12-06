@@ -995,6 +995,7 @@ async def record_customer_payment(
 
     if sales_invoice_id:
         invoice = await get_invoice(db, tenant_id, sales_invoice_id)
+        await db.refresh(invoice)  # a caller may have read it before the lock above
         if invoice.customer_id != customer_id:
             raise HTTPException(status_code=400, detail="Invoice does not belong to this customer")
         if invoice.status not in SALES_INVOICE_OPEN:

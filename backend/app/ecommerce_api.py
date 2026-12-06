@@ -35,6 +35,7 @@ from app.schemas import (
     WebsiteHostnameValue,
 )
 from app import models as m
+from app.rbac import has_permission
 from app.security import require_permission
 
 staff = APIRouter(prefix="/ecommerce", tags=["ecommerce"])
@@ -264,6 +265,28 @@ async def staff_delete_store_template(
     return env(ecom.store_templates_of(row), "Template deleted")
 
 
+@staff.get("/shoppers")
+async def staff_list_shoppers(
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    """Storefront accounts of this company and the customer (if any) each can see in the portal."""
+    tenant = await _staff_tenant(db, claims)
+    rows = (await db.execute(
+        select(m.EcommerceShopper, m.Party.name)
+        .outerjoin(m.Party, m.Party.id == m.EcommerceShopper.portal_party_id)
+        .where(m.EcommerceShopper.tenant_id == tenant.id)
+        .order_by(m.EcommerceShopper.created_at.desc())
+        .limit(500)
+    )).all()
+    return env([
+        {"id": r.id, "name": r.name, "email": r.email,
+         "portal_customer_id": r.portal_party_id, "portal_customer_name": pname,
+         "created_at": r.created_at.isoformat() if r.created_at else None}
+        for r, pname in rows
+    ])
+
+
 @staff.get("/shoppers/sign-in-security")
 async def staff_shopper_sign_in_security(
     db: AsyncSession = Depends(get_db),
@@ -286,6 +309,55 @@ async def staff_shopper_sign_in_security(
         for r in rows
     ]
     return env([row for row in out if row["locked"] or row["failed_login_attempts"] > 0])
+
+
+class PortalAccessBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    customer_id: UuidIdValue
+
+
+@staff.post("/shoppers/{shopper_id}/portal-access")
+async def staff_shopper_portal_grant(
+    shopper_id: UuidIdValue,
+    payload: PortalAccessBody,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    """Let a storefront shopper see one customer's invoices and statement. Staff decide; own company only."""
+    if not has_permission(claims.get("role"), "credit", "read", overrides=claims.get("permissions")):
+        raise HTTPException(status_code=403, detail="Needs credit:read to open a customer's account to the portal")
+    tenant = await _staff_tenant(db, claims)
+    shopper = (await db.execute(select(m.EcommerceShopper).where(
+        m.EcommerceShopper.id == shopper_id, m.EcommerceShopper.tenant_id == tenant.id))).scalar_one_or_none()
+    customer = (await db.execute(select(m.Party).where(
+        m.Party.id == payload.customer_id, m.Party.tenant_id == tenant.id, m.Party.kind == "customer"))).scalar_one_or_none()
+    if shopper is None or customer is None:
+        raise HTTPException(status_code=404, detail="Shopper or customer not found")
+    shopper.portal_party_id = customer.id
+    await audit_svc.record_event(db, tenant_id=tenant.id, user_id=claims["sub"], module="ecommerce",
+                              action="portal_access_granted", entity="ecommerce_shopper", entity_id=shopper.id,
+                              details={"customer_id": customer.id})
+    await db.commit()
+    return env({"shopper_id": shopper.id, "customer_id": customer.id}, "Portal access granted")
+
+
+@staff.delete("/shoppers/{shopper_id}/portal-access")
+async def staff_shopper_portal_revoke(
+    shopper_id: UuidIdValue,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_permission("ecommerce", "write")),
+):
+    tenant = await _staff_tenant(db, claims)
+    shopper = (await db.execute(select(m.EcommerceShopper).where(
+        m.EcommerceShopper.id == shopper_id, m.EcommerceShopper.tenant_id == tenant.id))).scalar_one_or_none()
+    if shopper is None:
+        raise HTTPException(status_code=404, detail="Shopper not found")
+    shopper.portal_party_id = None
+    await audit_svc.record_event(db, tenant_id=tenant.id, user_id=claims["sub"], module="ecommerce",
+                              action="portal_access_revoked", entity="ecommerce_shopper", entity_id=shopper.id, details={})
+    await db.commit()
+    return env({"shopper_id": shopper.id}, "Portal access removed")
+
 
 
 @staff.post("/shoppers/{shopper_id}/unlock")
@@ -1054,6 +1126,77 @@ async def public_shopper_orders(
         raise HTTPException(status_code=401, detail="Sign in to the storefront to see order history")
     rows = await ecom.shopper_orders(db, shopper)
     return env({"shopper": ecom.serialize_shopper(shopper), "orders": [ecom.serialize_order(row) for row in rows]})
+
+
+@storefront.get("/account/statement")
+async def public_shopper_statement(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    preview_token: Annotated[StorefrontSecretTokenValue | None, Query()] = None,
+    host: Annotated[str | None, Header()] = None,
+    x_forwarded_host: Annotated[str | None, Header()] = None,
+):
+    """Open invoices and balance for the customer the company linked to this shopper (read-only)."""
+    from app import credit as credit_svc
+
+    tenant, _storefront, _domain = await ecom.resolve_public_tenant(
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+    )
+    shopper = await ecom.get_shopper_by_session(db, tenant_id=tenant.id, token=_shopper_token(request))
+    if shopper is None:
+        raise HTTPException(status_code=401, detail="Sign in to the storefront")
+    if not shopper.portal_party_id:
+        raise HTTPException(status_code=403, detail="Your account is not linked to a customer account. Ask the company to enable it.")
+    data = await credit_svc.customer_statement(db, tenant.id, shopper.portal_party_id)
+    cust = data["customer"]
+    from app.sales import SALES_INVOICE_OPEN
+
+    open_rows = (await db.execute(
+        select(m.SalesInvoice).where(
+            m.SalesInvoice.tenant_id == tenant.id,
+            m.SalesInvoice.customer_id == shopper.portal_party_id,
+            m.SalesInvoice.status.in_(list(SALES_INVOICE_OPEN)),
+        ).order_by(m.SalesInvoice.due_date.asc())
+    )).scalars().all()
+    open_invoices = [
+        {"id": r.id, "invoice_number": r.invoice_number, "due_date": r.due_date.isoformat() if r.due_date else None,
+         "balance_due": money_json(money_json(r.total_amount) - money_json(r.paid_amount or 0)),
+         "currency": (r.currency or tenant.currency or "")}
+        for r in open_rows
+    ]
+    return env({
+        "open_invoices": open_invoices,
+        "customer": {"name": cust["name"], "credit_limit": cust["credit_limit"], "balance": cust["balance"]},
+        "outstanding_balance": data["outstanding_balance"],
+        "base_currency": data["base_currency"],
+        "lines": [
+            {k: ln.get(k) for k in ("date", "type", "reference", "debit", "credit", "balance_due", "due_date", "status", "currency")}
+            for ln in data["lines"]
+        ],
+    })
+
+
+@storefront.post("/account/invoices/{invoice_id}/pay")
+async def public_shopper_pay_invoice(
+    invoice_id: UuidIdValue,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    preview_token: Annotated[StorefrontSecretTokenValue | None, Query()] = None,
+    host: Annotated[str | None, Header()] = None,
+    x_forwarded_host: Annotated[str | None, Header()] = None,
+):
+    """Start an online payment of the full balance of one invoice. The invoice is marked paid only by the signed gateway webhook."""
+    tenant, _storefront, _domain = await ecom.resolve_public_tenant(
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+    )
+    shopper = await ecom.get_shopper_by_session(db, tenant_id=tenant.id, token=_shopper_token(request))
+    if shopper is None:
+        raise HTTPException(status_code=401, detail="Sign in to the storefront")
+    pay = await payments_svc.start_invoice_payment(
+        db, tenant=tenant, shopper=shopper, invoice_id=invoice_id, frontend_url=settings.FRONTEND_URL
+    )
+    await db.commit()
+    return env(pay)
 
 
 @storefront.get("/orders/{tracking_token}")

@@ -3463,14 +3463,14 @@ function PosTill() {
                   </p>
                 ) : null}
                 {!online && offlineStatus?.envelope?.can_override_allocation ? (
-                  <label className="tpos-split-toggle">
+                  <label className="tpos-split-toggle" style={{ height: 'auto', maxHeight: 'none' }}>
                     <input
                       type="checkbox"
                       aria-label="Manager override of offline stock allocation"
                       checked={allocationOverride}
                       onChange={(e) => setAllocationOverride(e.target.checked)}
                     />
-                    <span>Manager: allow selling beyond this device’s allocation (reviewed at sync)</span>
+                    <span style={{ whiteSpace: 'normal' }}>Manager: allow selling beyond this device’s allocation (reviewed at sync)</span>
                   </label>
                 ) : null}
                 {!splitTender && paymentMethod === 'credit' ? (

@@ -226,6 +226,7 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("ecommerce_orders", m.EcommerceOrder),
     ("ecommerce_order_items", m.EcommerceOrderItem),
     ("ecommerce_payment_events", m.EcommercePaymentEvent),
+    ("portal_invoice_payments", m.PortalInvoicePayment),
     ("ecommerce_reservations", m.EcommerceReservation),
     ("checkout_payment_notices", m.CheckoutPaymentNotice),
     ("bakery_suppliers", m.BakerySupplier),

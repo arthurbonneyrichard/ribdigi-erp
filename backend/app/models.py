@@ -3713,6 +3713,9 @@ class EcommerceShopper(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(180))
     party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
+    # Credit-customer portal: set only by company staff after checking who the shopper is.
+    # party_id above is matched by email at checkout and must never grant access to account data.
+    portal_party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
     session_token: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True, index=True)
     session_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Storefront sign-in lockout, same ladder as staff (app/auth_guard.py).
@@ -3852,6 +3855,23 @@ class EcommercePaymentEvent(Base):
     order_id: Mapped[str | None] = mapped_column(ForeignKey("ecommerce_orders.id"), nullable=True)
     payload_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PortalInvoicePayment(Base):
+    """A shopper's online payment of one sales invoice. Money is booked only by a signed gateway webhook."""
+
+    __tablename__ = "portal_invoice_payments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    shopper_id: Mapped[str] = mapped_column(ForeignKey("ecommerce_shoppers.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("sales_invoices.id"), index=True)
+    reference: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | paid | void
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class EcommerceConnector(Base):
