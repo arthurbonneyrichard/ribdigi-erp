@@ -46,6 +46,8 @@ EXPECTED_HANDLERS = {
     "send_gym_renewal_reminders",
     "run_automation_rules",
     "scan_field_marketing",
+    "run_integrity_checks",
+    "scan_activity_controls",
 }
 
 

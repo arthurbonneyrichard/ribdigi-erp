@@ -1,4 +1,5 @@
 /** API reachability for POS. Do not treat navigator.onLine as proof the server is up. */
+import { recordFailure } from './errorAlerts';
 
 export type LinkPhase = 'online' | 'offline' | 'api_down' | 'syncing' | 'sync_failed';
 
@@ -183,6 +184,7 @@ export function noteSyncStart() {
 }
 
 export function noteSyncEnd(error?: string) {
+  if (error) recordFailure({ kind: 'sync', severity: 'warning', title: 'OFFLINE SYNC FAILED', message: error });
   syncing = false;
   syncFailed = Boolean(error);
   syncError = error || '';

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hotel_invoices as invoices_svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.schemas import PaymentReferenceValue, PositiveMoneyValue, UuidIdValue
 from app.security import require_permission
 
@@ -41,6 +42,7 @@ async def hotel_invoices(
 
 
 @router.post("/{invoice_id}/payments")
+@idempotent("hotel.invoice:/{id}/payments")
 async def hotel_invoice_payment(
     invoice_id: UuidIdValue,
     payload: GuestPaymentBody,

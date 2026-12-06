@@ -549,7 +549,7 @@ function RestaurantTill() {
   }
 
   /** Create the order, or add the new dishes to the open one. Returns the saved order. */
-  async function saveOrder(paymentMethod?: Method): Promise<Row | null> {
+  async function saveOrder(paymentMethod?: Method, errorDialog?: 'sells-offline'): Promise<Row | null> {
     if (!current) {
       const problem = headerProblem();
       if (problem) {
@@ -563,6 +563,7 @@ function RestaurantTill() {
       }
       const res = await api('/restaurant/orders', {
         method: 'POST',
+        errorDialog,
         body: JSON.stringify({
           service_mode: mode,
           payment_method: paymentMethod || 'cash',
@@ -738,7 +739,7 @@ function RestaurantTill() {
     setBusy(true);
     setError('');
     try {
-      const saved = await saveOrder();
+      const saved = await saveOrder(undefined, 'sells-offline');
       if (!saved) return;
       const fresh = (await refreshOrder(saved.id)) || saved;
       setCurrent(fresh);

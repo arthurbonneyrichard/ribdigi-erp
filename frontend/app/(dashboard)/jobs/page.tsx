@@ -32,6 +32,8 @@ const JOB_LABELS: Record<string, string> = {
   hotel_daily_close: 'Hotel daily close',
   sync_hotel_channels: 'Sync hotel booking channels',
   send_gym_renewal_reminders: 'Gym renewal reminders',
+  run_integrity_checks: 'Books health check',
+  scan_activity_controls: 'Activity review scan',
 };
 
 const PLATFORM_VIEW_ROLES = new Set([

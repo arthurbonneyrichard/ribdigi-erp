@@ -140,6 +140,9 @@ class AuditMutationMiddleware(BaseHTTPMiddleware):
             return
         if any(path.startswith(p) for p in SKIP_PREFIXES):
             return
+        # Devices reporting a failure is not business activity.
+        if path == "/api/v1/error-reports":
+            return
         # Only successful / completed writes (exclude client/auth failures).
         if response.status_code < 200 or response.status_code >= 400:
             return

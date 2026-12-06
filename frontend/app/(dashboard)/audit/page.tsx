@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ActivityReviewPanel from '../../../components/ActivityReviewPanel';
 import PageHeader from '../../../components/PageHeader';
 import { api, apiFetch } from '../../../lib/api';
 import { formatWhen, plainLabel } from '../../../lib/format';
@@ -328,9 +330,12 @@ export default function Page() {
       <PageHeader
         title="Audit"
         subtitle="Who did what, and when. Open a record when a link is shown. These entries cannot be edited or deleted."
+        actions={canArchive ? <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}><Link href="/audit/errors" aria-label="Open the error log">Error log</Link><Link href="/audit/health" aria-label="Open system health">System health</Link></span> : undefined}
       />
       {error && <p className="audit-ui-alert">{error}</p>}
       {message && <p className="audit-ui-ok">{message}</p>}
+
+      <ActivityReviewPanel />
 
       <section className="card audit-ui-keep" aria-labelledby="audit-log-heading">
         <h2 id="audit-log-heading">Activity log</h2>

@@ -71,6 +71,9 @@ def reset_for_tests() -> None:
     _cache.clear()
     _mem_job_beat = 0.0
     _last_cpu_times = None
+    from app import ops_status
+
+    ops_status.reset_for_tests()
 
 
 def _now() -> float:
@@ -764,7 +767,12 @@ async def collect_snapshot(db: AsyncSession, *, source: str = "api") -> dict[str
         "web": web,
         "tls": tls,
     }
+    from app import ops_status
+
+    snap["jobs"] = await ops_status.job_report()
+    snap["connections"] = await ops_status.connection_report(db)
     snap["checks"] = build_checks(snap)
+    snap["checks"] += [_check(*row) for row in ops_status.checks(snap["jobs"], snap["connections"])]
     snap["status"] = overall_status(snap["checks"])
     return snap
 

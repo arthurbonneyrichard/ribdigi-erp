@@ -2122,6 +2122,8 @@ function PosTill() {
       try {
         r = await api('/pos/sales', {
           method: 'POST',
+          // With no answer the sale is kept on this device below, so a bar is enough.
+          errorDialog: 'sells-offline',
           body: JSON.stringify(body),
         });
       } catch (err: any) {
