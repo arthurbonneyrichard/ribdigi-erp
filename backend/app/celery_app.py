@@ -111,6 +111,10 @@ celery.conf.update(
             "task": "app.tasks.sync_hotel_channels",
             "schedule": crontab(minute="*/30"),
         },
+        "scan-field-marketing": {
+            "task": "app.tasks.scan_field_marketing",
+            "schedule": crontab(minute="*/15"),
+        },
         "run-automation-rules": {
             "task": "app.tasks.run_automation_rules",
             "schedule": crontab(minute="*/15"),

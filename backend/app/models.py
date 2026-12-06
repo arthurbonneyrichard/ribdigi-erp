@@ -7177,3 +7177,437 @@ class HrmRfidCard(Base):
     card_uid: Mapped[str] = mapped_column(String(40))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Ribdigi House field marketing (app/field_*.py)
+#
+# Internal to the software owner: every row carries the platform workspace's tenant_id.
+# Customer companies never read these tables. Links to users and to converted companies are
+# plain ids (no foreign key): a company can live on a desk database, and removing a person's
+# sign-in must not remove the business history.
+# ---------------------------------------------------------------------------
+
+
+class MktSettings(Base):
+    """Working hours, location rules and retention for the field team (one row per workspace)."""
+
+    __tablename__ = "mkt_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), unique=True, index=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Africa/Accra")
+    work_start: Mapped[str] = mapped_column(String(5), default="07:30")
+    work_end: Mapped[str] = mapped_column(String(5), default="18:30")
+    work_days: Mapped[list] = mapped_column(JSON, default=lambda: ["mon", "tue", "wed", "thu", "fri", "sat"])
+    tracking_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    far_distance_m: Mapped[int] = mapped_column(Integer, default=200, server_default="200")
+    rough_accuracy_m: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    short_visit_minutes: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    ping_retention_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    location_retention_days: Mapped[int] = mapped_column(Integer, default=365, server_default="365")
+    report_required_before_check_in: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktMarketer(Base):
+    """A field marketer's profile. The sign-in itself is a users row with role field_marketer."""
+
+    __tablename__ = "mkt_marketers"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_mkt_marketer_user"),
+        UniqueConstraint("tenant_id", "code", name="uq_mkt_marketer_code"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    code: Mapped[str] = mapped_column(String(20))
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    home_address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    emergency_contact: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photo_key: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # Consent: the notice the person read, and their own switch for live sharing while on duty.
+    notice_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sharing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    sharing_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    last_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    last_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    last_location_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTerritory(Base):
+    __tablename__ = "mkt_territories"
+    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_mkt_territory_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    name_key: Mapped[str] = mapped_column(String(120))
+    regions: Mapped[list] = mapped_column(JSON, default=list)
+    districts: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTerritoryMember(Base):
+    __tablename__ = "mkt_territory_members"
+    __table_args__ = (UniqueConstraint("tenant_id", "territory_id", "user_id", name="uq_mkt_territory_member"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    territory_id: Mapped[str] = mapped_column(ForeignKey("mkt_territories.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+
+
+class MktProspect(Base):
+    """A business the field team registered or was given."""
+
+    __tablename__ = "mkt_prospects"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_key", name="uq_mkt_prospect_phone"),
+        UniqueConstraint("tenant_id", "email_key", name="uq_mkt_prospect_email"),
+        UniqueConstraint("tenant_id", "reference", name="uq_mkt_prospect_ref"),
+        Index("ix_mkt_prospects_assigned", "tenant_id", "assigned_to", "status"),
+        Index("ix_mkt_prospects_status", "tenant_id", "status"),
+        Index("ix_mkt_prospects_name", "tenant_id", "name_key"),
+        Index("ix_mkt_prospects_created", "tenant_id", "created_at"),
+        Index("ix_mkt_prospects_follow_up", "tenant_id", "next_follow_up_at"),
+        Index("ix_mkt_prospects_geo", "tenant_id", "latitude", "longitude"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    reference: Mapped[str] = mapped_column(String(30))
+    business_name: Mapped[str] = mapped_column(String(180))
+    name_key: Mapped[str] = mapped_column(String(180))
+    category: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    business_size: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    digital_address: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    physical_address: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    district: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    contact_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    contact_position: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    whatsapp: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    alt_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Duplicate keys. NULL when the business has no phone / email (NULLs do not collide).
+    phone_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    social_links: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    interested_in: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    erp_interest: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    branch_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    current_software: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    challenges: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requirements: Mapped[str | None] = mapped_column(Text, nullable=True)
+    potential: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    potential_value: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    status: Mapped[str] = mapped_column(String(30), default="new")
+    status_changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    registered_by: Mapped[str] = mapped_column(String(36), index=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    territory_id: Mapped[str | None] = mapped_column(ForeignKey("mkt_territories.id"), nullable=True)
+    last_interaction_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktEvent(Base):
+    """Timeline of one prospect: conversations, objections, status changes, assignments."""
+
+    __tablename__ = "mkt_events"
+    __table_args__ = (
+        Index("ix_mkt_events_prospect", "tenant_id", "prospect_id", "at"),
+        Index("ix_mkt_events_user", "tenant_id", "user_id", "at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    # Who the work counts for (the assignee at the time), which may differ from the author.
+    marketer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    from_value: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    to_value: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    important: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTask(Base):
+    """A follow-up, demonstration or meeting with a due time."""
+
+    __tablename__ = "mkt_tasks"
+    __table_args__ = (
+        Index("ix_mkt_tasks_assignee", "tenant_id", "assigned_to", "status", "due_at"),
+        Index("ix_mkt_tasks_due", "tenant_id", "status", "due_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    assigned_to: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(16), default="follow_up")
+    due_at: Mapped[datetime] = mapped_column(DateTime)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    overdue_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktAttendance(Base):
+    """One period on duty: from work check-in to check-out."""
+
+    __tablename__ = "mkt_attendance"
+    __table_args__ = (
+        Index("ix_mkt_attendance_user_day", "tenant_id", "user_id", "work_date"),
+        Index("ix_mkt_attendance_day", "tenant_id", "work_date"),
+        Index(
+            "uq_mkt_attendance_open",
+            "tenant_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("checked_out_at IS NULL"),
+            sqlite_where=text("checked_out_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    work_date: Mapped[date] = mapped_column(Date)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    in_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    out_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    closed_by: Mapped[str | None] = mapped_column(String(12), nullable=True)  # self | system | admin
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class MktVisit(Base):
+    """A visit to one business: arrival, departure, outcome and what the phone reported."""
+
+    __tablename__ = "mkt_visits"
+    __table_args__ = (
+        Index("ix_mkt_visits_user_time", "tenant_id", "user_id", "checked_in_at"),
+        Index("ix_mkt_visits_prospect", "tenant_id", "prospect_id", "checked_in_at"),
+        Index("ix_mkt_visits_time", "tenant_id", "checked_in_at"),
+        Index(
+            "uq_mkt_visit_open",
+            "tenant_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("checked_out_at IS NULL"),
+            sqlite_where=text("checked_out_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    attendance_id: Mapped[str | None] = mapped_column(ForeignKey("mkt_attendance.id"), nullable=True)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    in_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    out_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    out_distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class MktPing(Base):
+    """A shared position while on duty. Kept only for the configured number of days; never backed up."""
+
+    __tablename__ = "mkt_pings"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "captured_at", name="uq_mkt_ping"),
+        Index("ix_mkt_pings_captured", "tenant_id", "captured_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    latitude: Mapped[float] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[float] = mapped_column(Numeric(9, 6))
+    accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktPlannedVisit(Base):
+    """A business allocated to a marketer for one day."""
+
+    __tablename__ = "mkt_planned_visits"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "prospect_id", "visit_date", name="uq_mkt_planned"),
+        Index("ix_mkt_planned_day", "tenant_id", "visit_date", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    visit_date: Mapped[date] = mapped_column(Date)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="planned")  # planned | done | missed
+    visit_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktReport(Base):
+    """A marketer's daily activity report. Totals are counted by the server when it is sent."""
+
+    __tablename__ = "mkt_reports"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "report_date", name="uq_mkt_report_day"),
+        Index("ix_mkt_reports_status", "tenant_id", "status", "report_date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    report_date: Mapped[date] = mapped_column(Date)
+    totals: Mapped[dict] = mapped_column(JSON, default=dict)
+    challenges: Mapped[str] = mapped_column(Text)
+    feedback: Mapped[str] = mapped_column(Text)
+    observations: Mapped[str] = mapped_column(Text)
+    next_day_plan: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="submitted")
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    late: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MktReportEvent(Base):
+    """History of a report: what was sent and decided, with the content as it stood."""
+
+    __tablename__ = "mkt_report_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    report_id: Mapped[str] = mapped_column(ForeignKey("mkt_reports.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktAttachment(Base):
+    __tablename__ = "mkt_attachments"
+    __table_args__ = (Index("ix_mkt_attachments_owner", "tenant_id", "owner_type", "owner_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    owner_type: Mapped[str] = mapped_column(String(12))  # report | prospect | visit
+    owner_id: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(20))
+    storage_key: Mapped[str] = mapped_column(String(400))
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    caption: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTarget(Base):
+    __tablename__ = "mkt_targets"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "metric", "period", name="uq_mkt_target"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    metric: Mapped[str] = mapped_column(String(30))
+    period: Mapped[str] = mapped_column(String(10))
+    value: Mapped[float] = mapped_column(Numeric(14, 2))
+    set_by: Mapped[str] = mapped_column(String(36))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktConversion(Base):
+    """A prospect that became a paying customer, recorded by the software owner.
+
+    Package and value are what was agreed on the day; nothing here changes a subscription,
+    a price or a commission.
+    """
+
+    __tablename__ = "mkt_conversions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "prospect_id", name="uq_mkt_conversion_prospect"),
+        UniqueConstraint("tenant_id", "customer_tenant_id", name="uq_mkt_conversion_company"),
+        Index("ix_mkt_conversions_credit", "tenant_id", "converted_by", "converted_on"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    registered_by: Mapped[str] = mapped_column(String(36))
+    converted_by: Mapped[str] = mapped_column(String(36))
+    converted_on: Mapped[date] = mapped_column(Date)
+    industry: Mapped[str] = mapped_column(String(40))
+    package_code: Mapped[str] = mapped_column(String(40))
+    billing_interval: Mapped[str] = mapped_column(String(10))
+    value: Mapped[float] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="GHS")
+    # The registered company, once it exists. No foreign key: it may sit on a desk database.
+    customer_tenant_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    customer_slug: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    customer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(36))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktNoticeLog(Base):
+    """One row per reminder already sent, so a scheduled scan never repeats itself."""
+
+    __tablename__ = "mkt_notice_log"
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_mkt_notice"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    key: Mapped[str] = mapped_column(String(160))
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

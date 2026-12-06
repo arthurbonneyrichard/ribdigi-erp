@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app import models as m
-from app.rbac import has_permission, is_system_role, permissions_for_role, is_platform_role
+from app.rbac import INTERNAL_ONLY_ROLES, has_permission, is_system_role, permissions_for_role, is_platform_role
 from app.schemas import ApiKeyHeaderValue, UuidIdValue
 
 _BCRYPT_ROUNDS = 12  # same cost passlib used, so timing and existing hashes are unchanged
@@ -282,10 +282,16 @@ async def current_claims(
         ):
             raise HTTPException(status_code=403, detail="Tenant suspended or missing")
 
+    # Field marketers sit on Ribdigi House's own workspace and reach only their own screens.
+    if user.role in INTERNAL_ONLY_ROLES:
+        from app.field_access import enforce_field_paths
+
+        enforce_field_paths(request.method, request.url.path, tenant)
+
     # Platform catalog roles: always use ROLE_PERMISSIONS. Persisted User.permissions
     # snapshots go stale when the catalog gains modules (e.g. platform_packages:write).
     data["role"] = user.role
-    if is_platform_role(user.role):
+    if is_platform_role(user.role) or user.role in INTERNAL_ONLY_ROLES:
         data["permissions"] = permissions_for_role(user.role)
     else:
         data["permissions"] = user.permissions or permissions_for_role(user.role)
@@ -414,7 +420,7 @@ def require_permission(module: str, action: str = "read"):
                 },
             )
         # Package + business-type feature gate (software-owner controlled modules)
-        if not is_platform_role(claims.get("role")):
+        if not is_platform_role(claims.get("role")) and claims.get("role") not in INTERNAL_ONLY_ROLES:
             from app import packages as packages_svc
 
             mod = (module or "").strip().lower()
