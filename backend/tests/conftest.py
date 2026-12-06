@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -29,6 +31,15 @@ def _isolate_file_storage(tmp_path, monkeypatch):
 def _disable_rate_limit(monkeypatch):
     monkeypatch.setattr("app.middleware.settings.RATE_LIMIT_ENABLED", False)
     monkeypatch.setattr("app.config.settings.RATE_LIMIT_ENABLED", False)
+
+
+# The default SQLite test database is one connection shared by every session, so simultaneous
+# requests mix their transactions and savepoints. Tests that send requests at the same time need
+# real connections: they run in the CI `postgres` job (set TEST_DATABASE_URL to run them locally).
+needs_postgres = pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL", "").strip(),
+    reason="simultaneous requests need separate connections: set TEST_DATABASE_URL to a throwaway Postgres",
+)
 
 
 @pytest_asyncio.fixture
