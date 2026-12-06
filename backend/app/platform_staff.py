@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models as m
 from app.honesty import require_honest_narrative
 from app.rbac import (
+    INTERNAL_ONLY_ROLES,
     PLATFORM_OWNER_ROLES,
     PLATFORM_ROLES,
     can_assign_platform_role,
@@ -50,7 +51,11 @@ async def list_app_users(db: AsyncSession, *, tenant_id: str) -> list[m.User]:
             .order_by(m.User.full_name.asc())
         )
     ).scalars().all()
-    return [u for u in rows if not is_platform_role(u.role) and not is_marked_deleted(u)]
+    # Field marketers are managed under Field marketing, never promoted from this list.
+    return [
+        u for u in rows
+        if not is_platform_role(u.role) and u.role not in INTERNAL_ONLY_ROLES and not is_marked_deleted(u)
+    ]
 
 
 async def _get_workspace_user(db: AsyncSession, tenant_id: str, user_id: str) -> m.User:
@@ -90,6 +95,8 @@ async def grant_dashboard_access(
             detail=f"You cannot assign platform role '{role_key}'",
         )
     user = await _get_workspace_user(db, tenant_id, user_id)
+    if user.role in INTERNAL_ONLY_ROLES:
+        raise HTTPException(status_code=409, detail="This account is a field marketer. Manage it under Field marketing.")
     if user.id == actor_id and user.role != role_key:
         raise HTTPException(status_code=400, detail="Cannot change your own role via grant")
     if not user.is_active:

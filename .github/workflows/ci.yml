@@ -18,3 +18,40 @@ jobs:
    - uses: actions/setup-node@v4
      with: {node-version: '20'}
    - run: cd frontend && npm install && npm run build
+ web-tests:
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+   - uses: actions/setup-node@v4
+     with: {node-version: '20'}
+   - run: cd frontend && npm install && npm run test:offline
+ # One result per business type, so a release can be approved industry by industry.
+ industry:
+  runs-on: ubuntu-latest
+  strategy:
+   fail-fast: false
+   matrix:
+    industry: [retail, wholesale, pharmacy, restaurant, hotel, bakery, fmcg, gym, hrm]
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - uses: actions/setup-python@v5
+     with: {python-version: '3.11'}
+   - run: pip install -r backend/requirements-dev.txt pytest-xdist==3.8.0
+   - name: Suite for ${{ matrix.industry }}
+     run: cd backend && PYTHONPATH=. pytest -q -n 4 --dist loadfile $(python ../ops/industry/impact.py --tests ${{ matrix.industry }})
+ # The single check that must be green before anything is promoted to production.
+ release-gate:
+  if: always()
+  needs: [backend, frontend, web-tests, industry]
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - name: Industries touched by this change
+     run: |
+      git fetch -q origin production
+      { echo '### Industries touched compared with production'; echo '```json'; python3 ops/industry/impact.py origin/production HEAD; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+   - name: Every required job passed
+     if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+     run: exit 1

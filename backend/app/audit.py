@@ -32,6 +32,7 @@ AUDIT_MODULES = frozenset(
         "dashboard",
         "expenses",
         "billing",
+        "field_marketing",
         "fmcg",
         "hotel",
         "restaurant",

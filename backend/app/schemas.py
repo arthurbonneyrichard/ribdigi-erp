@@ -310,6 +310,7 @@ NotificationCategoryValue = Annotated[
         "admin_password_reset",
         "hr",
         "fleet_document",
+        "field_marketing",
     ],
     BeforeValidator(coerce_package_code_value),
 ]
@@ -399,6 +400,7 @@ SystemRoleValue = Annotated[
         "platform_admin",
         "platform_support",
         "platform_finance",
+        "field_marketer",
         "company_admin",
         "store_manager",
         "sales_officer",
@@ -4342,6 +4344,7 @@ JobNameValue = Annotated[
         "expire_ecommerce_reservations",
         "sync_ecommerce_connectors",
         "scan_hr_escalations",
+        "scan_field_marketing",
         "sample_server_health",
         "hotel_daily_close",
         "sync_hotel_channels",
@@ -4540,6 +4543,7 @@ AuditModuleValue = Annotated[
         "credit",
         "dashboard",
         "expenses",
+        "field_marketing",
         "fmcg",
         "gym",
         "hotel",
@@ -8027,6 +8031,7 @@ class NotificationPreferencesMap(BaseModel):
     staff_account: NotificationChannelPrefs | None = None
     admin_password_reset: NotificationChannelPrefs | None = None
     hr: NotificationChannelPrefs | None = None
+    field_marketing: NotificationChannelPrefs | None = None
 
 
 class NotificationPreferencesUpdate(BaseModel):
