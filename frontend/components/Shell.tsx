@@ -683,6 +683,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/platform/packages': 'd:box',
   '/platform/email': 'd:mail',
   '/platform/privacy': 'security',
+  '/platform/field-marketing': 'd:map',
   '/platform/legal': 'document',
   '/platform/monitor': 'd:chart',
   '/company/billing': 'd:wallet',
@@ -926,6 +927,14 @@ function navItemsForRole(
   // Software owner staff: platform console only. Industry and package filters do not apply.
   if (PLATFORM_ROLES.has(role)) {
     return platformNavItemsForRole(role, permissions);
+  }
+
+  // Field marketers work in /field; this shell only ever shows them the account security page.
+  if (role === 'field_marketer') {
+    return [
+      ['Field work', '/field', 'dashboard'],
+      ['Security', '/security', 'security'],
+    ];
   }
 
   const allowed = navAllowlistForRole(role, permissions);
@@ -2105,7 +2114,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const visible = useMemo(() => {
     const items = navItemsForRole(role, permissions, enabledModules, industry, multiStore);
-    if (PLATFORM_ROLES.has(role)) return items;
+    if (PLATFORM_ROLES.has(role) || role === 'field_marketer') return items;
     const forIndustry = filterNavForIndustry(items, industry);
     // Opened with a passcode: only the till and Sales until a full sign-in.
     return tillOnly ? forIndustry.filter(([, href]) => isTillOnlyRoute(href)) : forIndustry;
@@ -2118,6 +2127,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const navRedirectTo = useMemo(() => {
     if (!authReady || !role || PLATFORM_ROLES.has(role)) return null;
     const path = pathname || '';
+    if (role === 'field_marketer') return path === '/security' ? null : '/field';
     if (kiosk) return path === kiosk.home ? null : kiosk.home;
     if (tillOnly && !isTillOnlyRoute(path)) return tillHome;
     const allowed = navAllowlistForRole(role, permissions);
@@ -2244,7 +2254,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <StoreProvider enabled={Boolean(role) && !isPlatformOwner}>
+    <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer'}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
       <aside
         id="app-sidebar"

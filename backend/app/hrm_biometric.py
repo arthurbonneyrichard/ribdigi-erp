@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.outbound import public_transport
 from app.honesty import require_honest_narrative
 from app.secret_keys import secret_fernet
 
@@ -253,7 +254,7 @@ async def check(db: AsyncSession, tenant_id: str, link_id: str, *, now: datetime
         else:
             password = _decrypt(link.password_enc or "")
             try:
-                async with httpx.AsyncClient(base_url=link.base_url, timeout=15, transport=transport) as client:
+                async with httpx.AsyncClient(base_url=link.base_url, timeout=15, transport=transport or public_transport()) as client:
                     auth = None
                     for path, prefix in (("/jwt-api-token-auth/", "JWT"), ("/api-token-auth/", "Token")):
                         r = await client.post(path, json={"username": link.username, "password": password})
@@ -296,7 +297,7 @@ async def sync_biotime(db: AsyncSession, tenant_id: str, link_id: str, *, user_i
     counts: dict[str, int] = {}
     password = _decrypt(link.password_enc or "")
     try:
-        async with httpx.AsyncClient(base_url=link.base_url, timeout=20, transport=transport) as client:
+        async with httpx.AsyncClient(base_url=link.base_url, timeout=20, transport=transport or public_transport()) as client:
             auth = None
             for path, prefix in (("/jwt-api-token-auth/", "JWT"), ("/api-token-auth/", "Token")):
                 r = await client.post(path, json={"username": link.username, "password": password})

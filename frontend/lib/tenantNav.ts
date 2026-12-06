@@ -752,6 +752,7 @@ export const PLATFORM_CONSOLE_MODULES = new Set([
 export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Platform', '/platform', 'platform'],
   ['Tenants', '/platform/tenants', 'platform_tenants'],
+  ['Field marketing', '/platform/field-marketing', 'platform'],
   ['Billing', '/platform/billing', 'platform'],
   ['Packages', '/platform/packages', 'platform_packages'],
   ['Staff', '/platform/staff', 'platform_staff'],
@@ -790,6 +791,8 @@ export function platformNavItemsForRole(
     if (href === '/platform/email') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     // Deletion requests: the same people who can decide them (API also enforces this).
     if (href === '/platform/privacy') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
+    // The field team's records and locations: owner and platform admins only (API also enforces this).
+    if (href === '/platform/field-marketing') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     // Public policy pages are edited by the same people (API also enforces this).
     if (href === '/platform/legal') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     if (module === 'support') return PLATFORM_SUPPORT_NAV_ROLES.has(role);
@@ -1201,6 +1204,8 @@ export function navModuleForPath(pathname: string): string | null {
 
 export function roleHomePath(role: string, industry?: string | null): string {
   const ind = normalizeIndustry(industry);
+  // Ribdigi House field marketers have their own app, outside the company workspace.
+  if (role === 'field_marketer') return '/field';
   // A restaurant rings on its own till; the retail POS refuses restaurant companies.
   if (role === 'cashier') return ind === 'restaurant' ? '/restaurant/till' : '/pos';
   if (role === 'restaurant_waiter' || role === 'restaurant_cashier') return '/restaurant/till';

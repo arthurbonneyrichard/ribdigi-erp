@@ -1,6 +1,7 @@
 import { clearSessionTheme } from './theme';
 import { bumpLastActivity, clearLastActivity } from './idleSession';
 import {
+  adoptNewerTokens,
   clearAuthTokens,
   getAccessTokenSync,
   getRefreshTokenSync,
@@ -191,21 +192,32 @@ export function idleTimeoutMs(minutes?: number | null): number {
   return clamped * 60 * 1000;
 }
 
+/** Windows of the same browser take turns refreshing. Older browsers simply run it. */
+function oneWindowAtATime(task: () => Promise<boolean>): Promise<boolean> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks?.request) return task();
+  return locks.request('ribdigi-auth-refresh', task) as unknown as Promise<boolean>;
+}
+
 async function refreshSession(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   await hydrateAuth();
-  const trimmedRefreshToken = (getRefreshTokenSync() || '').trim();
-  if (!trimmedRefreshToken) return false;
+  if (!(getRefreshTokenSync() || '').trim()) return false;
   if (!refreshPromise) {
-    refreshPromise = (async () => {
+    refreshPromise = oneWindowAtATime(async () => {
       try {
+        // Another window may have rotated the token already. Re-sending the old one would be
+        // treated as theft and end every session.
+        if (await adoptNewerTokens()) return true;
+        const trimmedRefreshToken = (getRefreshTokenSync() || '').trim();
+        if (!trimmedRefreshToken) return false;
         const r = await fetch(base + '/auth/refresh', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: trimmedRefreshToken }),
           cache: 'no-store',
         });
-        if (!r.ok) return false;
+        if (!r.ok) return adoptNewerTokens();
         const body = await r.json().catch(() => ({}));
         const data = body?.data || body;
         if (!data?.access_token) return false;
@@ -214,7 +226,7 @@ async function refreshSession(): Promise<boolean> {
       } catch {
         return false;
       }
-    })();
+    });
     refreshPromise.finally(() => {
       refreshPromise = null;
     });

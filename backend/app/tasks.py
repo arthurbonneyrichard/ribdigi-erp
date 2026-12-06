@@ -189,3 +189,10 @@ def sync_hotel_channels() -> dict:
     if not settings.CELERY_ENABLED:
         return {"skipped": True, "reason": "CELERY_ENABLED=false"}
     return jobs_svc.run_async(jobs_svc.job_sync_hotel_channels())
+
+
+@celery.task(name="app.tasks.scan_field_marketing")
+def scan_field_marketing() -> dict:
+    if not settings.CELERY_ENABLED:
+        return {"skipped": True, "reason": "CELERY_ENABLED=false"}
+    return jobs_svc.run_async(jobs_svc.job_scan_field_marketing())

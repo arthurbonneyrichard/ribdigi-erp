@@ -18,3 +18,60 @@ jobs:
    - uses: actions/setup-node@v4
      with: {node-version: '20'}
    - run: cd frontend && npm install && npm run build
+ web-tests:
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+   - uses: actions/setup-node@v4
+     with: {node-version: '20'}
+   - run: cd frontend && npm install && npm run test:offline
+ # One result per business type, so a release can be approved industry by industry.
+ industry:
+  runs-on: ubuntu-latest
+  strategy:
+   fail-fast: false
+   matrix:
+    industry: [retail, wholesale, pharmacy, restaurant, hotel, bakery, fmcg, gym, hrm]
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - uses: actions/setup-python@v5
+     with: {python-version: '3.11'}
+   - run: pip install -r backend/requirements-dev.txt pytest-xdist==3.8.0
+   - name: Suite for ${{ matrix.industry }}
+     run: cd backend && PYTHONPATH=. pytest -q -n 4 --dist loadfile $(python ../ops/industry/impact.py --tests ${{ matrix.industry }})
+ # Tests that send requests at the same time. The SQLite database of the other jobs is a single
+ # shared connection, so they are skipped there and run here against a throwaway Postgres.
+ postgres:
+  runs-on: ubuntu-latest
+  services:
+   postgres:
+    image: postgres:16-alpine
+    env: {POSTGRES_PASSWORD: throwaway, POSTGRES_DB: ci}
+    ports: ['5432:5432']
+    options: >-
+     --health-cmd "pg_isready -U postgres -d ci" --health-interval 5s --health-timeout 5s --health-retries 20
+  env:
+   TEST_DATABASE_URL: postgresql+asyncpg://postgres:throwaway@localhost:5432/ci
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - uses: actions/setup-python@v5
+     with: {python-version: '3.11'}
+   - run: pip install -r backend/requirements-dev.txt
+   - run: cd backend && PYTHONPATH=. pytest -v -rs tests/test_auth_lockout_rate_limit.py tests/test_auth_lockout_followups.py tests/test_load_capacity_c1.py
+ # The single check that must be green before anything is promoted to production.
+ release-gate:
+  if: always()
+  needs: [backend, frontend, web-tests, industry, postgres]
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - name: Industries touched by this change
+     run: |
+      git fetch -q origin production
+      { echo '### Industries touched compared with production'; echo '```json'; python3 ops/industry/impact.py origin/production HEAD; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+   - name: Every required job passed
+     if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+     run: exit 1
