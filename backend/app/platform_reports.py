@@ -12,6 +12,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app import entitlements
 from app import packages as packages_svc
 from app import schema_compat
 from app import store_entitlements as store_ent_svc
@@ -234,6 +235,7 @@ async def build_subscription_usage_report(db: AsyncSession) -> dict[str, Any]:
 
 
 async def build_package_distribution_report(db: AsyncSession) -> dict[str, Any]:
+    await entitlements.load(db)
     rows = (await db.execute(select(m.Tenant))).scalars().all()
     buckets: dict[str, dict[str, Any]] = {}
     for t in rows:
@@ -242,7 +244,7 @@ async def build_package_distribution_report(db: AsyncSession) -> dict[str, Any]:
             code,
             {
                 "package_code": code,
-                "package_name": (packages_svc.PACKAGES.get(code) or {}).get("name") or code,
+                "package_name": entitlements.package_name(code),
                 "tenant_count": 0,
                 "active": 0,
                 "trial": 0,

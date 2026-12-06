@@ -5,6 +5,7 @@ import AttachmentPreview from '../../../components/AttachmentPreview';
 import FormModal from '../../../components/FormModal';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
+import { hideIfLocked } from '../../../lib/packageLocks';
 import { normalizeIndustry } from '../../../lib/industries';
 import { getMe } from '../../../lib/meCache';
 import { isHotelIndustry } from '../../../lib/tenantNav';
@@ -405,8 +406,9 @@ export default function Page() {
     Promise.all([
       api(`/accounting/profit-loss${pnlQuery()}`),
       api(`/accounting/trial-balance${trialQuery(tbAsOf)}`),
-      api(`/accounting/balance-sheet${balanceSheetQuery()}`),
-      api(`/reports/cash-flow${cashFlowQuery()}`),
+      // Balance sheet and cash flow are package features; the rest of the page works without them.
+      api(`/accounting/balance-sheet${balanceSheetQuery()}`).catch(hideIfLocked),
+      api(`/reports/cash-flow${cashFlowQuery()}`).catch(hideIfLocked),
     ])
       .then(([pl, tbRes, bs, cf]) => {
         setPnl(pl.data);

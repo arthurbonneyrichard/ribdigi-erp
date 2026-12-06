@@ -377,8 +377,21 @@ def handshake_text(serial: str) -> str:
     ) + "\n"
 
 
+async def require_devices(db: AsyncSession, tenant_id: str) -> None:
+    """Devices push without a sign-in, so they check the company's package themselves.
+
+    A refused terminal keeps its records and sends them again, so nothing is lost on upgrading.
+    """
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "hr_advanced"):
+        holder = await db.get(m.Tenant, tenant_id)
+        raise entitlements.upgrade_error(getattr(holder, "industry", None), "hr_advanced")
+
+
 async def push_attlog(db: AsyncSession, link: m.HrmBiometricLink, body: str) -> dict:
     """ATTLOG lines: PIN<TAB>YYYY-MM-DD HH:MM:SS<TAB>state<TAB>verify…"""
+    await require_devices(db, link.tenant_id)
     zone = await _zone(db, link.tenant_id)
     counts: dict[str, int] = {}
     for line in (body or "").splitlines():

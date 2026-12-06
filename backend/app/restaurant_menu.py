@@ -526,6 +526,10 @@ async def _published_menu(db: AsyncSession, token: str) -> tuple[m.RestaurantMen
     tenant = await db.get(m.Tenant, row.tenant_id) if row is not None else None
     if row is None or tenant is None or not row.is_published or tenant.status == "suspended":
         raise HTTPException(status_code=404, detail="This menu is not available")
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant, "digital_menu"):
+        raise HTTPException(status_code=404, detail="This menu is not available")
     return row, tenant
 
 

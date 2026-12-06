@@ -383,6 +383,10 @@ async def run_rule(
 
 
 async def run_due_rules(db: AsyncSession, tenant_id: str) -> dict:
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "automation"):
+        return {"rules": 0, "notified": 0, "failed": 0, "skipped": "not_in_package"}
     rules = (
         await db.execute(
             select(m.AutomationRule).where(

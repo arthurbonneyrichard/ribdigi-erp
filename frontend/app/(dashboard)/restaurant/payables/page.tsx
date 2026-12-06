@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../../lib/api';
+import { hideIfLocked } from '../../../../lib/packageLocks';
 import { money, problem, type Row } from '../../../../lib/restaurantDesk';
 import { printPaymentReceipt } from '../../../../lib/receiptPrint';
 import '../restaurant-desk.css';
@@ -42,7 +43,7 @@ export default function RestaurantPayablesPage() {
   const load = useCallback(async () => {
     try {
       const [payable, receivable, liquid] = await Promise.all([
-        api('/credit/aging?kind=payable'),
+        api('/credit/aging?kind=payable').catch(hideIfLocked),
         api('/credit/aging?kind=receivable').catch(() => ({ data: null })),
         api('/accounting/liquid-accounts').catch(() => ({ data: [] })),
       ]);

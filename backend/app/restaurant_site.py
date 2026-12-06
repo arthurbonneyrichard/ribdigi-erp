@@ -50,11 +50,12 @@ async def _booking_link(db: AsyncSession, tenant_id: str) -> m.RestaurantBooking
     ).scalar_one_or_none()
 
 
-async def _site_tenant(db: AsyncSession, slug: str) -> tuple[m.Tenant, bool, bool]:
+async def _site_tenant(db: AsyncSession, slug: str, *, selling: bool = True) -> tuple[m.Tenant, bool, bool]:
     tenant = await rs._restaurant_tenant(db, slug=slug)
-    from app import restaurant_plan
+    from app import entitlements
 
-    if not restaurant_plan.site_allowed(tenant):
+    # An order already placed can still be followed and rated after the package changes.
+    if selling and not await entitlements.allowed_for(db, tenant, "restaurant_website"):
         raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
     booking_open = await _booking_link(db, tenant.id) is not None
     ordering_open = rs._online_orders_open(tenant)
@@ -308,7 +309,7 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
 
 
 async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
-    tenant, _booking, _ordering = await _site_tenant(db, slug)
+    tenant, _booking, _ordering = await _site_tenant(db, slug, selling=False)
     order = await db.get(m.RestaurantOrder, order_id)
     if order is None or order.tenant_id != tenant.id or not rs.channel_for_order(order.notes):
         raise HTTPException(status_code=404, detail="Order not found")

@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '../../../../lib/api';
-import { formatNumber, formatWhen, plainLabel } from '../../../../lib/format';
+import { formatNumber, formatWhen, packageLabel, plainLabel } from '../../../../lib/format';
 import { AmountField } from '../../../../components/AmountField';
+import PackagePreview from '../../../../components/PackagePreview';
 import EmptyState from '../../../../components/EmptyState';
 import FormModal from '../../../../components/FormModal';
 import RowActions from '../../../../components/RowActions';
@@ -37,10 +38,12 @@ const PLATFORM_ROLES = [
 
 const PACKAGES = [
   { code: 'trial', name: 'Trial' },
-  { code: 'starter', name: 'Starter' },
-  { code: 'professional', name: 'Professional' },
-  { code: 'enterprise', name: 'Enterprise' },
+  { code: 'starter', name: 'Bronze' },
+  { code: 'professional', name: 'Silver' },
+  { code: 'enterprise', name: 'Gold' },
 ] as const;
+
+type PackageChoice = { code: string; name: string };
 
 function dayOnly(value: string | null | undefined, prefs: Parameters<typeof formatWhen>[1]) {
   const shown = formatWhen(value, prefs);
@@ -111,6 +114,17 @@ export default function PlatformBillingPage() {
   const [query, setQuery] = useState('');
   const [selectedSlug, setSelectedSlug] = useState('');
   const [packageCode, setPackageCode] = useState('professional');
+  const [billingCurrency, setBillingCurrency] = useState('');
+  // Built-in packages, then the ones added on the Packages page.
+  const [choices, setChoices] = useState<PackageChoice[]>([...PACKAGES]);
+  useEffect(() => {
+    api('/packages')
+      .then((res) => {
+        const list = (res?.data?.packages || []) as (PackageChoice & { is_active?: boolean })[];
+        if (list.length) setChoices(list.filter((item) => item.is_active !== false));
+      })
+      .catch(() => undefined);
+  }, []);
   const [termValue, setTermValue] = useState(12);
   const [termUnit, setTermUnit] = useState('months');
   const [startAt, setStartAt] = useState('');
@@ -323,7 +337,8 @@ export default function PlatformBillingPage() {
 
   function choose(row: CompanyRow) {
     setSelectedSlug(row.slug);
-    setPackageCode(PACKAGES.some((item) => item.code === row.package_code) ? row.package_code : 'professional');
+    setPackageCode(choices.some((item) => item.code === row.package_code) ? row.package_code : 'professional');
+    setBillingCurrency('');
     setTermValue(row.term_value && row.term_value > 0 ? row.term_value : 12);
     setTermUnit(row.term_unit === 'years' ? 'years' : 'months');
     setLinkedPlan('');
@@ -454,6 +469,7 @@ export default function PlatformBillingPage() {
         amount: parsed.amount,
       };
       if (startAt.trim()) body.start_at = startAt.trim();
+      if (billingCurrency) body.billing_currency = billingCurrency;
       const savedPackage = packages.find((item) => item.code === linkedPlan);
       const periodMatches =
         savedPackage &&
@@ -465,7 +481,11 @@ export default function PlatformBillingPage() {
         body: JSON.stringify(body),
       });
       const plan = saved?.data?.subscription?.package_name || packageCode;
-      const shown = subscriptionAmountLabel(parsed.amount, selected.currency, formatNumber(parsed.amount, prefs));
+      const shown = subscriptionAmountLabel(
+        parsed.amount,
+        billingCurrency || selected.currency || 'GHS',
+        formatNumber(parsed.amount, prefs),
+      );
       setMessage(
         `Assigned ${plan} for ${termValue} ${termUnit} at ${shown} to ${selected.company_name}. No payment was recorded.`,
       );
@@ -486,6 +506,7 @@ export default function PlatformBillingPage() {
     setTermUnit(item.interval === 'year' ? 'years' : 'months');
     setAmount(formatNumber(item.amount, prefs));
     setLinkedPlan(item.code);
+    setBillingCurrency(item.currency === 'USD' ? 'USD' : 'GHS');
     setError('');
     setMessage('');
     setAssignOpen(true);
@@ -981,7 +1002,7 @@ export default function PlatformBillingPage() {
                         {!item.is_active ? <span className="plat-small">Inactive</span> : null}
                       </td>
                       <td>{industryLabel(item.industry)}</td>
-                      <td>{plainLabel(item.package_code)}</td>
+                      <td>{packageLabel(item.package_code)}</td>
                       <td>{item.interval === 'year' ? 'Yearly' : 'Monthly'}</td>
                       <td className="col-right">
                         {subscriptionAmountLabel(item.amount, item.currency, formatNumber(item.amount, prefs))}
@@ -1330,7 +1351,7 @@ export default function PlatformBillingPage() {
                   setLinkedPlan('');
                 }}
               >
-                {PACKAGES.map((item) => (
+                {choices.map((item) => (
                   <option key={item.code} value={item.code}>
                     {item.name}
                   </option>
@@ -1363,11 +1384,28 @@ export default function PlatformBillingPage() {
                 <option value="years">Years</option>
               </select>
             </label>
+            {selected ? <PackagePreview slug={selected.slug} packageCode={packageCode} /> : null}
+            <label>
+              <span>Billing currency</span>
+              <select
+                aria-label="Billing currency"
+                value={billingCurrency}
+                onChange={(event) => {
+                  setBillingCurrency(event.target.value);
+                  setLinkedPlan('');
+                  setAmount('');
+                }}
+              >
+                <option value="">Keep ({selected?.currency || 'GHS'})</option>
+                <option value="GHS">GHS (cedis)</option>
+                <option value="USD">USD (dollars)</option>
+              </select>
+            </label>
             <label>
               <span>Amount</span>
               <AmountField
                 aria-label="Subscription amount"
-                currency={selected?.currency}
+                currency={billingCurrency || selected?.currency || 'GHS'}
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
@@ -1440,9 +1478,13 @@ export default function PlatformBillingPage() {
                 value={featureSet}
                 onChange={(event) => setFeatureSet(event.target.value)}
               >
-                <option value="starter">Starter</option>
-                <option value="professional">Professional</option>
-                <option value="enterprise">Enterprise</option>
+                {choices
+                  .filter((item) => item.code !== 'trial')
+                  .map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
