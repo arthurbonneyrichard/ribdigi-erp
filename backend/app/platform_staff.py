@@ -101,6 +101,9 @@ async def grant_dashboard_access(
         raise HTTPException(status_code=400, detail="Cannot change your own role via grant")
     if not user.is_active:
         raise HTTPException(status_code=409, detail="Activate the user before granting access")
+    # The caller must also outrank what the person is now, or an admin could demote an owner.
+    if is_platform_role(user.role) and not can_assign_platform_role(actor_role, user.role):
+        raise HTTPException(status_code=403, detail="You cannot change this staff member's access")
     user.role = role_key
     user.permissions = permissions_for_role(role_key)
     await db.flush()
@@ -230,6 +233,8 @@ async def update_platform_staff(
         raise HTTPException(status_code=400, detail="Cannot change your own role")
     if user.id == actor_id and is_active is False:
         raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
+    if user.id != actor_id and not can_assign_platform_role(actor_role, user.role):
+        raise HTTPException(status_code=403, detail="You cannot change this staff member")
     if password is not None and not is_platform_owner_role(actor_role):
         raise HTTPException(status_code=403, detail="Only the platform owner can set a staff password")
     if email is not None and not is_platform_owner_role(actor_role):
