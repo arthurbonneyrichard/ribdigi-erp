@@ -245,6 +245,10 @@ async def job_scan_ai_security_alerts() -> dict:
     from app import ai_security as ai_security_svc
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "ai"):
+            return {"created": 0, "updated": 0, "notified": 0, "enabled": False}
         summary = await ai_security_svc.scan_tenant(
             db, tenant_id=tenant_id, actor_user_id=SYSTEM_USER_ID, notify=True
         )
@@ -263,6 +267,10 @@ async def job_send_weekly_ai_insight_digest() -> dict:
     from app import ai_digest as ai_digest_svc
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "ai"):
+            return {"skipped": True, "reason": "not_in_package"}
         return await ai_digest_svc.send_tenant_digest(
             db,
             tenant_id=tenant_id,
@@ -302,6 +310,10 @@ async def job_sync_ecommerce_connectors() -> dict:
     from sqlalchemy import select
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "online_store"):
+            return {"skipped": True, "reason": "not_in_package"}
         retried = await connectors_svc.retry_failed_syncs(db, tenant_id)
         tenant = await ecom.get_tenant(db, tenant_id)
         due = (

@@ -13,6 +13,7 @@ import { getMe } from '../../../../lib/meCache';
 import { getPrefetched } from '../../../../lib/prefetchCache';
 import { formatNumber } from '../../../../lib/format';
 import { AmountField } from '../../../../components/AmountField';
+import PackagePreview from '../../../../components/PackagePreview';
 import { industryAllowsModule } from '../../../../lib/industryModules';
 import { INDUSTRIES, PROVISION_INDUSTRIES, industryLabel } from '../../../../lib/industries';
 import { subscriptionAmountLabel, subscriptionAmountToSend } from '../../../../lib/platformBilling';
@@ -171,6 +172,7 @@ export default function PlatformTenantsPage() {
     start_at: '',
     max_stores_override: '' as string,
     amount: '',
+    billing_currency: '',
   });
   const [planAmounts, setPlanAmounts] = useState<Record<string, { amount: number | null; currency: string | null }>>({});
   const [moduleDraft, setModuleDraft] = useState<string[]>([]);
@@ -272,6 +274,7 @@ export default function PlatformTenantsPage() {
       term_value: sel.subscription?.term_value || 12,
       term_unit: sel.subscription?.term_unit || 'months',
       start_at: '',
+      billing_currency: '',
       amount: billed?.amount == null ? '' : formatNumber(billed.amount, prefs),
       max_stores_override:
         sel.max_stores_override != null
@@ -538,6 +541,7 @@ export default function PlatformTenantsPage() {
         amount: parsed.amount,
       };
       if (subForm.start_at.trim()) body.start_at = subForm.start_at.trim();
+      if (subForm.billing_currency) body.billing_currency = subForm.billing_currency;
       if (subForm.max_stores_override.trim() !== '') {
         body.max_stores_override = Number(subForm.max_stores_override);
       }
@@ -547,7 +551,7 @@ export default function PlatformTenantsPage() {
       });
       const shown = subscriptionAmountLabel(
         parsed.amount,
-        planAmounts[selected.slug]?.currency || selected.currency,
+        subForm.billing_currency || planAmounts[selected.slug]?.currency || 'GHS',
         formatNumber(parsed.amount, prefs),
       );
       setMessage(
@@ -621,13 +625,6 @@ export default function PlatformTenantsPage() {
     setModuleDraft((prev) =>
       prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]
     );
-  }
-
-  function applyPackageModules(code: string) {
-    const pkg = packages.find((p) => p.code === code);
-    if (pkg) {
-      setModuleDraft(pkg.modules.filter((mod) => industryAllowsModule(selected?.industry, mod)));
-    }
   }
 
   async function resetTenantAdminPassword(row?: TenantRow) {
@@ -1276,7 +1273,6 @@ export default function PlatformTenantsPage() {
                       onChange={(e) => {
                         const package_code = e.target.value;
                         setSubForm((f) => ({ ...f, package_code }));
-                        applyPackageModules(package_code);
                       }}
                       aria-label="Subscription package"
                     >
@@ -1287,11 +1283,24 @@ export default function PlatformTenantsPage() {
                       ))}
                     </select>
                   </label>
+                  <PackagePreview slug={selected.slug} packageCode={subForm.package_code} />
+                  <label>
+                    <span>Billing currency</span>
+                    <select
+                      aria-label="Billing currency"
+                      value={subForm.billing_currency}
+                      onChange={(e) => setSubForm((f) => ({ ...f, billing_currency: e.target.value, amount: '' }))}
+                    >
+                      <option value="">Keep ({planAmounts[selected.slug]?.currency || 'GHS'})</option>
+                      <option value="GHS">GHS (cedis)</option>
+                      <option value="USD">USD (dollars)</option>
+                    </select>
+                  </label>
                   <label>
                     <span>Amount</span>
                     <AmountField
                       aria-label="Subscription amount"
-                      currency={planAmounts[selected.slug]?.currency || selected.currency}
+                      currency={subForm.billing_currency || planAmounts[selected.slug]?.currency || 'GHS'}
                       inputMode="decimal"
                       value={subForm.amount}
                       onChange={(e) => setSubForm((f) => ({ ...f, amount: e.target.value }))}
@@ -1384,7 +1393,7 @@ export default function PlatformTenantsPage() {
                     </div>
                     <p className="plat-hint">
                       Package max stores: {assignPackage?.max_stores ?? '—'} (blank override = catalog /
-                      unlimited for Enterprise).
+                      unlimited for Gold).
                     </p>
                   </fieldset>
                   <div className="plat-form-actions">

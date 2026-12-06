@@ -22,13 +22,11 @@ def test_package_catalog_exposes_max_stores():
     assert packages_svc.package_modules  # smoke
     assert store_ent_svc.package_max_stores("trial") == 1
     assert store_ent_svc.package_max_stores("starter") == 1
-    assert store_ent_svc.package_max_stores("professional") == 5
-    assert store_ent_svc.package_max_stores("enterprise") == 10
+    # Every package is for one store; a multi-store arrangement is the company's own allowance.
+    assert store_ent_svc.package_max_stores("professional") == 1
+    assert store_ent_svc.package_max_stores("enterprise") == 1
     pkgs = packages_svc.list_packages()
-    pro = next(p for p in pkgs if p["code"] == "professional")
-    assert pro["max_stores"] == 5
-    ent = next(p for p in pkgs if p["code"] == "enterprise")
-    assert ent["max_stores"] == 10
+    assert {p["max_stores"] for p in pkgs} == {1}
 
 
 def test_effective_limit_override_and_allocation():
@@ -39,8 +37,8 @@ def test_effective_limit_override_and_allocation():
         max_stores_override=None,
         store_limit=None,
     )
-    assert store_ent_svc.subscription_store_entitlement(tenant) == 5
-    assert store_ent_svc.effective_store_limit(tenant) == 5
+    assert store_ent_svc.subscription_store_entitlement(tenant) == 1
+    assert store_ent_svc.effective_store_limit(tenant) == 1
 
     tenant.max_stores_override = 3
     assert store_ent_svc.subscription_store_entitlement(tenant) == 3
@@ -55,7 +53,7 @@ def test_effective_limit_override_and_allocation():
     tenant.max_stores_override = None
     tenant.package_code = "enterprise"
     tenant.store_limit = None
-    assert store_ent_svc.effective_store_limit(tenant) == 10
+    assert store_ent_svc.effective_store_limit(tenant) == 1
 
 
 def test_stores_entitlement_ui_wired():
@@ -86,7 +84,7 @@ def test_stores_entitlement_ui_wired():
 
 def test_is_multi_store_and_create_override():
     assert store_ent_svc.is_multi_store(
-        m.Tenant(slug="a", company_name="A", package_code="professional")
+        m.Tenant(slug="a", company_name="A", package_code="professional", max_stores_override=5)
     )
     assert not store_ent_svc.is_multi_store(
         m.Tenant(slug="b", company_name="B", package_code="starter")
@@ -383,9 +381,9 @@ async def test_stores_entitlement_endpoint(client, db_session):
     data = r.json()["data"]
     assert "stores_active" in data
     assert "effective_store_limit" in data
-    assert data["effective_store_limit"] == 5  # professional seed
+    assert data["effective_store_limit"] == 10  # the seed company's own allowance
     assert data["multi_store"] is True
-    assert data["max_stores"] == 5
+    assert data["max_stores"] == 10
 
 
 @pytest.mark.asyncio
@@ -396,7 +394,7 @@ async def test_me_exposes_multi_store_from_tenant_columns(client, db_session):
     assert me.status_code == 200, me.text
     body = me.json()["data"]
     assert body["multi_store"] is True
-    assert body["max_stores"] == 5
+    assert body["max_stores"] == 10
 
     tenant = await tenants_svc.get_tenant(db_session, seed["t1"].id)
     await tenants_svc.set_max_stores_override(db_session, tenant, 1)

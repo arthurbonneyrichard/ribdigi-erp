@@ -11,6 +11,7 @@ import { api, apiOptional, apiFetch, isAbortError, getAccessToken, apiRoot, tena
 import { downloadAttachment, fetchAttachment, uploadAttachment } from '../../../lib/attachments';
 import { getMe } from '../../../lib/meCache';
 import { formatMoney } from '../../../lib/format';
+import { refusalMessage } from '../../../lib/packageLocks';
 import { useCompanyFormat } from '../../../lib/useCompanyFormat';
 import { getPrefetched, peekPrefetch } from '../../../lib/prefetchCache';
 import { pageLoadStarted } from '../../../lib/navTiming';
@@ -1543,9 +1544,7 @@ export default function Page() {
   async function fetchInventoryText(path: string): Promise<string> {
     const res = await fetch(`${apiRoot()}${path}`, { headers: inventoryAuthHeaders() });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      const detail = (body as { detail?: string; message?: string }).detail || (body as { message?: string }).message;
-      throw new Error(detail || 'Request failed');
+      throw new Error(await refusalMessage(res));
     }
     return res.text();
   }
@@ -1553,9 +1552,7 @@ export default function Page() {
   async function fetchInventoryBlob(path: string): Promise<Blob> {
     const res = await fetch(`${apiRoot()}${path}`, { headers: inventoryAuthHeaders() });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      const detail = (body as { detail?: string; message?: string }).detail || (body as { message?: string }).message;
-      throw new Error(detail || 'Request failed');
+      throw new Error(await refusalMessage(res));
     }
     return res.blob();
   }

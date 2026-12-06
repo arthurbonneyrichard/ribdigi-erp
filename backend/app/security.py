@@ -116,6 +116,9 @@ async def _claims_from_api_key(
     if tenant.status == "suspended":
         raise HTTPException(status_code=403, detail="Tenant suspended or missing")
 
+    from app import entitlements
+
+    await entitlements.load(db)
     claims = {
         "sub": f"apikey:{row.id}",
         "tenant_id": tenant_id,
@@ -129,6 +132,7 @@ async def _claims_from_api_key(
         "tenant_status": tenant.status,
         "read_only": tenants_svc.is_read_only(tenant),
         "package_code": getattr(tenant, "package_code", None) or "trial",
+        "feature_overrides": getattr(tenant, "feature_overrides", None),
         "enabled_modules": packages_svc.resolve_enabled_modules(tenant),
         "industry": packages_svc.canonicalize_industry(getattr(tenant, "industry", None)) or "",
         "branch_id": None,
@@ -143,6 +147,7 @@ async def _claims_from_api_key(
     request.state.user_id = claims["sub"]
     request.state.tenant_id = tenant_id
     request.state.api_key_id = row.id
+    await entitlements.enforce_request(db, request, claims)
     return claims
 
 
@@ -293,14 +298,17 @@ async def current_claims(
     data["totp_enabled"] = bool(user.totp_enabled)
     data["tenant_status"] = tenant.status
     data["read_only"] = tenants_svc.is_read_only(tenant)
+    from app import entitlements
     from app import packages as packages_svc
 
+    await entitlements.load(db)
     data["package_code"] = getattr(tenant, "package_code", None) or "trial"
+    data["feature_overrides"] = getattr(tenant, "feature_overrides", None)
     data["enabled_modules"] = packages_svc.resolve_enabled_modules(tenant)
     data["industry"] = packages_svc.canonicalize_industry(getattr(tenant, "industry", None)) or ""
-    from app import restaurant_plan
-
-    data["package_locked_features"] = restaurant_plan.starter_locks(data["package_code"], data["industry"])
+    data["package_locked_features"] = entitlements.locked_features(
+        data["package_code"], data["industry"], data["feature_overrides"]
+    )
     data["branch_id"] = getattr(user, "branch_id", None)
     data["department_id"] = getattr(user, "department_id", None)
     from app import store_access as store_access_svc
@@ -332,6 +340,8 @@ async def current_claims(
         )
     request.state.user_id = user_id
     request.state.tenant_id = tenant_id
+    # Every signed-in route passes here, role-only ones included, so none can skip the package.
+    await entitlements.enforce_request(db, request, data)
     return data
 
 
@@ -445,6 +455,11 @@ def require_permission(module: str, action: str = "read"):
                 and not mod.startswith("platform_")
                 and mod not in enabled
             ):
+                from app import entitlements
+
+                for key, feature in entitlements.registry.FEATURES.items():
+                    if mod in feature.modules and not entitlements.claims_have(claims, key):
+                        raise entitlements.upgrade_error(industry, key)
                 raise HTTPException(
                     status_code=403,
                     detail={

@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import entitlements
 from app import models as m
 from app import packages as packages_svc
 
@@ -48,7 +49,8 @@ async def tenant_store_quota_guard(tenant_id: str) -> AsyncIterator[None]:
 def package_max_stores(package_code: str | None) -> int | None:
     """Catalog max_stores for a package code; None = unlimited."""
     code = (package_code or "trial").strip().lower()
-    pkg = packages_svc.PACKAGES.get(code) or packages_svc.PACKAGES["trial"]
+    row = entitlements.package_row(code) if code not in packages_svc.PACKAGES else None
+    pkg = row or packages_svc.PACKAGES.get(code) or packages_svc.PACKAGES["starter"]
     raw = pkg.get("max_stores")
     if raw is None:
         return None

@@ -2423,7 +2423,7 @@ async def public_restaurant_site_feedback(
     from app import restaurant_extras as extras
     from app import restaurant_site as site_svc
 
-    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug)
+    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug, selling=False)
     await extras.site_feedback(db, tenant.id, order_id, rating=payload.rating, comment=payload.comment)
     await db.commit()
     return _env(await site_svc.track_order(db, slug, order_id), "Thank you for your feedback")

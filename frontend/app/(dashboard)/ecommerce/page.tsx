@@ -287,7 +287,7 @@ export default function EcommercePage() {
         <EmptyState
           role="alert"
           title="Online store is not available for this company"
-          detail={`${denied} Retail trial, professional, and enterprise can enable it. Hotel and restaurant stay gated unless entitled. There is no public Ribdigi subdomain.`}
+          detail={`${denied} The online store is part of the Gold package. There is no public Ribdigi subdomain.`}
         />
       </main>
     );

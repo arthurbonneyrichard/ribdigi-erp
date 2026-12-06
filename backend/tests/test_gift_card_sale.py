@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app import models as m
-from app.restaurant_plan import locked_feature
+from app import entitlements
 from tests.conftest import auth_headers, set_tenant_industry
 
 pytestmark = pytest.mark.asyncio
@@ -139,8 +139,12 @@ async def test_other_industries_and_bad_requests_are_refused(client, db_session)
 
 
 async def test_starter_plan_locks_the_sale_too():
-    assert locked_feature("starter", "retail", "POST /gift-cards/sell") == "gift_loyalty"
-    assert locked_feature("professional", "retail", "POST /gift-cards/sell") is None
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as refused:
+        entitlements.check_route({"package_code": "starter", "industry": "retail"}, "POST", "/gift-cards/sell")
+    assert refused.value.detail["feature"] == "gift_loyalty"
+    entitlements.check_route({"package_code": "professional", "industry": "retail"}, "POST", "/gift-cards/sell")
 
 
 async def test_mobile_money_and_bank_sales_land_where_till_tenders_do(client, db_session):

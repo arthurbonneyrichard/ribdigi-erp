@@ -459,10 +459,13 @@ async def assign_subscription(
     code = (package_code or "").strip().lower()
     # Defense in depth: TenantSubscriptionAssign.package_code Literal rejects
     # blank/unknown with 422 before this runs.
-    if code not in packages_svc.VALID_PACKAGE_CODES:
+    from app import entitlements
+
+    await entitlements.load(db)
+    if not entitlements.assignable(code):
         raise HTTPException(
             status_code=422,
-            detail=f"package_code must be one of: {', '.join(sorted(packages_svc.VALID_PACKAGE_CODES))}",
+            detail=f"package_code must be one of: {', '.join(sorted(packages_svc.VALID_PACKAGE_CODES))}, or a package you added",
         )
     unit = (term_unit or "months").strip().lower()
     # Defense in depth: TenantSubscriptionAssign.term_unit Literal rejects
@@ -497,6 +500,7 @@ async def assign_subscription(
             tenant.status = "trial"
             tenant.grace_ends_at = None
 
+    entitlements.drop_lapsed_grants(tenant, code)
     tenant.package_code = code
     tenant.subscription_term_unit = unit
     tenant.subscription_term_value = value

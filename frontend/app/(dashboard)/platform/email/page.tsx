@@ -76,10 +76,13 @@ const INDUSTRIES: Option[] = [
 
 const PACKAGES: Option[] = [
   { value: 'trial', label: 'Trial' },
-  { value: 'starter', label: 'Starter' },
-  { value: 'professional', label: 'Professional' },
-  { value: 'enterprise', label: 'Enterprise' },
+  { value: 'starter', label: 'Bronze' },
+  { value: 'professional', label: 'Silver' },
+  { value: 'enterprise', label: 'Gold' },
 ];
+
+/** Packages the owner added show up beside the built-in ones; the labels in old sends use the same list. */
+let KNOWN_PACKAGES: Option[] = PACKAGES;
 
 /** Ready-made openings the owner can start from and then change. */
 const STARTERS: { key: string; label: string; subject: string; body: string }[] = [
@@ -125,7 +128,7 @@ function audienceWords(filters: HistoryRow['filters']) {
     ...(picked ? [plural(picked, 'chosen company', 'chosen companies')] : []),
     ...labelsFor(filters?.statuses, STATUSES),
     ...labelsFor(filters?.industries, INDUSTRIES),
-    ...labelsFor(filters?.packages, PACKAGES),
+    ...labelsFor(filters?.packages, KNOWN_PACKAGES),
   ];
   return parts.length ? parts.join(', ') : 'All companies';
 }
@@ -140,7 +143,7 @@ function companyMeta(row: Company) {
   return [
     labelsFor(row.status ? [row.status] : [], STATUSES)[0],
     labelsFor(row.industry ? [row.industry] : [], INDUSTRIES)[0],
-    labelsFor(row.package_code ? [row.package_code] : [], PACKAGES)[0],
+    labelsFor(row.package_code ? [row.package_code] : [], KNOWN_PACKAGES)[0],
   ]
     .filter(Boolean)
     .join(' · ');
@@ -298,6 +301,7 @@ export default function EmailCenterPage() {
   const [statuses, setStatuses] = useState<string[]>([]);
   const [industries, setIndustries] = useState<string[]>([]);
   const [packages, setPackages] = useState<string[]>([]);
+  const [packageOptions, setPackageOptions] = useState<Option[]>(PACKAGES);
   const [tenantIds, setTenantIds] = useState<string[]>([]);
   const [includeCompanyEmail, setIncludeCompanyEmail] = useState(false);
   // marketing: news and offers, skips anyone who unsubscribed and carries an unsubscribe link.
@@ -353,6 +357,16 @@ export default function EmailCenterPage() {
     api('/platform/email/companies')
       .then((res) => setCompanies(res?.data || []))
       .catch(() => setCompanies([]));
+    api('/platform/package-catalog')
+      .then((res) => {
+        const rows: { code: string; name?: string }[] = res?.data?.packages || [];
+        const extra = rows
+          .filter((r) => !PACKAGES.some((o) => o.value === r.code))
+          .map((r) => ({ value: r.code, label: r.name || r.code }));
+        KNOWN_PACKAGES = [...PACKAGES, ...extra];
+        setPackageOptions(KNOWN_PACKAGES);
+      })
+      .catch(() => undefined);
     loadHistory();
   }, [loadHistory]);
 
@@ -860,7 +874,7 @@ export default function EmailCenterPage() {
           <div className="ec-filters">
             <ChipGroup legend="Status" options={STATUSES} value={statuses} onChange={setStatuses} />
             <ChipGroup legend="Business type" options={INDUSTRIES} value={industries} onChange={setIndustries} />
-            <ChipGroup legend="Plan" options={PACKAGES} value={packages} onChange={setPackages} />
+            <ChipGroup legend="Plan" options={packageOptions} value={packages} onChange={setPackages} />
             <CompanyPicker companies={companies} value={tenantIds} onChange={setTenantIds} />
             <label className="ec-switch">
               <input

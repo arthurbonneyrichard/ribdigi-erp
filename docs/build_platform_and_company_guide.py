@@ -126,6 +126,10 @@ def build() -> None:
         "If you only need to change the store limit later, use Save store override. "
         "A blank override clears it back to the package default."
     )
+    pdf.p(
+        "Billing currency — choose GHS or USD when you assign. A company is billed only in that currency. "
+        "Before you save, Preview shows what the company would gain or lose. Every package is for one store."
+    )
 
     pdf.h2("5. Choose which menus the company can open")
     pdf.steps([
@@ -140,6 +144,12 @@ def build() -> None:
     pdf.p(
         "A company user will not see a menu you leave unticked, even if their role would allow it. "
         "Hiding a menu is not enough on its own — the server also enforces package and business type."
+    )
+    pdf.p(
+        "What each package includes is set on the Packages screen, not by ticking modules. Pick the business type, "
+        "then tick the features each package includes; a tick saves at once. If you take a feature away you choose "
+        "whether companies that already have it keep it or lose it at renewal. For one company, use Manage > Features "
+        "to grant or deny a single feature. Companies see a lock on anything their package lacks, and can ask to upgrade."
     )
 
     pdf.h2("6. Suspend or activate a company")

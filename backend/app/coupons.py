@@ -245,6 +245,11 @@ async def apply_coupon(
     now: datetime | None = None,
 ) -> dict:
     """Validate and compute header discount. Does not record a redemption."""
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "promotions"):
+        holder = await db.get(m.Tenant, tenant_id)
+        raise entitlements.upgrade_error(getattr(holder, "industry", None), "promotions")
     row = await get_coupon_by_code(db, tenant_id, code)
     now = now or datetime.utcnow()
     _in_window(row, now=now)

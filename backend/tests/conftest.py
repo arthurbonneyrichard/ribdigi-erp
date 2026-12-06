@@ -25,6 +25,16 @@ def _isolate_file_storage(tmp_path, monkeypatch):
     monkeypatch.setattr("app.config.settings.BACKUP_DIR", str(tmp_path / "backups"))
 
 
+@pytest.fixture(autouse=True)
+def _fresh_package_catalogue():
+    """The package catalogue is cached per process; each test has its own database."""
+    from app import entitlements
+
+    entitlements.reset_cache()
+    yield
+    entitlements.reset_cache()
+
+
 @pytest.fixture
 def _disable_rate_limit(monkeypatch):
     monkeypatch.setattr("app.middleware.settings.RATE_LIMIT_ENABLED", False)
@@ -77,14 +87,16 @@ async def _seed_two_tenants(db: AsyncSession) -> dict:
         company_name="Alpha Co",
         status="active",
         industry="retail",
-        package_code="professional",
+        package_code="enterprise",
+        max_stores_override=10,
     )
     t2 = m.Tenant(
         slug="beta",
         company_name="Beta Co",
         status="active",
         industry="retail",
-        package_code="professional",
+        package_code="enterprise",
+        max_stores_override=10,
     )
     db.add_all([t1, t2])
     await db.flush()

@@ -156,6 +156,7 @@ async def apply_signed_webhook(
         forwarded_host=forwarded_host,
         preview_token=preview_token,
         peer_ip=peer_ip,
+        selling=False,  # money already taken for an order must still be recorded
     )
     row = await get_gateway(db, tenant.id)
     if row is None or (row.provider or "").lower() != (provider or "").strip().lower():

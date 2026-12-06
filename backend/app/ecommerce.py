@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import entitlements
 from app import audit as audit_svc
 from app import models as m
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
@@ -111,7 +112,12 @@ def host_from_request(
     return normalize_hostname(raw)
 
 
-def assert_ecommerce_entitled(tenant: m.Tenant) -> None:
+def assert_ecommerce_entitled(tenant: m.Tenant, *, selling: bool = False) -> None:
+    """``selling=True`` is the public shop taking new business, which needs the package.
+
+    Staff keep reading what the company made (changes are refused by the route check), and an order
+    already sold can still be tracked and paid for.
+    """
     industry = canonicalize_industry(getattr(tenant, "industry", None))
     if industry not in RETAIL_INDUSTRIES:
         raise HTTPException(
@@ -123,6 +129,8 @@ def assert_ecommerce_entitled(tenant: m.Tenant) -> None:
                 "industry": industry,
             },
         )
+    if selling and not entitlements.tenant_has(tenant, "online_store"):
+        raise entitlements.upgrade_error(getattr(tenant, "industry", None), "online_store")
     if not module_allowed(tenant, "ecommerce"):
         raise HTTPException(
             status_code=403,
@@ -684,7 +692,9 @@ async def resolve_public_tenant(
     forwarded_host: str | None,
     preview_token: str | None,
     peer_ip: str | None = None,
+    selling: bool = True,
 ) -> tuple[m.Tenant, m.EcommerceStorefront, m.EcommerceDomain | None]:
+    await entitlements.load(db)
     token = (preview_token or "").strip()
     if token:
         digest = preview_token_digest(token)
@@ -703,7 +713,8 @@ async def resolve_public_tenant(
         if storefront is None or not preview_tokens_match(storefront.preview_token, token):
             raise HTTPException(status_code=404, detail="Preview is not available")
         tenant = await get_tenant(db, storefront.tenant_id)
-        assert_ecommerce_entitled(tenant)
+        await entitlements.load(db)
+        assert_ecommerce_entitled(tenant, selling=selling)
         return tenant, storefront, None
 
     hostname = host_from_request(host=host, forwarded_host=forwarded_host, peer_ip=peer_ip)
@@ -724,7 +735,8 @@ async def resolve_public_tenant(
             detail={"code": "STOREFRONT_HOST_UNKNOWN", "message": "This host is not a company storefront."},
         )
     tenant = await get_tenant(db, domain.tenant_id)
-    assert_ecommerce_entitled(tenant)
+    await entitlements.load(db)
+    assert_ecommerce_entitled(tenant, selling=selling)
     storefront = await require_storefront(db, tenant.id)
     if not storefront.is_enabled:
         raise HTTPException(status_code=404, detail="This store is not open")

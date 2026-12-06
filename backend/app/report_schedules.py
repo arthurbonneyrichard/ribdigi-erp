@@ -266,6 +266,14 @@ async def run_schedule(
     if not force and not due:
         return {"ran": False, "reason": reason, "schedule_id": schedule.id}
 
+    from app import entitlements
+
+    detailed = (schedule.format or "csv").lower() != "csv" or schedule.report_type in entitlements.ADVANCED_EXPORTS
+    if detailed and not await entitlements.allowed_for(db, tenant_id, "advanced_reports"):
+        schedule.last_error = "Detailed reports and Excel or PDF export are not in your package"
+        await db.flush()
+        return {"ran": False, "reason": "not_in_package", "schedule_id": schedule.id}
+
     recipients = list(schedule.recipients or [])
     if not recipients:
         schedule.last_error = "No recipients"
@@ -331,6 +339,10 @@ async def run_schedule(
 
 
 async def run_due_schedules_for_tenant(db: AsyncSession, tenant_id: str) -> dict:
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "report_schedules"):
+        return {"tenant_id": tenant_id, "checked": 0, "results": [], "skipped": "not_in_package"}
     rows = await list_schedules(db, tenant_id)
     results = []
     for row in rows:
