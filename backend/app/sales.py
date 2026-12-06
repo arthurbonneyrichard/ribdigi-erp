@@ -154,8 +154,46 @@ async def _party_name(db: AsyncSession, party_id: str | None) -> str | None:
     return party.name if party else None
 
 
-async def serialize_invoice(db: AsyncSession, invoice: m.SalesInvoice) -> dict:
-    items = await list_invoice_items(db, invoice.tenant_id, invoice.id)
+async def serialize_invoices(db: AsyncSession, invoices: list[m.SalesInvoice]) -> list[dict]:
+    """List serializer: two batched queries instead of two per invoice."""
+    if not invoices:
+        return []
+    by_invoice: dict[str, list[m.SalesInvoiceItem]] = {inv.id: [] for inv in invoices}
+    tenant_ids = {inv.tenant_id for inv in invoices}
+    ids = list(by_invoice)
+    for start in range(0, len(ids), 5000):  # keep the IN list well under driver limits
+        chunk = ids[start : start + 5000]
+        rows = (
+            await db.execute(
+                select(m.SalesInvoiceItem).where(
+                    m.SalesInvoiceItem.tenant_id.in_(tenant_ids),
+                    m.SalesInvoiceItem.sales_invoice_id.in_(chunk),
+                )
+            )
+        ).scalars().all()
+        for row in rows:
+            by_invoice[row.sales_invoice_id].append(row)
+    party_ids = {inv.customer_id for inv in invoices if inv.customer_id}
+    names: dict[str, str | None] = {}
+    if party_ids:
+        for pid, name in (
+            await db.execute(select(m.Party.id, m.Party.name).where(m.Party.id.in_(party_ids)))
+        ).all():
+            names[pid] = name
+    return [
+        await serialize_invoice(db, inv, items=by_invoice[inv.id], party_names=names) for inv in invoices
+    ]
+
+
+async def serialize_invoice(
+    db: AsyncSession,
+    invoice: m.SalesInvoice,
+    *,
+    items: list[m.SalesInvoiceItem] | None = None,
+    party_names: dict[str, str | None] | None = None,
+) -> dict:
+    if items is None:
+        items = await list_invoice_items(db, invoice.tenant_id, invoice.id)
     status = invoice.status
     if status not in {"draft", "cancelled"}:
         status = invoice_payment_status(
@@ -179,7 +217,9 @@ async def serialize_invoice(db: AsyncSession, invoice: m.SalesInvoice) -> dict:
         "id": invoice.id,
         "invoice_number": invoice.invoice_number,
         "customer_id": invoice.customer_id,
-        "customer_name": await _party_name(db, invoice.customer_id),
+        "customer_name": (
+            party_names.get(invoice.customer_id) if party_names is not None else await _party_name(db, invoice.customer_id)
+        ),
         "store_id": invoice.store_id,
         "cost_centre_id": getattr(invoice, "cost_centre_id", None),
         "status": status,

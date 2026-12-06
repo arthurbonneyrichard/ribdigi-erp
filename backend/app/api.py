@@ -4965,6 +4965,7 @@ async def dashboard(
             (current_desk(), scope["store_id"], sorted(scope["store_ids"]) if scope["store_ids"] is not None else None),
             int(settings.DASHBOARD_CACHE_TTL_SECONDS),
             _load,
+            lock_wait_seconds=25.0,
         )
     )
 
@@ -4991,7 +4992,7 @@ async def products(
         params["rx"] = bool(rx_only)
     q_clean = (q or "").strip()
     if q_clean:
-        extra_parts.append("(name ILIKE :q OR sku ILIKE :q OR COALESCE(barcode, '') ILIKE :q)")
+        extra_parts.append("(name ILIKE :q OR sku ILIKE :q OR barcode ILIKE :q)")
         params["q"] = f"%{q_clean}%"
     extra = " AND ".join(extra_parts)
     from app import schema_compat
@@ -7754,7 +7755,10 @@ async def sale(
 
 @api.get("/sales/invoices")
 async def list_sales_invoices(
+    response: Response,
     status: Annotated[SalesInvoiceStatusValue | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     claims=Depends(require_permission("sales", "read")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -7782,8 +7786,14 @@ async def list_sales_invoices(
             )
         else:
             stmt = stmt.where(m.SalesInvoice.status == wanted)
-    rows = (await db.execute(stmt)).scalars().all()
-    return env([await sales_svc.serialize_invoice(db, inv) for inv in rows])
+    # Newest first, bounded: a company with hundreds of thousands of invoices must not be able to
+    # pull them all in one request. X-Has-More tells the screen there are older rows to page to.
+    rows = (await db.execute(stmt.limit(limit + 1).offset(offset))).scalars().all()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    response.headers["X-Result-Limit"] = str(limit)
+    response.headers["X-Has-More"] = "true" if more else "false"
+    return env(await sales_svc.serialize_invoices(db, list(rows)))
 
 
 @api.get("/sales/made")

@@ -32,6 +32,7 @@ INDEXES = [
     ("ix_je_tenant_date", "journal_entries", "tenant_id, entry_date DESC"),
     ("ix_audit_tenant_created", "audit_logs", "tenant_id, created_at DESC"),
     ("ix_products_tenant_active_name", "products", "tenant_id, is_active, name"),
+    ("ix_products_tenant_name", "products", "tenant_id, name"),
     ("ix_notifications_tenant_user_status", "notifications", "tenant_id, status, created_at DESC"),
 ]
 

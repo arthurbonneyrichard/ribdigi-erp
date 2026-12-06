@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://redis:6379/0"
     # Read cache (app/cache.py). Off switch for emergencies; Redis outages are tolerated either way.
     CACHE_ENABLED: bool = True
-    DASHBOARD_CACHE_TTL_SECONDS: int = 20
+    DASHBOARD_CACHE_TTL_SECONDS: int = 45
     # Postgres connection pool, per API worker process. Total = workers x (size + overflow); keep it
     # under Postgres max_connections minus Celery and admin headroom.
     DB_POOL_SIZE: int = 10

@@ -23,6 +23,9 @@ class FakeRedis:
     async def expire(self, k, s):
         pass
 
+    async def delete(self, k):
+        self.d.pop(k, None)
+
 
 class DeadRedis:
     async def get(self, *a, **k):
@@ -108,3 +111,24 @@ async def test_evicted_generation_never_revives_old_entries(fake):
     await asyncio.sleep(0.01)
     after = await cache.get_or_set("t1", "dashboard", ("s",), 30, lambda: _load({"n": 3}, calls))
     assert after == {"n": 3}
+
+
+async def test_cross_worker_lock_makes_second_worker_wait_for_first(fake):
+    import asyncio
+
+    calls = []
+
+    async def slow():
+        calls.append(1)
+        await asyncio.sleep(0.3)
+        return {"n": 1}
+
+    # Simulate a second worker: it has its own in-process state but shares Redis.
+    first = asyncio.create_task(cache.get_or_set("t1", "dashboard", ("s",), 30, slow, lock_wait_seconds=5))
+    await asyncio.sleep(0.05)
+    saved = dict(cache._inflight)
+    cache._inflight.clear()
+    second = await cache.get_or_set("t1", "dashboard", ("s",), 30, slow, lock_wait_seconds=5)
+    cache._inflight.update(saved)
+    assert (await first) == {"n": 1} and second == {"n": 1}
+    assert len(calls) == 1
