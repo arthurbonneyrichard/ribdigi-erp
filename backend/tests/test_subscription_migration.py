@@ -15,7 +15,7 @@ from app import models as m
 
 pytestmark = pytest.mark.asyncio
 
-_PATH = Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0270_subscription_packages.py"
+_PATH = Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0271_subscription_packages.py"
 
 
 def _migration():
@@ -156,7 +156,7 @@ def test_old_catalog_prices_move_but_edited_ones_stay():
     import sqlalchemy as sa
 
     spec = importlib.util.spec_from_file_location(
-        "mig", Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0270_subscription_packages.py"
+        "mig", Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0271_subscription_packages.py"
     )
     mig = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mig)

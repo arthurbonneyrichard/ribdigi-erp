@@ -12,8 +12,8 @@ Nothing is deleted and no price changes. The data steps only fill what is empty,
 again changes nothing. The package rules are copied here on purpose: this describes the change as
 it was made, whatever the application's rules become later.
 
-Revision ID: 20261205_0270
-Revises: 20261203_0252
+Revision ID: 20261205_0271
+Revises: 20261205_0270
 Create Date: 2026-12-05
 """
 
@@ -25,8 +25,8 @@ from datetime import datetime
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261205_0270"
-down_revision = "20261203_0252"
+revision = "20261205_0271"
+down_revision = "20261205_0270"
 branch_labels = None
 depends_on = None
 

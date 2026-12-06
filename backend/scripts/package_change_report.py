@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app import entitlements
 from app.features import FEATURES
 
-_MIGRATION = Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0270_subscription_packages.py"
+_MIGRATION = Path(__file__).resolve().parents[1] / "alembic/versions/20261205_0271_subscription_packages.py"
 
 # Features that needed a module the old package may not have had.
 OLD_MODULE_FOR = {

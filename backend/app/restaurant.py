@@ -5358,17 +5358,7 @@ async def _restaurant_tenant(db: AsyncSession, *, tenant_id: str | None = None, 
     industry = packages_svc.canonicalize_industry(getattr(tenant, "industry", None) if tenant else None)
     if tenant is None or industry != "restaurant":
         raise HTTPException(status_code=404, detail="Restaurant booking is not available")
-    if not tenant_id:
-        # A slug means a guest on a public page.
-        _assert_public_pages_allowed(tenant)
     return tenant
-
-
-def _assert_public_pages_allowed(tenant: m.Tenant) -> None:
-    from app import restaurant_plan
-
-    if not restaurant_plan.site_allowed(tenant):
-        raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
 
 
 async def get_booking_link(db: AsyncSession, tenant_id: str) -> dict:
@@ -5459,7 +5449,7 @@ async def booking_page_for_host(db: AsyncSession, hostname: str) -> dict:
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Restaurant booking is not open")
-    _assert_public_pages_allowed(await _restaurant_tenant(db, tenant_id=row.tenant_id))
+    await _require_website(db, await _restaurant_tenant(db, tenant_id=row.tenant_id))
     return await booking_page_by_tenant(db, row.tenant_id)
 
 

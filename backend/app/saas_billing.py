@@ -230,7 +230,7 @@ async def save_tax_settings(db: AsyncSession, payload, *, actor) -> m.PlatformBi
 
 # Starting monthly prices in GHS per industry: (starter, professional, enterprise).
 # Yearly = 10 x monthly. Pharmacy uses the general plans (GENERAL_MONTHLY_PRICES); the other desks have their own.
-# Migration 20261205_0270 moves existing catalogs that still hold the earlier seeded prices to these.
+# Migration 20261205_0271 moves existing catalogs that still hold the earlier seeded prices to these.
 PACKAGE_DISPLAY = {"starter": "Bronze", "professional": "Silver", "enterprise": "Gold"}
 GENERAL_MONTHLY_PRICES: tuple[str, str, str] = ("149.00", "189.00", "229.00")
 INDUSTRY_MONTHLY_PRICES: dict[str, tuple[str, str, str]] = {
