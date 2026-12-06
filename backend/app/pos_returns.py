@@ -13,15 +13,19 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.doc_numbers import next_credit_note_number, next_sales_return_number
 from app.honesty import money_json, optional_honest_narrative
+from app.locks import lock_row
 from app.sales_docs import RETURN_REASONS
 
 REFUND_METHODS = frozenset({"cash", "card", "mobile_money", "bank_transfer", "store_credit"})
+# Methods that hand real money back. Only money that actually came in can leave this way.
+MONEY_REFUNDS = frozenset({"cash", "card", "mobile_money", "bank_transfer"})
+MONEY_TENDERS = MONEY_REFUNDS | {"wallet", "other"}
 
 
 def _line_key(product_id: str | None, variant_id: str | None) -> tuple[str, str | None]:
@@ -36,15 +40,18 @@ async def get_till_sale(db: AsyncSession, tenant_id: str, sale_id: str) -> m.Tra
 
 
 async def returned_qty_by_line(
-    db: AsyncSession, tenant_id: str, sale_id: str
+    db: AsyncSession, tenant_id: str, sale_id: str, invoice_id: str | None = None
 ) -> dict[tuple[str, str | None], float]:
+    belongs = m.SalesReturn.transaction_id == sale_id
+    if invoice_id:
+        belongs = or_(belongs, m.SalesReturn.sales_invoice_id == invoice_id)
     rows = (
         await db.execute(
             select(m.SalesReturnItem.product_id, m.SalesReturnItem.variant_id, m.SalesReturnItem.quantity)
             .join(m.SalesReturn, m.SalesReturn.id == m.SalesReturnItem.sales_return_id)
             .where(
                 m.SalesReturn.tenant_id == tenant_id,
-                m.SalesReturn.transaction_id == sale_id,
+                belongs,
                 m.SalesReturn.status != "cancelled",
             )
         )
@@ -54,6 +61,59 @@ async def returned_qty_by_line(
         key = _line_key(pid, vid)
         out[key] = money_json(round(out.get(key, 0.0) + money_json(qty or 0), 3))
     return out
+
+
+async def _receipt_invoice(db: AsyncSession, tenant_id: str, sale: m.Transaction) -> m.SalesInvoice | None:
+    """The receivable a credit sale opened, locked while this return changes it."""
+    invoice_id = (sale.payload or {}).get("sales_invoice_id")
+    return await lock_row(db, m.SalesInvoice, invoice_id, tenant_id)
+
+
+async def _money_available(
+    db: AsyncSession, tenant_id: str, sale: m.Transaction, invoice: m.SalesInvoice | None
+) -> float:
+    """Money received for this receipt that has not already been paid back out."""
+    payload = sale.payload or {}
+    tenders = payload.get("payments") or []
+    if tenders:
+        received = sum(
+            money_json(t.get("amount") or 0)
+            for t in tenders
+            if str(t.get("payment_method") or "") in MONEY_TENDERS
+        )
+    else:
+        method = str(payload.get("payment_method") or "cash")
+        received = money_json(sale.total or 0) if method in MONEY_TENDERS else 0.0
+    if invoice is not None:
+        # What the customer has since paid against the receivable.
+        later = sum(
+            money_json(amount or 0)
+            for amount in (
+                await db.execute(
+                    select(m.CustomerPayment.amount).where(
+                        m.CustomerPayment.tenant_id == tenant_id,
+                        m.CustomerPayment.sales_invoice_id == invoice.id,
+                    )
+                )
+            ).scalars()
+        )
+        received += min(later, money_json(invoice.paid_amount or 0))
+    prior = (
+        await db.execute(
+            select(m.SalesReturn.refunded_amount, m.SalesReturn.refund_payment_method).where(
+                m.SalesReturn.tenant_id == tenant_id,
+                m.SalesReturn.transaction_id == sale.id,
+                m.SalesReturn.status != "cancelled",
+            )
+        )
+    ).all()
+    refunded = sum(money_json(a or 0) for a, method in prior if method in MONEY_REFUNDS)
+    return money_json(round(max(received - refunded, 0.0), 2))
+
+
+def _gift_card_of(sale: m.Transaction) -> str | None:
+    tenders = (sale.payload or {}).get("payments") or []
+    return next((t.get("reference") for t in tenders if t.get("payment_method") == "gift_card"), None)
 
 
 def _sale_payment_method(sale: m.Transaction) -> str:
@@ -74,7 +134,7 @@ async def returnable_lines(db: AsyncSession, tenant_id: str, sale: m.Transaction
     items = payload.get("items") or []
     gross = sum(money_json(i.get("line_total") or 0) for i in items)
     factor = money_json(sale.total or 0) / gross if gross > 0 else 1.0
-    already = await returned_qty_by_line(db, tenant_id, sale.id)
+    already = await returned_qty_by_line(db, tenant_id, sale.id, payload.get("sales_invoice_id"))
     lines = []
     for item in items:
         qty = money_json(item.get("quantity") or 0)
@@ -172,6 +232,8 @@ async def create_till_return(
 
     if reason not in RETURN_REASONS:
         raise HTTPException(status_code=400, detail=f"reason must be one of {sorted(RETURN_REASONS)}")
+    # One return at a time per receipt: quantities and money are re-read after this lock.
+    await lock_row(db, m.Transaction, sale_id, tenant_id)
     sale = await get_till_sale(db, tenant_id, sale_id)
     if not items:
         raise HTTPException(status_code=400, detail="Choose at least one item to return")
@@ -214,16 +276,75 @@ async def create_till_return(
         )
     subtotal = money_json(round(subtotal, 2))
     total = money_json(round(total, 2))
+    # Rounding the refund per unit must not add up to more than the receipt was for.
+    earlier = (
+        await db.execute(
+            select(m.SalesReturn.total_amount).where(
+                m.SalesReturn.tenant_id == tenant_id,
+                m.SalesReturn.transaction_id == sale.id,
+                m.SalesReturn.status != "cancelled",
+            )
+        )
+    ).scalars()
+    left = money_json(round(max(money_json(sale.total or 0) - sum(money_json(v or 0) for v in earlier), 0.0), 2))
+    if total > left:
+        total = left
+        subtotal = min(subtotal, total)
 
-    method = (refund_method or "").strip().lower() or _sale_payment_method(sale)
-    if method not in REFUND_METHODS:
-        # Credit, gift card and other tenders refund as store credit for a known customer.
-        method = "store_credit" if sale.party_id else "cash"
-    if method == "store_credit" and not sale.party_id:
+    requested = (refund_method or "").strip().lower() or None
+    if requested == "store_credit" and not sale.party_id:
         raise HTTPException(status_code=400, detail="Store credit needs a customer on the receipt")
 
+    if sale.party_id:
+        await lock_row(db, m.Party, sale.party_id, tenant_id)
+    invoice = await _receipt_invoice(db, tenant_id, sale)
+    # A return first cancels what is still owed on the receipt; only the rest is paid back.
+    owed = 0.0
+    if invoice is not None and invoice.status not in {"cancelled", "draft"}:
+        owed = money_json(
+            round(max(money_json(invoice.total_amount) - money_json(invoice.paid_amount or 0), 0.0), 2)
+        )
+    applied = money_json(round(min(total, owed), 2))
+    payback = money_json(round(total - applied, 2))
+    available = await _money_available(db, tenant_id, sale, invoice)
+
+    method = requested or _sale_payment_method(sale)
+    if method == "wallet":
+        method = "mobile_money"
+    if method not in REFUND_METHODS:
+        method = "store_credit" if sale.party_id else "cash"
+    gift_card_code = None
+    to_card = 0.0
+    if payback <= 0:
+        method = "store_credit"
+    elif method in MONEY_REFUNDS and payback > available + 0.009 and not sale.party_id and _gift_card_of(sale):
+        # A walk-in who paid partly by gift card: money back up to what came in, the rest onto the card.
+        gift_card_code = _gift_card_of(sale)
+        to_card = money_json(round(payback - available, 2))
+        if available <= 0.009:
+            method, to_card = "gift_card", payback
+    elif method in MONEY_REFUNDS and payback > available + 0.009:
+        if requested:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Only {available:.2f} of this receipt was paid in money. "
+                    "Refund the rest as store credit."
+                    if sale.party_id
+                    else f"Only {available:.2f} of this receipt was paid in money."
+                ),
+            )
+        if not sale.party_id:
+            raise HTTPException(
+                status_code=409, detail=f"Only {available:.2f} of this receipt was paid in money."
+            )
+        method = "store_credit"
+    if method == "gift_card" and not to_card:
+        to_card = payback
+    money_out = money_json(round(payback - to_card, 2))
+
     session = None
-    if method == "cash":
+    if money_out > 0 and method == "cash":
         session = (
             await db.execute(
                 select(m.PosSession).where(
@@ -243,7 +364,7 @@ async def create_till_return(
         tenant_id=tenant_id,
         return_number=await next_sales_return_number(db, tenant_id),
         customer_id=sale.party_id,
-        sales_invoice_id=None,
+        sales_invoice_id=invoice.id if invoice is not None else None,
         transaction_id=sale.id,
         session_id=session.id if session else None,
         store_id=store_id,
@@ -322,31 +443,49 @@ async def create_till_return(
     # Reverse the sale (revenue, tax, cost of goods for restocked items) against AR,
     # then pay that credit out, or leave it as the customer's store credit.
     await post_sales_return_journal(db, tenant_id=tenant_id, user_id=user_id, sales_return=ret)
-    if method == "store_credit":
+    if applied > 0:
+        from app.sales import apply_invoice_status
+
+        invoice.paid_amount = money_json(round(money_json(invoice.paid_amount or 0) + applied, 2))
+        apply_invoice_status(invoice)
+        invoice.updated_at = datetime.utcnow()
+    # The customer balance falls by whatever is not handed back: debt cleared or credit kept.
+    kept = total if method == "store_credit" else applied
+    if sale.party_id and kept > 0:
         party = await db.get(m.Party, sale.party_id)
         if party is not None:
-            party.balance = money_json(round(money_json(party.balance or 0) - total, 2))
+            party.balance = money_json(round(money_json(party.balance or 0) - kept, 2))
+    if method == "store_credit":
         ret.settlement_method = "adjust"
         ret.refunded_amount = 0
     else:
-        await post_sales_return_refund_journal(
-            db,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            sales_return=ret,
-            amount=total,
-            payment_method=method,
-        )
+        if to_card > 0:
+            from app.loyalty_gift import get_gift_card
+
+            card = await get_gift_card(db, tenant_id=tenant_id, code=str(gift_card_code))
+            await lock_row(db, m.GiftCard, card.id, tenant_id)
+            card.balance = money_json(round(money_json(card.balance or 0) + to_card, 2))
+            card.status = "active"
+        for part, paid_by in ((money_out, method), (to_card, "gift_card")):
+            if part > 0:
+                await post_sales_return_refund_journal(
+                    db,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    sales_return=ret,
+                    amount=part,
+                    payment_method=paid_by,
+                )
         ret.settlement_method = "refund"
         ret.refund_payment_method = method
-        ret.refunded_amount = total
+        ret.refunded_amount = payback
         if session is not None:
             await pos_svc.record_cash_movement(
                 db,
                 session=session,
                 user_id=user_id,
                 movement_type="cash_out",
-                amount=total,
+                amount=money_out,
                 reason=f"Refund {ret.return_number} for {sale.reference}",
             )
 
@@ -367,4 +506,6 @@ async def create_till_return(
         )
     )
     await db.flush()
+    # Not stored: tells the till how much of the refund is not money to hand over.
+    ret.gift_card_restored = to_card
     return ret

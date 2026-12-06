@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from fastapi import HTTPException
 import jwt
 from jwt import PyJWTError as JWTError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -289,9 +289,12 @@ async def consume_backup_code(db: AsyncSession, user: m.User, code: str) -> bool
     ).scalar_one_or_none()
     if not row:
         return False
-    row.used_at = datetime.utcnow()
-    await db.flush()
-    return True
+    claimed = await db.execute(
+        update(m.TwoFactorBackupCode)
+        .where(m.TwoFactorBackupCode.id == row.id, m.TwoFactorBackupCode.used_at.is_(None))
+        .values(used_at=datetime.utcnow())
+    )
+    return claimed.rowcount == 1
 
 
 async def verify_user_second_factor(db: AsyncSession, user: m.User, code: str) -> bool:

@@ -193,7 +193,7 @@ export default function Login() {
       }
       loadUserTheme(uid);
     }
-    if (!data.must_enroll_2fa) {
+    if (!data.must_enroll_2fa && data.user?.role !== 'field_marketer') {
       await openShiftForSignedInUser();
     }
     if (data.must_enroll_2fa) {

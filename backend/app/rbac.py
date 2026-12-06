@@ -12,6 +12,7 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "platform_packages": ["read", "write"],
         "platform_staff": ["read", "write"],
         "platform_reports": ["read"],
+        "field_marketing": ["read", "write"],
         "users": ["read", "write"],
         "notifications": ["read", "write"],
         "audit": ["read"],
@@ -40,6 +41,13 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "audit": ["read"],
         "security": ["read", "write"],
         "staff_guide": ["read", "download"],
+    },
+    # Ribdigi House field team (app/field_*.py). Lives on the platform workspace but is not
+    # platform staff: no console, no company data. security.current_claims also limits the paths.
+    "field_marketer": {
+        "field_work": ["read", "write"],
+        "notifications": ["read", "write"],
+        "security": ["read", "write"],
     },
     "company_admin": {"*": ["*"]},
     "store_manager": {
@@ -473,6 +481,7 @@ ROLE_LABELS: dict[str, str] = {
     "platform_admin": "Platform Admin",
     "platform_support": "Platform Support",
     "platform_finance": "Platform Finance",
+    "field_marketer": "Field Marketer",
     "company_admin": "Company Admin",
     "store_manager": "Store Manager",
     "sales_officer": "Sales Officer",
@@ -542,12 +551,17 @@ for _support_role, _support_perms in ROLE_PERMISSIONS.items():
         _support_perms["support"] = list(_PLATFORM_ADMIN_SUPPORT)
     elif _support_role == "platform_support":
         _support_perms["support"] = list(_PLATFORM_SUPPORT_ACTIONS)
-    elif _support_role == "platform_finance":
+    elif _support_role in {"platform_finance", "field_marketer"}:
         continue
     else:
         _support_perms["support"] = list(_TENANT_SUPPORT_ACTIONS)
 
 PLATFORM_OWNER_ROLES = frozenset({"super_admin", "platform_owner"})
+FIELD_MARKETER_ROLE = "field_marketer"
+# Ribdigi House's own staff roles that are not console roles. No company may see or assign them.
+INTERNAL_ONLY_ROLES = frozenset({FIELD_MARKETER_ROLE})
+# Who runs the field team. Support and finance stay out.
+FIELD_MARKETING_ADMIN_ROLES = frozenset({"super_admin", "platform_owner", "platform_admin"})
 # Hard-delete a company: software owner only. super_admin is the legacy owner.
 # Platform admin, support, finance, and tenant roles cannot delete a company.
 PLATFORM_TENANT_DELETE_ROLES = PLATFORM_OWNER_ROLES
@@ -693,7 +707,7 @@ def is_wildcard_permission_map(perms: dict | None) -> bool:
 
 def system_role_visible_for_industry(role: str, industry: str | None) -> bool:
     """Whether a system role may appear on a tenant catalog / clone-from list."""
-    if role not in VALID_ROLES or role in PLATFORM_ROLES:
+    if role not in VALID_ROLES or role in PLATFORM_ROLES or role in INTERNAL_ONLY_ROLES:
         return False
     from app.packages import canonicalize_industry
 
@@ -752,6 +766,7 @@ ROLE_RECORD_SCOPE: dict[str, str] = {
     "platform_admin": "all",
     "platform_support": "all",
     "platform_finance": "all",
+    "field_marketer": "own",
     "company_admin": "all",
     "store_manager": "all",
     "accountant": "all",
@@ -861,6 +876,8 @@ def list_role_catalog() -> list[dict]:
     """System roles with permission maps for admin UI."""
     rows = []
     for role in sorted(ROLE_PERMISSIONS.keys()):
+        if role in INTERNAL_ONLY_ROLES:
+            continue
         rows.append(
             {
                 "role": role,

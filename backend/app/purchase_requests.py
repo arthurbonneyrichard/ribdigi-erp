@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.document_display import enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app import purchasing as purchasing_svc
@@ -464,6 +465,7 @@ async def approve_request(
     actor_role: str | None = None,
     comment: str | None = None,
 ) -> m.PurchaseRequest:
+    await lock_row(db, m.PurchaseRequest, request_id, tenant_id)
     row = await get_request(db, tenant_id, request_id)
     if row.status not in PR_APPROVABLE:
         raise HTTPException(status_code=409, detail=f"Cannot approve PR in status {row.status}")
@@ -555,6 +557,7 @@ async def reject_request(
     reason: str | None = None,
     actor_role: str | None = None,
 ) -> m.PurchaseRequest:
+    await lock_row(db, m.PurchaseRequest, request_id, tenant_id)
     row = await get_request(db, tenant_id, request_id)
     if row.status not in PR_APPROVABLE:
         raise HTTPException(status_code=409, detail=f"Cannot reject PR in status {row.status}")

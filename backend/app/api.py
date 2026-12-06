@@ -63,6 +63,8 @@ from app import notifications as notifications_svc
 from app import audit as audit_svc
 from app.middleware import client_ip_from_request
 from app import auth_guard
+from app import user_guard
+from app.locks import lock_row
 from app import backup as backup_svc
 from app import tenants as tenants_svc
 from app import packages as packages_svc
@@ -410,6 +412,7 @@ from app import hotel_jobs as hotel_jobs_mod
 from app import fmcg as fmcg_svc
 from app import pharmacy as pharmacy_svc
 from app.rbac import (
+    INTERNAL_ONLY_ROLES,
     PLATFORM_ROLES,
     can_assign_company_admin,
     is_platform_owner_role,
@@ -603,6 +606,10 @@ api.include_router(platform_monitor_api_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
+from app import field_marketing_api as field_marketing_api_mod  # noqa: E402
+
+api.include_router(field_marketing_api_mod.me_router)
+api.include_router(field_marketing_api_mod.admin_router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)
@@ -3141,17 +3148,26 @@ async def auth_2fa_confirm(
     )
 
 
+async def _refuse_if_locked(db: AsyncSession, user: m.User, request: Request) -> None:
+    if auth_guard.is_locked(user):
+        await auth_guard.register_blocked_locked(db, user, request=request)
+        raise HTTPException(status_code=401, detail="This account is locked for a while after wrong tries.")
+
+
 @api.post("/auth/2fa/backup-codes")
 async def auth_2fa_regenerate_backup_codes(
     payload: TwoFactorConfirm,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
     user = await db.get(m.User, claims["sub"])
     if not user.totp_enabled:
         raise HTTPException(status_code=400, detail="Enable 2FA first")
+    await _refuse_if_locked(db, user, request)
     ok = await totp_svc.verify_user_second_factor(db, user, payload.code)
     if not ok:
+        await auth_guard.register_failure(db, user, request=request, reason="second_factor", action="2fa_failed")
         raise HTTPException(status_code=401, detail="Invalid 2FA code")
     codes = await totp_svc.replace_backup_codes(db, user)
     await audit_svc.record_event(
@@ -3170,6 +3186,7 @@ async def auth_2fa_regenerate_backup_codes(
 @api.post("/auth/2fa/disable")
 async def auth_2fa_disable(
     payload: TwoFactorDisable,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3181,10 +3198,13 @@ async def auth_2fa_disable(
             status_code=400,
             detail="2FA cannot be disabled for this role",
         )
+    await _refuse_if_locked(db, user, request)
     if not await asyncio.to_thread(verify_password, payload.password, user.password_hash):
+        await auth_guard.register_failure(db, user, request=request, reason="password")
         raise HTTPException(status_code=401, detail="Invalid password")
     ok = await totp_svc.verify_user_second_factor(db, user, payload.code)
     if not ok:
+        await auth_guard.register_failure(db, user, request=request, reason="second_factor", action="2fa_failed")
         raise HTTPException(status_code=401, detail="Invalid 2FA code")
     await totp_svc.disable_2fa(db, user)
     await audit_svc.record_event(
@@ -3235,7 +3255,14 @@ async def refresh(payload: RefreshRequest, request: Request, db: AsyncSession = 
     if not user or not user.is_active or user.tenant_id != session.tenant_id:
         raise HTTPException(status_code=401, detail="Invalid session user")
 
-    session.revoked_at = datetime.utcnow()
+    # Rotate exactly once: a second request holding the same token finds it already taken.
+    claimed = await db.execute(
+        update(m.AuthSession)
+        .where(m.AuthSession.id == session.id, m.AuthSession.revoked_at.is_(None))
+        .values(revoked_at=datetime.utcnow())
+    )
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
     # A till-only hold survives the token refresh; only a full sign-in lifts it.
     access, refresh_raw = await create_session(
         db, user=user, request=request, till_only=bool(getattr(session, "till_only", False))
@@ -3351,6 +3378,7 @@ async def revoke_session(
 @api.post("/auth/change-password")
 async def change_password(
     payload: ChangePasswordRequest,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3358,9 +3386,11 @@ async def change_password(
     user = await db.get(m.User, claims["sub"])
     if not user or user.tenant_id != claims["tenant_id"]:
         raise HTTPException(status_code=404, detail="User not found")
+    await _refuse_if_locked(db, user, request)
     if not await asyncio.to_thread(
         verify_password, payload.current_password, user.password_hash
     ):
+        await auth_guard.register_failure(db, user, request=request, reason="change_password")
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     validate_password_strength(payload.new_password, role=user.role)
     if payload.new_password == payload.current_password:
@@ -3527,8 +3557,14 @@ async def password_reset(payload: PasswordResetConfirm, request: Request, db: As
     if not user:
         raise HTTPException(status_code=400, detail="Invalid reset token")
     validate_password_strength(payload.new_password, role=user.role)
+    claimed = await db.execute(
+        update(m.AuthToken)
+        .where(m.AuthToken.id == row.id, m.AuthToken.used_at.is_(None))
+        .values(used_at=datetime.utcnow())
+    )
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
     user.password_hash = hash_password(payload.new_password)
-    row.used_at = datetime.utcnow()
     # The emailed link proves the owner: lift any lockout so they can sign in with the new password.
     auth_guard.clear_after_password_reset(user)
     await _optional_login_step(
@@ -3824,6 +3860,8 @@ async def _get_tenant_user(
         raise HTTPException(status_code=404, detail="User not found")
     if actor_role is not None and not is_platform_role(actor_role) and is_platform_role(user.role):
         raise HTTPException(status_code=404, detail="User not found")
+    if user.role in INTERNAL_ONLY_ROLES:
+        raise HTTPException(status_code=409, detail="This account is a field marketer. Manage it under Field marketing.")
     return user
 
 
@@ -4354,6 +4392,7 @@ async def user_unlock(
 ):
     """Lift a sign-in lockout early. Only inside the admin's own company (404 otherwise)."""
     user = await _get_tenant_user(db, claims["tenant_id"], user_id, actor_role=claims.get("role"))
+    user_guard.assert_may_manage(claims, user)
     state = await auth_guard.unlock_account(
         db,
         user,
@@ -4449,6 +4488,11 @@ async def users_import(
         actor_role=claims.get("role"),
     )
     prepared = report.pop("_prepared", [])
+    for item in prepared:
+        user_guard.assert_covers(claims, item["role"], None)
+        user_guard.assert_scope(claims, item["role"], None)
+    if prepared:
+        await user_guard.assert_store_grant(db, claims, [])
     if dry_run:
         return env(report, "Validation complete — no users created")
 
@@ -4607,6 +4651,8 @@ async def add_user(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         role_perms = dict(role_perms)
         role_perms[RECORD_SCOPE_KEY] = scope
+    user_guard.assert_covers(claims, role_key, role_perms)
+    user_guard.assert_scope(claims, role_key, role_perms)
     user = m.User(
         tenant_id=claims["tenant_id"],
         email=payload.email,
@@ -4637,6 +4683,7 @@ async def add_user(
         store_ids=list(payload.store_ids or []),
         actor_user_id=claims.get("sub"),
     )
+    await user_guard.assert_store_grant(db, claims, store_ids)
 
     await audit_svc.record_event(
         db,
@@ -4672,6 +4719,7 @@ async def confirm_user_email(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
     user.email_verified = True
     await audit_svc.record_event(
         db,
@@ -4701,6 +4749,21 @@ async def update_user(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
+    user_guard.assert_not_own_access(
+        claims,
+        user,
+        changes_access=bool(
+            payload.record_scope is not None
+            or payload.clear_branch
+            or payload.clear_department
+            or payload.branch_id is not None
+            or payload.department_id is not None
+            or payload.clear_store
+            or payload.store_id is not None
+            or payload.store_ids is not None
+        ),
+    )
     changes: dict = {}
 
     if payload.full_name is not None:
@@ -4732,6 +4795,9 @@ async def update_user(
             )
         if user.id == claims["sub"] and role_key != user.role:
             raise HTTPException(status_code=400, detail="Cannot change your own role")
+        if role_key != user.role:
+            user_guard.assert_covers(claims, role_key, role_perms)
+            user_guard.assert_scope(claims, role_key, role_perms)
         if role_key == "company_admin" and not can_assign_company_admin(claims.get("role")):
             raise HTTPException(
                 status_code=403,
@@ -4785,6 +4851,7 @@ async def update_user(
             scope = normalize_record_scope(payload.record_scope)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        user_guard.assert_scope(claims, user.role, {RECORD_SCOPE_KEY: scope})
         perms = dict(user.permissions or permissions_for_role(user.role))
         if perms.get(RECORD_SCOPE_KEY) != scope:
             perms[RECORD_SCOPE_KEY] = scope
@@ -4827,6 +4894,7 @@ async def update_user(
             )
             if pruned is not None:
                 changes["store_ids"] = [r.store_id for r in pruned]
+                await user_guard.assert_store_grant(db, claims, changes["store_ids"])
 
     if payload.clear_store or payload.store_id is not None or payload.store_ids is not None:
         from app import store_access as store_access_svc
@@ -4837,6 +4905,7 @@ async def update_user(
             desired_stores = store_access_svc.merge_store_ids(payload.store_id, list(payload.store_ids))
         else:
             desired_stores = [payload.store_id] if payload.store_id else []
+        await user_guard.assert_store_grant(db, claims, desired_stores)
         rows = await store_access_svc.replace_memberships(
             db,
             tenant_id=claims["tenant_id"],
@@ -4880,6 +4949,7 @@ async def deactivate_user(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
     if user.id == claims["sub"]:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
     await user_accounts_svc.require_remaining_company_admin(
@@ -4924,6 +4994,9 @@ async def delete_user_account(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, target)
+    # Platform accounts keep their own answer from delete_tenant_user.
+    if not is_platform_role(target.role):
+        user_guard.assert_may_manage(claims, target)
     snapshot = await user_accounts_svc.delete_tenant_user(
         db,
         tenant_id=claims["tenant_id"],
@@ -7673,6 +7746,7 @@ async def tx_add(kind: str, payload: TransactionCreate, claims: dict, db: AsyncS
         from app.credit import claims_may_override_credit, enforce_customer_credit_limit
         from app.sales import require_active_customer
 
+        await lock_row(db, m.Party, payload.party_id, claims["tenant_id"])
         party = await require_active_customer(db, claims["tenant_id"], payload.party_id)
         tx_override_info = enforce_customer_credit_limit(
             party,
@@ -11608,6 +11682,7 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
     if payload.party_id:
         from app.sales import require_active_customer
 
+        await lock_row(db, m.Party, payload.party_id, claims["tenant_id"])
         party = await require_active_customer(db, claims["tenant_id"], payload.party_id)
         customer_name = party.name
 
@@ -12387,6 +12462,7 @@ async def pos_sale_return(
     )
     await db.commit()
     data = await serialize_return(db, ret)
+    data["gift_card_restored"] = money_json(getattr(ret, "gift_card_restored", 0) or 0)
     session = await db.get(m.PosSession, ret.session_id) if ret.session_id else None
     if session is not None:
         data["session"] = await pos_svc.serialize_session(db, session)
@@ -15812,7 +15888,7 @@ async def print_customer_credit_statement(
 async def send_customer_credit_statement(
     customer_id: UuidIdValue,
     to: Annotated[EmailStr | None, Query()] = None,
-    claims=Depends(require_permission("credit", "read")),
+    claims=Depends(require_permission("credit", "write")),
     db: AsyncSession = Depends(get_db),
 ):
     """Email the statement of account with the PDF attached. Optional Query `to` ∈ EmailStr; omit → customer email."""

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row, lock_with_party
 from app.document_display import enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.inventory import apply_stock_change
@@ -353,6 +354,7 @@ async def send_quotation(
 
 
 async def accept_quotation(db: AsyncSession, tenant_id: str, quotation_id: str) -> m.SalesQuotation:
+    await lock_row(db, m.SalesQuotation, quotation_id, tenant_id)
     quote = await get_quotation(db, tenant_id, quotation_id)
     if quote.status not in {"draft", "sent"}:
         raise HTTPException(status_code=409, detail=f"Cannot accept quotation in status {quote.status}")
@@ -373,6 +375,7 @@ async def reject_quotation(
     *,
     reason: str | None = None,
 ) -> m.SalesQuotation:
+    await lock_row(db, m.SalesQuotation, quotation_id, tenant_id)
     quote = await get_quotation(db, tenant_id, quotation_id)
     if quote.status not in {"draft", "sent"}:
         raise HTTPException(status_code=409, detail=f"Cannot reject quotation in status {quote.status}")
@@ -585,6 +588,7 @@ async def convert_quotation_to_order(
     user_id: str,
     quotation_id: str,
 ) -> m.SalesOrder:
+    await lock_row(db, m.SalesQuotation, quotation_id, tenant_id)
     quote = await get_quotation(db, tenant_id, quotation_id)
     if quote.status not in {"draft", "sent", "accepted"}:
         raise HTTPException(status_code=409, detail=f"Cannot convert quotation in status {quote.status}")
@@ -632,6 +636,7 @@ async def confirm_order(
     delivery_date: datetime | None = None,
     delivery_address: str | None = None,
 ) -> m.SalesOrder:
+    await lock_row(db, m.SalesOrder, order_id, tenant_id)
     order = await get_order(db, tenant_id, order_id)
     if order.status != "draft":
         raise HTTPException(status_code=409, detail=f"Cannot confirm order in status {order.status}")
@@ -703,6 +708,7 @@ async def _advance_order(
     notify_title: str,
     notify_message: str,
 ) -> m.SalesOrder:
+    await lock_row(db, m.SalesOrder, order_id, tenant_id)
     order = await get_order(db, tenant_id, order_id)
     if order.status != from_status:
         raise HTTPException(
@@ -919,6 +925,7 @@ async def cancel_order(
     user_id: str | None = None,
     reason: str | None = None,
 ) -> m.SalesOrder:
+    await lock_row(db, m.SalesOrder, order_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     order = await get_order(db, tenant_id, order_id)
     if order.status not in ORDER_CANCELABLE:
@@ -951,6 +958,7 @@ async def convert_order_to_invoice(
     user_id: str,
     order_id: str,
 ) -> m.SalesInvoice:
+    await lock_row(db, m.SalesOrder, order_id, tenant_id)
     order = await get_order(db, tenant_id, order_id)
     if order.status not in ORDER_INVOICEABLE:
         raise HTTPException(status_code=409, detail=f"Cannot invoice order in status {order.status}")
@@ -999,6 +1007,7 @@ async def convert_quotation_to_invoice(
     user_id: str,
     quotation_id: str,
 ) -> m.SalesInvoice:
+    await lock_row(db, m.SalesQuotation, quotation_id, tenant_id)
     order = await convert_quotation_to_order(
         db, tenant_id=tenant_id, user_id=user_id, quotation_id=quotation_id
     )
@@ -1082,6 +1091,7 @@ async def cancel_return(
     return_id: str,
     reason: str | None = None,
 ) -> m.SalesReturn:
+    await lock_row(db, m.SalesReturn, return_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     ret = await get_return(db, tenant_id, return_id)
     if ret.status != "draft":
@@ -1112,6 +1122,7 @@ async def create_return(
     restock: bool = True,
     notes: str | None = None,
 ) -> m.SalesReturn:
+    await lock_row(db, m.SalesInvoice, sales_invoice_id, tenant_id)
     reason = (reason or "").strip()
     if not reason:
         raise HTTPException(status_code=400, detail="reason is required")
@@ -1203,6 +1214,7 @@ async def post_return(
     payment_method: str = "cash",
     liquid_account_id: str | None = None,
 ) -> m.SalesReturn:
+    await lock_with_party(db, m.SalesReturn, return_id, tenant_id, "customer_id")
     ret = await get_return(db, tenant_id, return_id)
     await db.refresh(ret, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if ret.status != "draft":
@@ -1246,6 +1258,7 @@ async def post_return(
             )
 
     return_total = money_json(round(money_json(ret.total_amount), 2))
+    await lock_row(db, m.SalesInvoice, ret.sales_invoice_id, tenant_id)
     invoice = await get_invoice(db, tenant_id, ret.sales_invoice_id)
     open_ar = max(money_json(invoice.total_amount) - money_json(invoice.paid_amount or 0), 0.0)
     apply_to_invoice = min(return_total, open_ar)
