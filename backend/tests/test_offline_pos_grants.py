@@ -641,3 +641,26 @@ async def test_reservation_of_device_not_seen_for_hours_stops_blocking(client, d
     c = await _authorize(ac, cashier, "dev-stale-cccc1", store_id)
     # Free = 10 on hand - 2 held by B (A no longer counts) = 8; half of that is 4.
     assert {x["product_id"]: x["allocated_qty"] for x in c["allocations"]}[seed["p1"].id] == 4
+
+
+@pytest.mark.asyncio
+async def test_offline_catalog_carries_wholesale_tiers_only_for_wholesale(client, db_session):
+    ac, seed = client
+    admin = await _super(ac, seed)
+    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=10, code="OFFW")
+    db_session.add(m.ProductPriceTier(
+        tenant_id=seed["t1"].id, product_id=seed["p1"].id, min_qty=10, unit_price=7))
+    await db_session.commit()
+
+    retail = await ac.get(f"/api/v1/pos/offline/catalog?store_id={store_id}", headers=await _cashier(ac))
+    assert retail.status_code == 200, retail.text
+    assert not retail.json()["data"].get("wholesale_tiers")
+
+    await set_tenant_industry(db_session, seed["t1"], "wholesale")
+    r = await ac.get(f"/api/v1/pos/offline/catalog?store_id={store_id}", headers=await _cashier(ac))
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    assert data["wholesale_tiers"] is True
+    rows = {p["name"]: p for p in data["products"]}
+    tiers = rows["Alpha Widget"].get("price_tiers") or rows["Alpha Widget"].get("tiers")
+    assert tiers and tiers[0]["min_qty"] == 10 and tiers[0]["unit_price"] == 7

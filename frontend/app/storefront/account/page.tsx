@@ -11,6 +11,8 @@ export default function StorefrontAccountPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [orders, setOrders] = useState<any[]>([]);
+  const [statement, setStatement] = useState<any | null>(null);
+  const [payNote, setPayNote] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState('');
 
@@ -25,6 +27,13 @@ export default function StorefrontAccountPage() {
       setSignedIn(true);
       setOrders(res.data?.orders || []);
       setName(res.data?.shopper?.name || '');
+      try {
+        // Only works when the company has linked this account to a customer account.
+        const st = await storefrontFetch('/storefront/account/statement');
+        setStatement(st.data || null);
+      } catch {
+        setStatement(null);
+      }
     } catch {
       setShopperToken(null);
       setSignedIn(false);
@@ -90,6 +99,45 @@ export default function StorefrontAccountPage() {
               </button>
             </div>
           </section>
+          {statement ? (
+            <section className="sf-card" aria-label="Your account statement" style={{ marginTop: 16 }}>
+              <h2>Your account with {statement.customer?.name}</h2>
+              <p className="sf-muted">
+                Amount owed: {shopMoney(statement.outstanding_balance, statement.base_currency || currency)}
+              </p>
+              {(statement.open_invoices || []).map((inv: any) => (
+                <p key={inv.id}>
+                  {inv.invoice_number} · owing {shopMoney(inv.balance_due, inv.currency || currency)}{' '}
+                  <button
+                    type="button"
+                    className="sf-btn"
+                    aria-label={`Pay invoice ${inv.invoice_number}`}
+                    onClick={async () => {
+                      setPayNote('');
+                      try {
+                        const res = await storefrontFetch(`/storefront/account/invoices/${inv.id}/pay`, { method: 'POST' });
+                        setPayNote(
+                          `Payment ${res.data?.reference} started for ${shopMoney(res.data?.amount, res.data?.currency || currency)}. ` +
+                            'The invoice shows as paid after the payment company confirms it.'
+                        );
+                      } catch (err: any) {
+                        setPayNote(err?.message || 'Could not start the payment');
+                      }
+                    }}
+                  >
+                    Pay now
+                  </button>
+                </p>
+              ))}
+              {payNote ? <p className="sf-muted" role="status">{payNote}</p> : null}
+              {(statement.lines || []).map((ln: any, i: number) => (
+                <p key={`${ln.reference}-${i}`} className="sf-muted">
+                  {String(ln.date || '').slice(0, 10)} · {ln.reference} · {ln.status || ln.type}
+                  {ln.balance_due ? ` · owing ${shopMoney(ln.balance_due, ln.currency || statement.base_currency || currency)}` : ''}
+                </p>
+              ))}
+            </section>
+          ) : null}
           <h2>Order history</h2>
           {!orders.length ? (
             <section className="sf-empty" role="status">
