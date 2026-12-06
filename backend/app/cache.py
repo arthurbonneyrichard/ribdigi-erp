@@ -29,6 +29,7 @@ MAX_VALUE_BYTES = 512 * 1024
 
 _client: Any = None
 _retry_at = 0.0
+_inflight: dict[str, Any] = {}
 stats: dict[str, dict[str, int]] = defaultdict(lambda: {"hit": 0, "miss": 0, "error": 0, "set": 0})
 
 
@@ -103,6 +104,8 @@ async def get_or_set(
     parts: tuple,
     ttl_seconds: int,
     loader: Callable[[], Awaitable[Any]],
+    *,
+    lock_wait_seconds: float = 0.0,
 ) -> Any:
     """Return the cached JSON value or run ``loader`` and cache its (JSON-safe) result."""
     st = stats[namespace]
@@ -122,15 +125,63 @@ async def get_or_set(
         st["error"] += 1
         _drop_client()
         return await loader()
-    value = await loader()
+    # Cross-worker lock for expensive loads: one worker rebuilds, the others wait for its result
+    # instead of all rebuilding at once. Any trouble with the lock just means "load it yourself".
+    lock_key = f"{key}:lock"
+    held = False
+    if lock_wait_seconds > 0:
+        try:
+            held = bool(await client.set(lock_key, "1", nx=True, ex=int(lock_wait_seconds) + 5))
+            if not held:
+                import asyncio as _aio
+
+                deadline = time.monotonic() + lock_wait_seconds
+                while time.monotonic() < deadline:
+                    await _aio.sleep(0.2)
+                    raw = await client.get(key)
+                    if raw is not None:
+                        st["hit"] += 1
+                        return json.loads(raw)
+        except Exception:  # noqa: BLE001
+            st["error"] += 1
+            held = False
+    # Single-flight: concurrent misses for the same key in this worker share one load, so a busy
+    # dashboard does not hit the database once per waiting request when the entry expires.
+    import asyncio
+
+    waiting = _inflight.get(key)
+    if waiting is not None:
+        st["coalesced"] = st.get("coalesced", 0) + 1
+        try:
+            return await asyncio.shield(waiting)
+        except Exception:  # noqa: BLE001 - the leader failed; load for ourselves
+            return await loader()
+    fut = asyncio.get_running_loop().create_future()
+    _inflight[key] = fut
     try:
-        blob = json.dumps(value, default=str, separators=(",", ":"))
-        if key and len(blob) <= MAX_VALUE_BYTES:
-            await client.set(key, blob, ex=max(1, int(ttl_seconds)))
-            st["set"] += 1
-    except Exception:  # noqa: BLE001
-        st["error"] += 1
-        _drop_client()
+        value = await loader()
+        # Store before releasing the in-flight marker so late arrivals find the entry, not a gap.
+        try:
+            blob = json.dumps(value, default=str, separators=(",", ":"))
+            if len(blob) <= MAX_VALUE_BYTES:
+                await client.set(key, blob, ex=max(1, int(ttl_seconds)))
+                st["set"] += 1
+        except Exception:  # noqa: BLE001
+            st["error"] += 1
+            _drop_client()
+        fut.set_result(value)
+    except BaseException as exc:
+        if not fut.done():
+            fut.set_exception(exc)
+            fut.exception()  # mark retrieved so no "never retrieved" warning when nobody waited
+        raise
+    finally:
+        _inflight.pop(key, None)
+        if held:
+            try:
+                await client.delete(lock_key)
+            except Exception:  # noqa: BLE001
+                pass
     return value
 
 

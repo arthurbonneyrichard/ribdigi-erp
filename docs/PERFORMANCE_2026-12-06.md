@@ -21,10 +21,57 @@ not measured and must be before anyone quotes a speed-up.
 - Gzip on; every external HTTP call already has a timeout; POS checkout idempotent (`client_request_id`);
   POS search aborts stale requests and has an offline catalogue cache; product list and trial balance batch their lookups.
 
-## Measured
-- Dashboard cache on/off, in-process SQLite: both ~42 ms. SQLite with an empty tenant cannot show the
-  gain (the build is trivial and time is thread hops). The cache hit ratio was 97% in the 30-request run.
-  **Real gain needs staging with a large tenant on Postgres.**
+## Measured (Docker Postgres 16 + Redis 7 on a Windows dev PC)
+Data: one tenant with 100k products, 400k invoices, 800k POS sales, 1.5M stock movements, 300k journals /
+600k journal lines, 800k audit rows (second small tenant alongside). Postgres, two uvicorn workers and the
+load generator all share one PC, so absolute throughput is a floor, not a production number.
+
+### Index effect (`EXPLAIN (ANALYZE)`, best of 3, same data with and without migration 0255)
+| Query | Before | After |
+|---|---|---|
+| Product search ILIKE name/sku/barcode | 130.8 ms (seq scan) | 1.2 ms (trigram GIN) |
+| Product list by name, active | 26.1 ms | 0.3 ms |
+| Product list by name (inventory page) | 37 ms | 0.4 ms (`ix_products_tenant_name`) |
+| Invoice list newest 50 | 47.1 ms | 0.2 ms |
+| Invoice list by status | 30.3 ms | 2.0 ms |
+| POS sales last 30 days (dashboard) | 78.6 ms | 10.5 ms |
+| Stock movements newest 100 | 144.4 ms | 0.2 ms |
+| Stock history for a product | 63.5 ms | 0.1 ms |
+| Ledger lines for an account | 30.7 ms | 12.1 ms |
+| Journal list newest | 34.9 ms | 0.3 ms |
+| Audit log newest 200 | 77.0 ms | 0.4 ms |
+Migration 0255 verified on an empty database: all indexes created, trigram ones are GIN.
+
+### Code fixes found by running on real data
+- **Dashboard build** loaded every invoice and POS sale into Python. Now grouped/summed by the database;
+  only rows needing currency conversion are converted one by one. Output compared field by field with
+  the original code on the same data: identical (apart from the timestamp). Cold build 36-65 s -> 7 s
+  (9.5 s vs 49.6 s on another run); all-time sales total alone 24.1 s -> 1.4 s. Product names/costs are
+  fetched only for products that sold, not the whole catalogue.
+- **`GET /sales/invoices`** was unbounded with two queries per invoice. A 400k-invoice tenant timed out at 60 s.
+  Now batched, paged (`limit` default 2000, max 5000, `offset`; `X-Has-More`, `X-Result-Limit` headers).
+  Default page: 668 ms; `limit=50`: 37 ms. **UI follow-up:** the Sales screen still loads the default page and
+  filters client-side; add "load older" using `X-Has-More`.
+- **Product list search** wrapped barcode in `COALESCE`, which defeats the trigram index. Removed (same results).
+- **Cache**: single-flight inside a worker plus a Redis lock across workers, so a busy dashboard is rebuilt once,
+  not once per waiting request. 800 concurrent cold requests over 8 tenants -> 4-8 loads, no data mixing.
+
+### Live API, tenant isolation (real Redis, two tenants, same time)
+120 mixed concurrent dashboard calls from two tenants: every response contained only its own tenant's rows;
+Redis keys are separate per tenant (`ribdigi:cache:v1:<tenant>:dashboard`).
+
+### Live API load (two workers, concurrency 20-60)
+Every endpoint tops out around 45-60 req/s on this PC, even `/health` (63 req/s at c=60), so that ceiling is the
+test machine, not the database. Products list at c=60: 4.2 req/s before the index -> ~45 req/s after.
+Cached dashboard: 21 ms sequential.
+
+## Known limits / still open
+- A cold dashboard rebuild for a very large tenant (7 s) is Python work on the event loop and slows other requests
+  on that worker while it runs. The Redis lock keeps it to one rebuild per TTL (45 s). Next step: move rebuilds to a
+  Celery job for big tenants, or reduce the remaining product-stock scan (100k rows).
+- `credit.ar_aging` still loads every open invoice; fine for normal open sets (thousands), slow for hundreds of thousands.
+- Not measured: browser metrics (LCP/INP/CLS), slow-device/slow-network behaviour, RabbitMQ/Celery under load,
+  table partitioning (no table is large enough to justify it yet; revisit past ~10M rows), multiple API instances behind a load balancer.
 
 ## Operator notes
 - Redis runs `allkeys-lru` and is shared by rate limiting and cache. Fine now (cache generations are clock-seeded),
@@ -32,7 +79,7 @@ not measured and must be before anyone quotes a speed-up.
 - Keep `UVICORN_WORKERS x (DB_POOL_SIZE + DB_MAX_OVERFLOW)` below Postgres `max_connections` minus Celery/admin headroom.
 - On big tables create the 0255 indexes by hand with `CREATE INDEX CONCURRENTLY` first.
 
-## Still to do on staging
+## Remaining for a staging server
 Baseline + after: LCP/INP/CLS, API p95, `EXPLAIN (ANALYZE, BUFFERS)` on invoice/stock-movement/ledger lists,
 concurrent-POS and multi-tenant cache load tests, Postgres lock/long-transaction review (`pg_stat_activity`),
 partitioning decision from real row counts, slow-device/network tests, load balancing of API instances.

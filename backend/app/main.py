@@ -94,6 +94,8 @@ cors_kwargs = {
     "expose_headers": [
         "X-RateLimit-Limit",
         "X-RateLimit-Remaining",
+        "X-Has-More",
+        "X-Result-Limit",
         "Retry-After",
         "X-Request-ID",
         "Content-Disposition",
