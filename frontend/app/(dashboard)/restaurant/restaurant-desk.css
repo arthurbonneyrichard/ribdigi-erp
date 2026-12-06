@@ -1121,3 +1121,6 @@
   .main .rdesk .rd-tabs{max-width:100%;overflow-x:auto}
   .main .rdesk .rd-tabs button{flex:0 0 auto;white-space:nowrap}
 }
+/* Tap targets at least 24px tall. */
+.main .rdesk .rd-panel-head a{display:inline-flex;align-items:center;min-height:24px}
+.main .rdesk .rd-howto > summary{min-height:24px;line-height:24px}

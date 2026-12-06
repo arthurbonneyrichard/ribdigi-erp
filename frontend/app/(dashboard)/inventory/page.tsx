@@ -352,7 +352,7 @@ function StockStatusBadge({ product, hotel = false, restaurant = false }: { prod
         }}
       />
       {product.stock_qty ?? 0}
-      <span style={{ fontWeight: 500, opacity: 0.85 }}>({shown})</span>
+      <span style={{ fontWeight: 500 }}>({shown})</span>
     </span>
   );
 }

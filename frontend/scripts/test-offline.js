@@ -23,6 +23,7 @@ const tests = [
   'lib/savedFilters.test.ts',
   'lib/industryNav.test.ts',
   'lib/restaurantFloor.test.ts',
+  'lib/slowLink.test.ts',
 ];
 
 try {

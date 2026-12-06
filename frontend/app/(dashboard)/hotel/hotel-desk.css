@@ -416,3 +416,5 @@ html[data-theme="dark"] body .main .hotel-rng-nav button.is-on[type="button"]:no
 
 .main .hstay-late{font-size:13px;font-weight:700;color:#8A5A00}
 [data-theme="dark"] .main .hstay-late{color:#F6D9A0}
+/* Tap targets at least 24px tall. */
+.main .hsection-head > a{display:inline-flex;align-items:center;min-height:24px}

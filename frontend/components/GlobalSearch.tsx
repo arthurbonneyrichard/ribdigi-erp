@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '../lib/api';
-import DeskIcon from './DeskIcon';
 import { getPrefetched } from '../lib/prefetchCache';
 import { isCustomerCompany } from './PlatformUi';
 
@@ -54,13 +53,34 @@ export default function GlobalSearch({ platform = false }: { platform?: boolean 
   }, []);
 
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 0);
-    else {
+    if (!open) {
       setQ('');
       setGroups([]);
       setError('');
+      return;
     }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const t = setTimeout(() => inputRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(t);
+      opener?.focus();
+    };
   }, [open]);
+
+  function keepTabInside(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab') return;
+    const list = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input,button:not([disabled]),a[href]'));
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   const run = useCallback(async (term: string) => {
     const my = ++seq.current;
@@ -90,15 +110,21 @@ export default function GlobalSearch({ platform = false }: { platform?: boolean 
 
   return (
     <>
-      <button type="button" className="logout-btn" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
-        <DeskIcon name="search" size={16} />
-        <span className="logout-label">Search</span>
+      <button type="button" className="bell" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
+        <span className="bell-ico" aria-hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </span>
+        <span className="bell-label">Search</span>
       </button>
       {open ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Search"
+          onKeyDown={keepTabInside}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: '10vh' }}
           onClick={() => setOpen(false)}
         >
