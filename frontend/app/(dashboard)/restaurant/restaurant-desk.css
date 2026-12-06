@@ -54,7 +54,7 @@
 
 /* Header */
 .main .rdesk .rd-head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
-.main .rdesk .rd-head h1{margin:0;font-size:28px;font-family:Georgia,'Times New Roman',serif;letter-spacing:-.01em}
+.main .rdesk .rd-head h1{margin:0;font-size:28px;font-family:var(--app-font);letter-spacing:-.01em}
 .main .rdesk .rd-head p{margin:2px 0 0;color:var(--rd-muted);font-weight:600}
 .main .rdesk .rd-head-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .main .rdesk .rd-search{min-height:44px;min-width:240px;border-radius:12px;border:2px solid var(--rd-line);background:var(--rd-panel);color:var(--rd-ink);padding:0 14px;font-size:15px}
@@ -70,7 +70,7 @@
 .main .rdesk .rd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .main .rdesk .rd-kpi{background:var(--rd-panel);border-radius:16px;padding:14px 16px;box-shadow:var(--rd-shadow);display:flex;flex-direction:column;gap:4px}
 .main .rdesk .rd-kpi span{font-size:13px;font-weight:700;color:var(--rd-muted)}
-.main .rdesk .rd-kpi strong{font-size:clamp(18px,1.6vw,23px);font-family:Georgia,'Times New Roman',serif;white-space:nowrap}
+.main .rdesk .rd-kpi strong{font-size:clamp(18px,1.6vw,23px);font-family:var(--app-font);white-space:nowrap}
 .main .rdesk .rd-kpi.hero{background:var(--rd-forest);color:#fff}
 .main .rdesk .rd-kpi.hero span{color:#C8E86A}
 
@@ -130,7 +130,7 @@
   min-height:0;padding:16px;border:0;border-radius:18px;background:var(--rd-panel);box-shadow:var(--rd-shadow);text-align:left;font-weight:600
 }
 .main .rdesk button.rd-guest:hover{outline:2px solid var(--rd-brand)}
-.main .rdesk .rd-avatar{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--rd-tint);color:var(--rd-deep);font-weight:800;font-size:18px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-avatar{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--rd-tint);color:var(--rd-deep);font-weight:800;font-size:18px;font-family:var(--app-font)}
 .main .rdesk .rd-guest-body{display:flex;flex-direction:column;gap:6px;min-width:0}
 .main .rdesk .rd-guest-body strong{font-size:17px}
 .main .rdesk .rd-guest-body small{color:var(--rd-muted)}
@@ -147,7 +147,7 @@
   padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:-20px 0 50px rgba(0,0,0,.2)
 }
 .main .rdesk .rd-drawer-head{display:flex;align-items:flex-start;gap:10px}
-.main .rdesk .rd-drawer-head h2{margin:0;font-size:24px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-drawer-head h2{margin:0;font-size:24px;font-family:var(--app-font)}
 .main .rdesk .rd-drawer-head p{margin:2px 0 0;color:var(--rd-muted);font-weight:600}
 .main .rdesk .rd-drawer-head button{margin-left:auto}
 .main .rdesk .rd-section{display:flex;flex-direction:column;gap:6px}
@@ -161,7 +161,7 @@
 .main .rdesk .rd-sum dt{color:var(--rd-muted);font-weight:700}
 .main .rdesk .rd-sum dd{margin:0;font-weight:800}
 .main .rdesk .rd-sum .grand{padding-top:8px;border-top:2px dashed var(--rd-line)}
-.main .rdesk .rd-sum .grand dd{font-size:26px;font-family:Georgia,'Times New Roman',serif;color:var(--rd-deep)}
+.main .rdesk .rd-sum .grand dd{font-size:26px;font-family:var(--app-font);color:var(--rd-deep)}
 [data-theme="dark"] .main .rdesk .rd-sum .grand dd{color:#C8E86A}
 .main .rdesk .rd-facts{display:flex;flex-wrap:wrap;gap:6px}
 .main .rdesk .rd-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;padding-top:8px}
@@ -218,7 +218,7 @@
 .main .rdesk .rd-split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .main .rdesk .rd-panel{background:var(--rd-panel);border-radius:18px;box-shadow:var(--rd-shadow);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 .main .rdesk .rd-panel-head{display:flex;align-items:baseline;gap:8px}
-.main .rdesk .rd-panel-head h3{margin:0;font-size:18px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-panel-head h3{margin:0;font-size:18px;font-family:var(--app-font)}
 .main .rdesk .rd-panel-head a{margin-left:auto;color:var(--rd-deep);font-weight:700;font-size:14px;text-decoration:none}
 .main .rdesk .rd-mini{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .main .rdesk .rd-mini a{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--rd-line);color:var(--rd-ink);text-decoration:none}
@@ -236,7 +236,7 @@
 /* Shared form grid inside desk panels */
 .main .rdesk .rd-hint{color:var(--rd-muted);font-size:13px;font-weight:600;margin-left:auto}
 .main .rdesk .rd-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
-.main .rdesk .rd-form-grid h3{grid-column:1 / -1;margin:0;font-size:18px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-form-grid h3{grid-column:1 / -1;margin:0;font-size:18px;font-family:var(--app-font)}
 .main .rdesk .rd-form-grid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--rd-muted)}
 .main .rdesk .rd-form-grid input,.main .rdesk .rd-form-grid select,.main .rdesk .rd-form-grid textarea{min-height:44px;border-radius:12px;border:2px solid var(--rd-line);background:var(--rd-panel);color:var(--rd-ink);padding:0 12px;font-size:15px;width:100%}
 .main .rdesk .rd-form-grid textarea{padding:10px 12px;min-height:70px}
@@ -254,16 +254,37 @@
 .main .rdesk .rd-legend-item.is-occupied .sw{background:var(--rd-wait)}
 .main .rdesk .rd-legend-item.is-reserved .sw{background:#5B8DEF}
 .main .rdesk .rd-legend-item.is-held .sw{background:var(--rd-muted)}
-.main .rdesk .rest-floor-map.rd-floor{height:360px;margin:0;border:2px dashed var(--rd-line);border-radius:16px;background:
+.main .rdesk .rest-floor-map.rd-floor{height:640px;margin:0;touch-action:auto;border:2px dashed var(--rd-line);border-radius:16px;background:
   radial-gradient(circle,rgba(0,61,31,.08) 1px,transparent 1px) 0 0/22px 22px,var(--rd-bg)}
 .main .rdesk button.rest-floor-spot.rd-spot{
-  position:absolute;width:86px;height:86px;min-height:0;padding:0;border-radius:50%;border:4px solid var(--rd-brand);
+  --spot-w:calc(86px * var(--spot-scale,1));--spot-h:calc(86px * var(--spot-scale,1));position:absolute;width:var(--spot-w);height:var(--spot-h);min-height:0;padding:0;border-radius:50%;border:4px solid var(--rd-brand);
   background:var(--rd-panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;text-align:center;
   box-shadow:0 6px 16px rgba(0,61,31,.15);cursor:grab;touch-action:none
 }
-.main .rdesk button.rest-floor-spot.rd-spot.big{width:110px;height:76px;border-radius:22px}
-.main .rdesk button.rest-floor-spot.rd-spot strong{font-size:18px;font-family:Georgia,'Times New Roman',serif}
-.main .rdesk button.rest-floor-spot.rd-spot span{font-size:12px;color:var(--rd-muted);font-weight:700}
+.main .rdesk button.rest-floor-spot.rd-spot.big{--spot-w:calc(110px * var(--spot-scale,1));--spot-h:calc(76px * var(--spot-scale,1));border-radius:calc(22px * var(--spot-scale,1))}
+.main .rdesk button.rest-floor-spot.rd-spot.compact{border-width:3px;overflow:hidden}
+.main .rdesk button.rest-floor-spot.rd-spot.compact span{display:none}
+.main .rdesk .rd-floor-size{display:inline-flex;align-items:center;gap:8px}
+.main .rdesk .rd-floor-size b{font-size:13px;color:var(--rd-muted);min-width:46px}
+.main .rdesk .rd-floor-panel .rd-panel-head,.main .rdesk .rd-floor-panel.full .rd-panel-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.main .rdesk .rd-floor-tools{display:flex;align-items:center;gap:8px 22px;flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap}
+.main .rdesk .rd-floor-tools button{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 14px;border:1px solid var(--rd-line);border-radius:12px;background:var(--rd-panel);color:var(--rd-ink,inherit);font:700 16px var(--app-font);box-shadow:none}
+.main .rdesk .rd-floor-tools button:disabled{opacity:.45;cursor:default}
+.main .rdesk .rd-floor-tools input[type=range]{width:130px;min-height:44px;margin:0;padding:0;border:0;background:transparent;box-shadow:none;accent-color:var(--rd-brand)}
+/* Guard: no page entrance movement while the floor covers the window. */
+.page-view:has(.rd-floor-panel.full){animation:none;transform:none}
+.main .rdesk .rd-floor-panel.full{position:fixed;inset:0;z-index:1200;margin:0;padding:16px;border-radius:0;display:flex;flex-direction:column;gap:10px;overflow:auto;background:var(--rd-panel);color:var(--rd-ink)}
+.main .rdesk .rd-floor-panel.full h3{margin:0}
+.main .rdesk .rd-floor-panel.full .rest-floor-map.rd-floor{height:auto;min-height:420px}
+/* A narrow screen scrolls across the room instead of squeezing the tables on top of each other. */
+.main .rdesk .rd-floor-scroll{overflow-x:auto;overscroll-behavior-x:contain;min-width:0}
+.main .rdesk .rd-floor-scroll .rest-floor-map.rd-floor{min-width:700px}
+.main .rdesk .rd-floor-panel.full .rd-floor-scroll{flex:1 0 auto;display:flex}
+.main .rdesk .rd-floor-panel.full .rd-floor-scroll .rest-floor-map.rd-floor{flex:1 0 700px}
+.main .rdesk .rd-floor-note{margin:0;font-weight:700;color:#B42318}
+@media (max-width:640px){.main .rdesk .rd-floor-tools{width:100%;gap:8px}.main .rdesk .rd-floor-size{display:flex;flex-wrap:wrap;width:100%}.main .rdesk .rd-floor-tools input[type=range]{flex:1 1 60px;width:auto;min-width:0}.main .rdesk .rd-floor-tools .rd-floor-full{flex:1 1 100%}}
+.main .rdesk button.rest-floor-spot.rd-spot strong{font-size:max(11px,calc(18px * var(--spot-scale,1)));font-family:var(--app-font)}
+.main .rdesk button.rest-floor-spot.rd-spot span{font-size:max(10px,calc(12px * var(--spot-scale,1)));color:var(--rd-muted);font-weight:700}
 .main .rdesk button.rest-floor-spot.rd-spot.is-occupied{border-color:var(--rd-wait);background:var(--rd-wait-tint)}
 .main .rdesk button.rest-floor-spot.rd-spot.is-reserved{border-color:#5B8DEF}
 .main .rdesk button.rest-floor-spot.rd-spot.is-held{border-color:var(--rd-muted);border-style:dashed}
@@ -275,19 +296,19 @@
 .main .rdesk .rd-table-card.is-held{border-top-color:var(--rd-muted)}
 .main .rdesk .rd-table-card.editing{outline:2px solid var(--rd-brand)}
 .main .rdesk .rd-table-top{display:flex;align-items:center;gap:12px}
-.main .rdesk .rd-table-code{width:52px;height:52px;border-radius:14px;background:var(--rd-tint);color:var(--rd-forest);display:flex;align-items:center;justify-content:center;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:18px;flex:0 0 auto}
+.main .rdesk .rd-table-code{width:52px;height:52px;border-radius:14px;background:var(--rd-tint);color:var(--rd-forest);display:flex;align-items:center;justify-content:center;font-family:var(--app-font);font-weight:700;font-size:18px;flex:0 0 auto}
 .main .rdesk .rd-table-what{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .main .rdesk .rd-table-what strong{font-size:16px}
 .main .rdesk .rd-table-what small{color:var(--rd-muted)}
 
 /* Website and booking */
 .main .rdesk.rd-booking{background:transparent;padding:0;min-height:0}
-.main .rdesk .rd-h2{margin:0;font-size:24px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-h2{margin:0;font-size:24px;font-family:var(--app-font)}
 .main .rdesk .rd-hint-line{margin:4px 0 0;color:var(--rd-muted);font-size:14px}
 .main .rdesk .rd-span{grid-column:1 / -1}
 .main .rdesk .rd-site{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:16px;padding:20px;border-radius:20px;background:linear-gradient(135deg,var(--rd-forest),#00592B);color:#fff;box-shadow:var(--rd-shadow)}
 .main .rdesk .rd-site-main{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.main .rdesk .rd-site h3{margin:0;font-size:24px;font-family:Georgia,'Times New Roman',serif;color:#fff}
+.main .rdesk .rd-site h3{margin:0;font-size:24px;font-family:var(--app-font);color:#fff}
 .main .rdesk .rd-site p{margin:0;color:#CFE3D2;max-width:40em}
 .main .rdesk .rd-site .rd-hint-line{color:#C8E86A}
 .main .rdesk .rd-site-link{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:6px}
@@ -315,7 +336,7 @@
 .main .rdesk .rd-booking-card.is-cancelled,.main .rdesk .rd-booking-card.is-finished{border-left-color:var(--rd-line);opacity:.75}
 .main .rdesk .rd-when{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;background:var(--rd-tint);padding:10px 6px;height:max-content}
 .main .rdesk .rd-when small{font-size:12px;font-weight:700;color:var(--rd-muted);text-align:center}
-.main .rdesk .rd-when strong{font-size:22px;font-family:Georgia,'Times New Roman',serif;color:var(--rd-forest)}
+.main .rdesk .rd-when strong{font-size:22px;font-family:var(--app-font);color:var(--rd-forest)}
 .main .rdesk .rd-booking-body{display:flex;flex-direction:column;gap:6px;min-width:0}
 .main .rdesk .rd-booking-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .main .rdesk .rd-booking-top strong{font-size:17px}
@@ -345,7 +366,7 @@
 .main .rdesk .rd-ticket.is-late{border-top-color:#C0392B}
 .main .rdesk .rd-ticket.is-ready{border-top-color:var(--rd-brand);opacity:.85}
 .main .rdesk .rd-ticket-head{display:flex;align-items:baseline;gap:8px;padding:10px 14px 0}
-.main .rdesk .rd-ticket-head strong{font-size:18px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-ticket-head strong{font-size:18px;font-family:var(--app-font)}
 .main .rdesk .rd-ticket-head .num{color:var(--rd-muted);font-size:13px;font-weight:700}
 .main .rdesk .rd-ticket-head .age{margin-left:auto;font-weight:800;font-size:14px;color:var(--rd-muted)}
 .main .rdesk .rd-ticket.is-warm .age{color:var(--rd-wait-ink)}
@@ -356,7 +377,7 @@
 .main .rdesk .rd-ticket-rush{margin:0 14px;padding:4px 12px;border-radius:999px;background:var(--rd-wait);color:#2B1A05;font-weight:800;width:max-content}
 .main .rdesk .rd-ticket-items{list-style:none;margin:0;padding:0 14px;display:flex;flex-direction:column}
 .main .rdesk .rd-dish-line{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--rd-line)}
-.main .rdesk .rd-dish-line .q{font-size:20px;font-weight:800;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-dish-line .q{font-size:20px;font-weight:800;font-family:var(--app-font)}
 .main .rdesk .rd-dish-line .what{display:flex;flex-direction:column;min-width:0}
 .main .rdesk .rd-dish-line .what strong{font-size:16px}
 .main .rdesk .rd-dish-line .what small{color:var(--rd-muted);font-size:13px}
@@ -434,7 +455,7 @@
 .main .rdesk .rd-stock-row .what small,.main .rdesk .rd-stock-row .onhand small{color:var(--rd-muted);font-weight:600}
 .main .rdesk .rd-stock-row .what small a{color:var(--rd-deep);font-weight:800}
 .main .rdesk .rd-stock-row .onhand{display:flex;flex-direction:column}
-.main .rdesk .rd-stock-row .onhand strong{font-size:20px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-stock-row .onhand strong{font-size:20px;font-family:var(--app-font)}
 .main .rdesk .rd-stock-row.low .onhand small{color:var(--rd-wait-ink)}
 .main .rdesk .rd-stock-row.out .onhand small{color:var(--rd-bad-ink)}
 .main .rdesk .rd-stock-row .value{font-weight:800;text-align:right}
@@ -449,7 +470,7 @@
 .main .rdesk .rd-po-line button:not(.menu-btn){min-height:36px;padding:0;border-radius:10px}
 .main .rdesk .rd-po-head{display:grid;grid-template-columns:minmax(130px,1fr) 64px 76px 78px 32px;gap:8px;font-size:12px;font-weight:800;color:var(--rd-muted);text-transform:uppercase;letter-spacing:.04em}
 .main .rdesk .rd-po-total{display:flex;justify-content:space-between;align-items:baseline;padding-top:8px;border-top:2px solid var(--rd-line)}
-.main .rdesk .rd-po-total strong{font-size:24px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-po-total strong{font-size:24px;font-family:var(--app-font)}
 .main .rdesk .rd-steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .main .rdesk .rd-steps span{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;background:var(--rd-bg);color:var(--rd-muted)}
 .main .rdesk .rd-steps span.done{background:var(--rd-tint);color:var(--rd-forest)}
@@ -471,7 +492,7 @@
 .main .rdesk .rd-warn-text{color:var(--rd-wait-ink) !important;font-weight:800}
 .main .rdesk .rd-split-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .main .rdesk .rd-panel-head small{color:var(--rd-muted);font-weight:600}
-.main .rdesk .rd-panel-head h2{margin:0;font-size:19px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-panel-head h2{margin:0;font-size:19px;font-family:var(--app-font)}
 .main .rdesk .rd-bars{display:flex;align-items:stretch;gap:2px;height:200px;padding-top:8px}
 .main .rdesk .rd-bar-col{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px;outline:none;cursor:default}
 .main .rdesk .rd-bar-track{flex:1;display:flex;align-items:flex-end;border-bottom:1px solid var(--rd-line)}
@@ -517,7 +538,7 @@
 .main .rdesk .rd-stock-row.muted{opacity:.6}
 .main .rdesk .rd-stock-row > .rd-link{justify-self:end}
 .main .rdesk .rd-inline-input{min-height:40px;border-radius:12px;border:2px solid var(--rd-line);background:var(--rd-panel);color:var(--rd-ink);padding:0 10px;width:100%}
-.main .rdesk .rd-form-grid input.rd-big-input{min-height:60px;font-size:28px;font-family:Georgia,'Times New Roman',serif;font-weight:700}
+.main .rdesk .rd-form-grid input.rd-big-input{min-height:60px;font-size:28px;font-family:var(--app-font);font-weight:700}
 .main .rdesk .rd-field-label{font-size:13px;font-weight:700;color:var(--rd-muted);margin-bottom:-6px}
 .main .rdesk .rd-form-grid .rd-chips button{min-height:40px}
 .main .rdesk .rd-needs-inline{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
@@ -540,7 +561,7 @@
 .main .rdesk .rd-account.momo{border-top-color:#E6B800}
 .main .rdesk .rd-account.cash{border-top-color:var(--rd-brand)}
 .main .rdesk .rd-account .kind{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--rd-muted)}
-.main .rdesk .rd-account strong{font-size:24px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-account strong{font-size:24px;font-family:var(--app-font)}
 .main .rdesk .rd-account small{color:var(--rd-muted);font-weight:600}
 .main .rdesk .rd-panel-head .rd-chips{margin-left:auto}
 .main .rdesk .rd-pnl{display:flex;flex-direction:column;max-width:560px}
@@ -551,12 +572,12 @@
 .main .rdesk .rd-pnl .minus strong{color:var(--rd-muted)}
 .main .rdesk .rd-pnl .sub{background:var(--rd-bg);padding-left:10px;padding-right:10px;border-radius:10px}
 .main .rdesk .rd-pnl .total{border-bottom:0;border-top:3px solid var(--rd-deep);margin-top:4px}
-.main .rdesk .rd-pnl .total strong{font-size:26px;font-family:Georgia,'Times New Roman',serif;color:var(--rd-deep)}
+.main .rdesk .rd-pnl .total strong{font-size:26px;font-family:var(--app-font);color:var(--rd-deep)}
 .main .rdesk .rd-pnl .total.loss strong{color:var(--rd-bad-ink)}
 .main .rdesk .rd-tax-sum{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:stretch}
 .main .rdesk .rd-tax-sum > div{background:var(--rd-panel);border-radius:18px;box-shadow:var(--rd-shadow);padding:16px 18px;display:flex;flex-direction:column;gap:4px}
 .main .rdesk .rd-tax-sum > div span{font-weight:700;color:var(--rd-muted);font-size:14px}
-.main .rdesk .rd-tax-sum > div strong{font-size:26px;font-family:Georgia,'Times New Roman',serif}
+.main .rdesk .rd-tax-sum > div strong{font-size:26px;font-family:var(--app-font)}
 .main .rdesk .rd-tax-sum > div small{color:var(--rd-muted);font-weight:600}
 .main .rdesk .rd-tax-sum > div.result{background:var(--rd-forest);color:#fff}
 .main .rdesk .rd-tax-sum > div.result span{color:#C8E86A}
@@ -809,7 +830,7 @@
 }
 /* Quantity: bold sans-serif number in a solid badge at the left of the dish */
 .main .rdesk .rd-dish-line{grid-template-columns:84px minmax(0,1fr) 168px;align-items:center}
-.main .rdesk .rd-dish-line .q{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:20px;background:var(--rd-forest);color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;font-weight:900;font-size:52px;line-height:1;text-align:center;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.main .rdesk .rd-dish-line .q{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:20px;background:var(--rd-forest);color:#fff;font-family:var(--app-font);font-weight:900;font-size:52px;line-height:1;text-align:center;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .main .rdesk .rd-dish-line.is-ready .q{background:var(--rd-line);color:var(--rd-muted)}
 @media (max-width:700px){.main .rdesk .rd-dish-line{grid-template-columns:60px minmax(0,1fr) 120px}.main .rdesk .rd-dish-line .q{width:60px;height:60px;border-radius:14px;font-size:38px}}
 /* Modern kitchen and bar tickets: soft cards, status header, rounded rows, clear actions */
@@ -823,7 +844,7 @@
 .main .rdesk .rd-ticket.is-late .rd-ticket-head::before{background:#C0392B}
 .main .rdesk .rd-ticket.is-ready{opacity:1}
 .main .rdesk .rd-ticket.is-ready .rd-ticket-head::before{background:var(--rd-brand)}
-.main .rdesk .rd-ticket-head strong{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;font-weight:800;letter-spacing:-.02em;color:var(--rd-ink)}
+.main .rdesk .rd-ticket-head strong{font-family:var(--app-font);font-weight:800;letter-spacing:-.02em;color:var(--rd-ink)}
 .main .rdesk .rd-ticket-head .num{font-weight:600;letter-spacing:.02em}
 .main .rdesk .rd-ticket-head .age{padding:6px 18px;border-radius:999px;background:var(--rd-panel);border:2px solid var(--rd-line);font-weight:800;font-size:34px;line-height:1.1}
 .main .rdesk .rd-ticket.is-warm .age{background:var(--rd-wait-tint);border-color:var(--rd-wait)}
@@ -1082,3 +1103,11 @@
 .main .rdesk .rd-card-line span{min-width:0;overflow-wrap:anywhere}
 .main .rdesk .rd-card-more{color:var(--rd-muted);font-size:13px}
 @media (max-width:700px){.main .rdesk .rd-ticket{border-radius:22px}}
+/* Narrow phones: Print drops to its own line and long tab rows scroll, so neither is cut off. */
+@media (max-width:480px){
+  .main .rdesk.rd-dayclose .rd-head-actions{flex-wrap:wrap}
+}
+@media (max-width:700px){
+  .main .rdesk .rd-tabs{max-width:100%;overflow-x:auto}
+  .main .rdesk .rd-tabs button{flex:0 0 auto;white-space:nowrap}
+}

@@ -26,6 +26,8 @@ SKIP_PREFIXES = (
     "/api/v1/audit-logs",
     # The till checks in every minute; logging each check-in buried real activity.
     "/api/v1/pos/devices/heartbeat",
+    # Shared positions arrive every half minute and must not be copied into the audit log.
+    "/api/v1/field/pings",
     "/docs",
     "/redoc",
     "/openapi.json",
@@ -39,6 +41,7 @@ _SEGMENT_MODULE = {
     "tenants": "company",
     "settings": "company",
     "me": "security",
+    "field": "field_marketing",
     "products": "inventory",
     "inventory": "inventory",
     "warehouses": "stores",

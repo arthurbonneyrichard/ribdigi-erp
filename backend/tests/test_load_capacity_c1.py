@@ -12,6 +12,7 @@ from httpx import ASGITransport
 from app.main import app
 from loadtest.config import TARGETS
 from loadtest.runner import run_baseline
+from tests.conftest import needs_postgres
 from tests.ops_evidence import write_ops_evidence
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,7 @@ def _read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+@needs_postgres
 @pytest.mark.asyncio
 async def test_c1_capacity_evidence_artifact(client, db_session):
     """Smoke + CI capacity profiles via ASGI; durable Stage 26 C1 evidence JSON."""
@@ -33,6 +35,10 @@ async def test_c1_capacity_evidence_artifact(client, db_session):
     await db_session.commit()
 
     transport = ASGITransport(app=app)
+
+    # FastAPI builds its route handlers on a process's first request, which takes many seconds
+    # for this app. Make that request before timing, so the limits measure serving requests.
+    assert (await _ac.get("/api/v1/health")).status_code == 200
 
     smoke = await run_baseline(
         base_url="http://test",

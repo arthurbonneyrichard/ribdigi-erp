@@ -1,7 +1,7 @@
 """AI endpoints must not widen what a role can already see.
 
 A role that holds `ai:read` but not the underlying module (e.g. an inventory officer
-has no expenses/sales/credit access) must not read that module's figures through AI.
+has no expenses/sales access) must not read that module's figures through AI.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ async def test_ai_does_not_bypass_module_permissions(client, db_session):
     ac, seed = client
     role = "inventory_officer"
     perms = permissions_for_role(role)
-    assert "ai" in perms and "expenses" not in perms and "sales" not in perms and "credit" not in perms
+    assert "ai" in perms and "expenses" not in perms and "sales" not in perms
     db_session.add(m.User(tenant_id=seed["t1"].id, email="inv@alpha.example.com", full_name="Inv Officer",
                           password_hash=hash_password("SecurePass123!"), role=role, email_verified=True,
                           permissions=perms, totp_enabled=False))

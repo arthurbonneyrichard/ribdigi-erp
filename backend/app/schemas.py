@@ -171,6 +171,11 @@ InvoicePrintFormatValue = Annotated[
     Literal["pdf", "text", "json", "html"],
     BeforeValidator(coerce_invoice_template_value),
 ]
+# Market list sheet: A4 page or narrow receipt-printer slip.
+MarketListPaperValue = Annotated[
+    Literal["a4", "80mm"],
+    BeforeValidator(coerce_receipt_paper_value),
+]
 # Purchase-order / document HTML print (BR-6.3) — omit → html; blank/invalid → 422.
 DocumentPrintFormatValue = Annotated[
     Literal["html", "pdf"],
@@ -305,6 +310,7 @@ NotificationCategoryValue = Annotated[
         "admin_password_reset",
         "hr",
         "fleet_document",
+        "field_marketing",
     ],
     BeforeValidator(coerce_package_code_value),
 ]
@@ -394,6 +400,7 @@ SystemRoleValue = Annotated[
         "platform_admin",
         "platform_support",
         "platform_finance",
+        "field_marketer",
         "company_admin",
         "store_manager",
         "sales_officer",
@@ -4337,6 +4344,7 @@ JobNameValue = Annotated[
         "expire_ecommerce_reservations",
         "sync_ecommerce_connectors",
         "scan_hr_escalations",
+        "scan_field_marketing",
         "sample_server_health",
         "hotel_daily_close",
         "sync_hotel_channels",
@@ -4535,6 +4543,7 @@ AuditModuleValue = Annotated[
         "credit",
         "dashboard",
         "expenses",
+        "field_marketing",
         "fmcg",
         "gym",
         "hotel",
@@ -8022,6 +8031,7 @@ class NotificationPreferencesMap(BaseModel):
     staff_account: NotificationChannelPrefs | None = None
     admin_password_reset: NotificationChannelPrefs | None = None
     hr: NotificationChannelPrefs | None = None
+    field_marketing: NotificationChannelPrefs | None = None
 
 
 class NotificationPreferencesUpdate(BaseModel):

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row, lock_with_party
 from app.document_display import document_item_label, enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.schemas import validate_webhook_url_value
@@ -528,6 +529,7 @@ async def cancel_purchase_order(
     po_id: str,
     reason: str | None = None,
 ) -> m.PurchaseOrder:
+    await lock_row(db, m.PurchaseOrder, po_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     po = await get_po(db, tenant_id, po_id)
     if po.status in {"received", "cancelled"}:
@@ -570,6 +572,7 @@ async def amend_purchase_order(
 
     Blocked after any receipt. Optional supplier notify fails closed (rollback amend).
     """
+    await lock_row(db, m.PurchaseOrder, po_id, tenant_id)
     from app import emailer
 
     reason_s = require_honest_narrative(reason, label="amend reason")
@@ -794,6 +797,7 @@ async def create_grn(
     notes: str | None = None,
     post_supplier_balance: bool = True,
 ) -> m.GoodsReceipt:
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
     if not items:
         raise HTTPException(status_code=400, detail="GRN requires at least one line item")
 
@@ -1079,6 +1083,9 @@ async def record_supplier_payment(
     currency: str | None = None,
     exchange_rate: float | None = None,
 ) -> m.SupplierPayment:
+    await lock_row(db, m.Party, supplier_id, tenant_id)
+    await lock_row(db, m.PurchaseInvoice, purchase_invoice_id, tenant_id)
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
     from app.expenses import normalize_expense_payment_method
 
     amount = money_json(amount)
@@ -1703,6 +1710,189 @@ def purchase_order_print_html(
     )
 
 
+MARKET_LIST_NOTE_PREFIX = "Market list"
+
+
+def is_market_list(po: dict) -> bool:
+    """A market list is a saved draft/sent purchase order whose notes start with ``Market list``."""
+    return str(po.get("notes") or "").strip().lower().startswith(MARKET_LIST_NOTE_PREFIX.lower())
+
+
+def market_list_print_html(
+    po: dict,
+    *,
+    supplier_name: str = "",
+    company_name: str = "",
+    currency: str = "GHS",
+    product_labels: dict[str, str] | None = None,
+    tenant: Any | None = None,
+    store_name: str = "",
+) -> str:
+    """Shopping sheet for someone going to buy the items themselves: tick box and a blank for the real price."""
+    from app.document_display import format_tenant_date
+    from app.print_branding import (
+        POWERED_BY_RIBDIGI,
+        company_identity_fields,
+        company_identity_html,
+        document_print_shell,
+    )
+
+    labels = product_labels or {}
+
+    def _label(item: dict) -> str:
+        pid = str(item.get("product_id") or "")
+        named = {**item, "product_name": labels.get(pid) or item.get("product_name")}
+        return document_item_label(named)
+
+    def _qty(value: object) -> str:
+        if value is None or value == "":
+            return ""
+        amount = money_json(value)
+        return f"{amount:g}" if isinstance(amount, (int, float)) else str(amount)
+
+    def _money(value: object) -> str:
+        if value is None or value == "":
+            return ""
+        return f"{currency} {money_json(value):.2f}".strip()
+
+    items = po.get("items") or []
+    has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
+    rows = "".join(
+        f'<tr><td class="r" style="width:6%">{n}</td>'
+        f"<td>{html.escape(_label(i))}</td>"
+        f'<td class="r">{html.escape(_qty(i.get("quantity")))}</td>'
+        + (f'<td class="r">{html.escape(_money(i.get("unit_price")))}</td>' if has_estimates else "")
+        + '<td class="r" style="width:16%">&nbsp;</td>'
+        '<td style="width:7%;text-align:center">&#9744;</td></tr>'
+        for n, i in enumerate(items, start=1)
+    )
+    number = str(po.get("po_number") or "")
+    market_day = format_tenant_date(po.get("due_date"), tenant)
+    made = format_tenant_date(po.get("created_at"), tenant)
+    note = str(po.get("notes") or "").strip()
+    if note.lower().startswith(MARKET_LIST_NOTE_PREFIX.lower()):
+        note = note[len(MARKET_LIST_NOTE_PREFIX):].lstrip(" :-—.")
+    note_html = f'<p class="meta" style="margin-top:12px">Notes {html.escape(note)}</p>' if note else ""
+    estimate_head = '<th class="r">Est. price</th>' if has_estimates else ""
+    estimate_total = (
+        f"<div class=\"totals\">Estimated total <strong>{html.escape(_money(po.get('total_amount') or 0))}</strong></div>"
+        if has_estimates
+        else ""
+    )
+    body = (
+        '<div class="meta">'
+        f"Market list <strong>{html.escape(number)}</strong><br/>"
+        f"Buy from {html.escape(supplier_name or 'Market')}"
+        + (f"<br/>Market day {html.escape(market_day)}" if market_day else "")
+        + (f"<br/>Written {html.escape(made)}" if made else "")
+        + "<br/>Shopper ______________________</div>"
+        '<table class="doc"><thead><tr><th class="r" style="width:6%">#</th><th style="width:36%">Item</th><th class="r">Qty</th>'
+        f'{estimate_head}<th class="r">Price paid</th><th style="text-align:center">Got it</th>'
+        f"</tr></thead><tbody>{rows}</tbody></table>"
+        f"{estimate_total}"
+        '<p class="meta" style="margin-top:12px">Total paid ______________________ &nbsp; Receipt kept &#9744;</p>'
+        f"{note_html}"
+        f'<div class="foot"><div class="powered">{html.escape(POWERED_BY_RIBDIGI)}</div></div>'
+    )
+    fields = company_identity_fields(tenant)
+    if (company_name or "").strip():
+        fields["company_name"] = company_name.strip()
+    if (store_name or "").strip():
+        fields["store_name"] = store_name.strip()
+    return document_print_shell(
+        title=f"Market list {number}".strip(),
+        company_name=company_name or "RIBDIGI ERP",
+        subtitle=f"Market day {market_day}" if market_day else "",
+        body_html=body,
+        tenant=tenant,
+        identity_html=company_identity_html(tenant, fields=fields),
+    )
+
+
+def market_list_thermal_html(
+    po: dict,
+    *,
+    supplier_name: str = "",
+    company_name: str = "",
+    currency: str = "GHS",
+    product_labels: dict[str, str] | None = None,
+    tenant: Any | None = None,
+    store_name: str = "",
+) -> str:
+    """The market list as an 80mm receipt-printer slip: one block per item, no fills or logo."""
+    from app.document_display import format_tenant_date
+    from app.print_branding import POWERED_BY_RIBDIGI
+
+    labels = product_labels or {}
+    blank = "______________"
+
+    def _money(value: object) -> str:
+        return f"{currency} {money_json(value):.2f}".strip()
+
+    def _line(text: str, css: str = "") -> str:
+        return f'<div class="{css}">{html.escape(text)}</div>' if text else ""
+
+    items = po.get("items") or []
+    number = str(po.get("po_number") or "")
+    market_day = format_tenant_date(po.get("due_date"), tenant)
+    note = str(po.get("notes") or "").strip()
+    if note.lower().startswith(MARKET_LIST_NOTE_PREFIX.lower()):
+        note = note[len(MARKET_LIST_NOTE_PREFIX):].lstrip(" :-—.")
+    has_estimates = any(money_json(i.get("unit_price") or 0) for i in items)
+    blocks = []
+    for n, item in enumerate(items, start=1):
+        named = {**item, "product_name": labels.get(str(item.get("product_id") or "")) or item.get("product_name")}
+        detail = f"Qty {money_json(item.get('quantity') or 0):g}"
+        if money_json(item.get("unit_price") or 0):
+            detail += f"  Est price {_money(item.get('unit_price'))}"
+        blocks.append(
+            '<div class="item">'
+            + _line(f"[ ] {n}. {document_item_label(named)}")
+            + _line(detail, "in")
+            + _line(f"Price paid {blank}", "in write")
+            + "</div>"
+        )
+    body = "".join(
+        [
+            _line((company_name or "").strip() or "RIBDIGI ERP", "mid"),
+            _line((store_name or "").strip(), "mid"),
+            '<div class="rule"></div>',
+            _line(f"MARKET LIST {number}".strip(), "mid"),
+            _line(f"Buy from {supplier_name or 'Market'}"),
+            _line(f"Market day {market_day}" if market_day else ""),
+            _line(f"Shopper {blank}", "write"),
+            '<div class="rule"></div>',
+            *blocks,
+            '<div class="rule"></div>',
+            _line(f"Estimated total {_money(po.get('total_amount') or 0)}" if has_estimates else ""),
+            _line(f"Total paid {blank}", "write"),
+            _line("Receipt kept [ ]", "write"),
+            _line(f"Notes {note}" if note else ""),
+            _line(POWERED_BY_RIBDIGI, "powered"),
+            '<div class="feed">&nbsp;</div>',
+        ]
+    )
+    style = (
+        "@page{margin:0;size:80mm auto}"
+        "html,body{margin:0;padding:0;width:80mm;max-width:80mm;color:#000;background:#fff}"
+        ".slip{width:72mm;max-width:80mm;margin:0 auto;box-sizing:border-box;"
+        "font-family:'Courier New',ui-monospace,monospace;font-weight:700;font-size:13px;line-height:1.25;"
+        "overflow-wrap:anywhere}"
+        ".mid{text-align:center}"
+        ".rule{border-top:1px dashed #000;margin:1.5mm 0}"
+        ".item{margin:0 0 1.5mm;break-inside:avoid}"
+        ".in{padding-left:4ch;white-space:pre-wrap}"
+        ".write{padding-top:3mm}"
+        ".powered{text-align:center;font-size:9px;margin-top:3mm}"
+        ".feed{height:20mm;line-height:20mm;font-size:1px;overflow:hidden}"
+    )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"/>'
+        f"<title>{html.escape(f'Market list {number}'.strip())}</title><style>{style}</style></head>"
+        f'<body><div class="slip">{body}</div></body></html>'
+    )
+
+
 def purchase_return_print_html(
     ret: dict,
     *,
@@ -1732,6 +1922,7 @@ async def cancel_purchase_return(
     return_id: str,
     reason: str | None = None,
 ) -> m.PurchaseReturn:
+    await lock_row(db, m.PurchaseReturn, return_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     ret = await get_purchase_return(db, tenant_id, return_id)
     if ret.status != "draft":
@@ -1866,6 +2057,7 @@ async def post_purchase_return(
     user_id: str,
     return_id: str,
 ) -> m.PurchaseReturn:
+    await lock_with_party(db, m.PurchaseReturn, return_id, tenant_id, "supplier_id")
     ret = await get_purchase_return(db, tenant_id, return_id)
     await db.refresh(ret, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if ret.status != "draft":
@@ -2256,6 +2448,8 @@ async def create_purchase_invoice(
     store_id: str | None = None,
     cost_centre_id: str | None = None,
 ) -> m.PurchaseInvoice:
+    await lock_row(db, m.PurchaseOrder, purchase_order_id, tenant_id)
+    await lock_row(db, m.GoodsReceipt, goods_receipt_id, tenant_id)
     if cost_centre_id:
         from app import cost_centres as cc_svc
 
@@ -2453,6 +2647,7 @@ async def approve_purchase_invoice(
     user_id: str,
     invoice_id: str,
 ) -> m.PurchaseInvoice:
+    await lock_with_party(db, m.PurchaseInvoice, invoice_id, tenant_id, "supplier_id")
     inv = await get_purchase_invoice(db, tenant_id, invoice_id)
     await db.refresh(inv, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if inv.status != "draft":
@@ -2532,6 +2727,7 @@ async def cancel_purchase_invoice(
     invoice_id: str,
     reason: str | None = None,
 ) -> m.PurchaseInvoice:
+    await lock_with_party(db, m.PurchaseInvoice, invoice_id, tenant_id, "supplier_id")
     inv = await get_purchase_invoice(db, tenant_id, invoice_id)
     if inv.status == "cancelled":
         return inv

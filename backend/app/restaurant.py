@@ -16,6 +16,7 @@ from app import audit as audit_svc
 from app import catalog as catalog_svc
 from app import inventory
 from app import models as m
+from app.locks import lock_row
 from app import restaurant_combos as combos
 from app.models import uid
 from app import packages as packages_svc
@@ -1200,25 +1201,21 @@ def _stored_floor_places(tenant: m.Tenant) -> list[dict]:
     return kept
 
 
-async def list_floor_places(db: AsyncSession, tenant_id: str) -> list[dict]:
+async def list_floor_places(db: AsyncSession, tenant_id: str, user_id: str | None = None) -> list[dict]:
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
-    active = set(
-        (
-            await db.execute(
-                select(m.RestaurantTable.id).where(
-                    m.RestaurantTable.tenant_id == tenant.id,
-                    m.RestaurantTable.is_active.is_(True),
-                )
-            )
-        ).scalars()
-    )
-    return [place for place in _stored_floor_places(tenant) if place["table_id"] in active]
+    visible = {table.id for table in await list_tables(db, tenant.id, user_id)}
+    return [place for place in _stored_floor_places(tenant) if place["table_id"] in visible]
 
 
-async def replace_floor_places(db: AsyncSession, tenant_id: str, places: list) -> list[dict]:
+async def replace_floor_places(
+    db: AsyncSession, tenant_id: str, places: list, user_id: str | None = None
+) -> list[dict]:
+    """Replace the places of the tables this person can see; other stores' places stay as they are."""
     tenant = await _restaurant_tenant(db, tenant_id=tenant_id)
-    if len(places) > 40:
-        raise HTTPException(status_code=422, detail="Keep 40 tables on the floor or fewer.")
+    if len(places) > 200:
+        raise HTTPException(status_code=422, detail="Keep 200 tables on the floor or fewer.")
+    visible = {table.id for table in await list_tables(db, tenant.id, user_id)}
+    active = {table.id for table in await list_tables(db, tenant.id)}
     cleaned: list[dict] = []
     seen: set[str] = set()
     for place in places:
@@ -1229,16 +1226,15 @@ async def replace_floor_places(db: AsyncSession, tenant_id: str, places: list) -
         y = int(place.y)
         if x < 0 or x > 100 or y < 0 or y > 100:
             raise HTTPException(status_code=422, detail="Place the table on the floor.")
-        table = await db.get(m.RestaurantTable, table_id)
-        if table is None or table.tenant_id != tenant.id or not table.is_active:
+        if table_id not in visible:
             raise HTTPException(status_code=404, detail="Table not found")
-        if table.id in seen:
-            raise HTTPException(status_code=422, detail="Table is already on the floor.")
-        seen.add(table.id)
-        cleaned.append({"table_id": table.id, "x": x, "y": y})
+        seen.add(table_id)
+        cleaned.append({"table_id": table_id, "x": x, "y": y})
+    hidden = active - visible
+    kept = [place for place in _stored_floor_places(tenant) if place["table_id"] in hidden]
     data = dict(tenant.document_numbering) if isinstance(tenant.document_numbering, dict) else {}
-    if cleaned:
-        data[FLOOR_KEY] = cleaned
+    if kept or cleaned:
+        data[FLOOR_KEY] = kept + cleaned
     else:
         data.pop(FLOOR_KEY, None)
     tenant.document_numbering = data
@@ -2545,7 +2541,13 @@ async def retire_recipe(
     return row
 
 
+async def _hold_numbering(db: AsyncSession, tenant_id: str) -> None:
+    """Held until commit, so two orders or bookings cannot count the same total."""
+    await db.execute(select(m.Tenant.id).where(m.Tenant.id == tenant_id).with_for_update(key_share=True))
+
+
 async def _next_number(db: AsyncSession, tenant_id: str) -> str:
+    await _hold_numbering(db, tenant_id)
     count = (
         await db.execute(
             select(func.count()).select_from(m.RestaurantOrder).where(m.RestaurantOrder.tenant_id == tenant_id)
@@ -2785,6 +2787,16 @@ def happy_hour_for(tenant: m.Tenant | None, product_id: str, when: datetime | No
         if _rule_running(rule, now) and (best is None or float(rule.get("percent") or 0) > float(best.get("percent") or 0)):
             best = rule
     return best
+
+
+def happy_hours_running(tenant: m.Tenant | None, when: datetime | None = None) -> list[dict]:
+    """Discounts running now, so the till can say so before a dish is sent."""
+    now = when or _local_now(tenant)
+    return [
+        {"name": r.get("name"), "percent": float(r.get("percent") or 0), "product_ids": list(r.get("product_ids") or [])}
+        for r in _stored_happy_hours(tenant)
+        if _rule_running(r, now)
+    ]
 
 
 async def list_happy_hours(db: AsyncSession, tenant_id: str) -> dict:
@@ -4203,6 +4215,7 @@ async def complete_order(
     tip=None,
     payments: list | None = None,
 ) -> m.RestaurantOrder:
+    await lock_row(db, m.RestaurantOrder, order_id, tenant_id)
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status == "completed":
         if payments:
@@ -4320,6 +4333,7 @@ async def split_order(
     db: AsyncSession, tenant_id: str, order_id: str, *, line_ids: list[str], user_id: str | None
 ) -> tuple[m.RestaurantOrder, m.RestaurantOrder]:
     """Move some dishes (by item, or by seat) onto a new bill for the same table, to be paid apart."""
+    await lock_row(db, m.RestaurantOrder, order_id, tenant_id)
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status not in OPEN_STATUSES:
         raise HTTPException(status_code=409, detail="Only an open bill can be split")
@@ -4448,6 +4462,7 @@ async def merge_orders(
 
 
 async def cancel_order(db: AsyncSession, tenant_id: str, order_id: str, *, user_id: str | None, void: bool) -> m.RestaurantOrder:
+    await lock_row(db, m.RestaurantOrder, order_id, tenant_id)
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status in {"completed", "refunded"}:
         raise HTTPException(status_code=409, detail="Completed orders must be refunded")
@@ -4517,6 +4532,7 @@ async def _restore_stored_value(db: AsyncSession, order: m.RestaurantOrder) -> N
 
 
 async def refund_order(db: AsyncSession, tenant_id: str, order_id: str, *, user_id: str | None) -> m.RestaurantOrder:
+    await lock_row(db, m.RestaurantOrder, order_id, tenant_id)
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status == "refunded":
         return order
@@ -5342,7 +5358,17 @@ async def _restaurant_tenant(db: AsyncSession, *, tenant_id: str | None = None, 
     industry = packages_svc.canonicalize_industry(getattr(tenant, "industry", None) if tenant else None)
     if tenant is None or industry != "restaurant":
         raise HTTPException(status_code=404, detail="Restaurant booking is not available")
+    if not tenant_id:
+        # A slug means a guest on a public page.
+        _assert_public_pages_allowed(tenant)
     return tenant
+
+
+def _assert_public_pages_allowed(tenant: m.Tenant) -> None:
+    from app import restaurant_plan
+
+    if not restaurant_plan.site_allowed(tenant):
+        raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
 
 
 async def get_booking_link(db: AsyncSession, tenant_id: str) -> dict:
@@ -5424,6 +5450,7 @@ async def booking_page_for_host(db: AsyncSession, hostname: str) -> dict:
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Restaurant booking is not open")
+    _assert_public_pages_allowed(await _restaurant_tenant(db, tenant_id=row.tenant_id))
     return await booking_page_by_tenant(db, row.tenant_id)
 
 
@@ -5520,6 +5547,7 @@ async def _new_booking(
     size = int(party_size)
     if size < 1 or size > 40:
         raise HTTPException(status_code=422, detail="Party size must be from 1 to 40")
+    await _hold_numbering(db, tenant_id)
     count = (
         await db.execute(
             select(func.count()).select_from(m.RestaurantBooking).where(m.RestaurantBooking.tenant_id == tenant_id)

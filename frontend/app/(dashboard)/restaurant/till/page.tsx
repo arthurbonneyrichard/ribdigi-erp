@@ -33,6 +33,7 @@ import {
   type OfflineSale,
   type PriceSheet,
   type SyncResult,
+  happyPercent,
 } from '../../../../lib/restaurantOffline';
 import { printPaymentReceipt, requestReceiptPrint } from '../../../../lib/receiptPrint';
 import './restaurant-till.css';
@@ -1296,6 +1297,9 @@ function RestaurantTill() {
                   ) : (
                     <small className="rtill-hint">{line.combo ? 'Set meal' : 'Tap for extras or a note'}</small>
                   )}
+                  {!offline && !line.combo && happyPercent(prices, line.product_id) ? (
+                    <small className="rtill-happy">Happy hour: {happyPercent(prices, line.product_id)}% off when sent</small>
+                  ) : null}
                 </button>
                 <span className="rtill-line-price">{money(lineAmount(line))}</span>
                 {line.combo || offline ? null : (

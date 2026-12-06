@@ -189,7 +189,7 @@ html[data-theme] .shell.is-pos:not(#_):not(#_):not(#_) > .side .nav a.active:not
 
 /* ---------- Retail dashboard ---------- */
 html[data-theme] .shell:not(#_):not(#_) > .main:has([data-ws="dashboard"]){background:var(--ws-page)!important;color:var(--ws-text)!important}
-html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"]{gap:18px!important;color:var(--ws-text)!important;font-family:"Plus Jakarta Sans",Arial,sans-serif!important}
+html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"]{gap:18px!important;color:var(--ws-text)!important;font-family:var(--app-font)!important}
 html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(a,button):focus-visible{outline:3px solid var(--ws-accent)!important;outline-offset:3px!important}
 
 

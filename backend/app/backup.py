@@ -342,6 +342,22 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("restaurant_tip_shares", m.RestaurantTipShare),
     ("hrm_loans", m.HrmLoan),
     ("hrm_loan_repayments", m.HrmLoanRepayment),
+    # Ribdigi House field marketing (only the platform workspace has rows).
+    ("mkt_settings", m.MktSettings),
+    ("mkt_marketers", m.MktMarketer),
+    ("mkt_territories", m.MktTerritory),
+    ("mkt_territory_members", m.MktTerritoryMember),
+    ("mkt_prospects", m.MktProspect),
+    ("mkt_events", m.MktEvent),
+    ("mkt_tasks", m.MktTask),
+    ("mkt_attendance", m.MktAttendance),
+    ("mkt_visits", m.MktVisit),
+    ("mkt_planned_visits", m.MktPlannedVisit),
+    ("mkt_reports", m.MktReport),
+    ("mkt_report_events", m.MktReportEvent),
+    ("mkt_attachments", m.MktAttachment),
+    ("mkt_targets", m.MktTarget),
+    ("mkt_conversions", m.MktConversion),
 ]
 
 # Every company table is either backed up above or listed here with the reason it is not.
@@ -373,6 +389,8 @@ BACKUP_EXCLUDED: dict[str, str] = {
     "backup_settings": "A restore must not change the schedule protecting the company now.",
     "notifications": _PASSING,
     "ai_queries": _PASSING,
+    "mkt_pings": "Shared staff positions kept only for the retention period. A restore must not bring deleted location history back.",
+    "mkt_notice_log": _PASSING,
     "ai_security_alerts": _PASSING,
     "ecommerce_carts": _PASSING,
     "ecommerce_cart_items": _PASSING,

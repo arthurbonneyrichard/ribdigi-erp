@@ -59,7 +59,16 @@ The user asked to keep the new design in the previous colours and to push. The b
 
 ## Industry dashboards (1 Dec)
 
-Hotel, restaurant, bakery, distribution, gym and HR dashboards now use the retail layout (headline counts, shortcut pills, section titles, notched cards, one highlight card), each with its own figures; shared markup is look-only (`components/WorkspaceParts.tsx`). Also fixed: restaurant till dish names and prices were hidden at 1440x900 (older fault), faint dish prices in dark mode, and the gift card box in dark mode (that screen's styles are other uncommitted work). Screenshots: both themes at desktop and phone width on local demo data (restaurant on a disposable database). The bakery driver view, staff-role views, till sales and payments were not exercised. Not committed.
+Hotel, restaurant, bakery, distribution, gym and HR dashboards now use the retail layout (headline counts, shortcut pills, section titles, notched cards, one highlight card), each with its own figures; shared markup is look-only (`components/WorkspaceParts.tsx`). Also fixed: restaurant till dish names and prices were hidden at 1440x900 (older fault), faint dish prices in dark mode, and the gift card box in dark mode (that screen's styles are other uncommitted work). Screenshots: both themes at desktop and phone width on local demo data (restaurant on a disposable database). The bakery driver view, staff-role views, till sales and payments were not exercised.
+
+## Feature screens, cards and font (1 Dec)
+
+- **Every desk screen** moved off its older dark greys onto the workspace colours, with the same title cards, boxes and buttons. Phone title cards and the restaurant kitchen header text overlap were fixed.
+- **Font:** Inter (self-hosted, `public/fonts`) on the signed-in app; public shop, menu, booking and member pages keep their own.
+- **Restaurant cards:** Orders, Kitchen and Bar cards use the dashboard's notched shape, 30% larger than the compact version; tickets in a row share a height.
+- **Restaurant till:** each unsent dish has a Kitchen / Bar switch (optional `station` on an order line; the menu item decides when omitted) and one Send button. Sending says which screen got the order; an empty Kitchen or Bar screen points to the other.
+- **Receipt printer panel:** sits in the middle of the screen.
+- Checked in the separate copy with sample data in both themes at desktop and phone widths. Full-screen kitchen view, real payments and a physical printer were not exercised.
 
 ## Open decisions
 
