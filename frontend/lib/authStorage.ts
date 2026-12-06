@@ -136,6 +136,21 @@ export async function rehydrateAuth(): Promise<void> {
   await hydrateAuth();
 }
 
+/**
+ * Another window may have refreshed since this one loaded. Take its newer tokens from storage.
+ * Never clears memory: an unreadable store is not a sign-out.
+ */
+export async function adoptNewerTokens(): Promise<boolean> {
+  const refresh = await readSecret(REFRESH_KEY);
+  if (!refresh || refresh === refreshMem) return false;
+  const access = await readSecret(ACCESS_KEY);
+  if (!access) return false;
+  accessMem = access;
+  refreshMem = refresh;
+  hydrated = true;
+  return true;
+}
+
 export async function setAuthTokens(access: string, refresh?: string | null): Promise<void> {
   accessMem = access || null;
   if (refresh !== undefined) refreshMem = refresh || null;

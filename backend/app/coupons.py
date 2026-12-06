@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.sale_discounts import resolve_discount
 
@@ -246,6 +247,8 @@ async def apply_coupon(
 ) -> dict:
     """Validate and compute header discount. Does not record a redemption."""
     row = await get_coupon_by_code(db, tenant_id, code)
+    # Held until the sale commits, so two sales cannot both take the last redemption.
+    await lock_row(db, m.SalesCoupon, row.id, tenant_id)
     now = now or datetime.utcnow()
     _in_window(row, now=now)
     base = money_json(header_base)

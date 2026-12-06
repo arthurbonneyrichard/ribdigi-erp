@@ -50,6 +50,7 @@ export default function RestaurantStaffPage() {
   const [showInactive, setShowInactive] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
   const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
   const [notice, setNotice] = useState('');
   const [sheet, setSheet] = useState<{ kind: 'person'; row?: Row } | { kind: 'department'; row?: Row } | null>(null);
 
@@ -67,7 +68,8 @@ export default function RestaurantStaffPage() {
       setShifts((s?.data || []).filter((x: Row) => x.status === 'open'));
       setError('');
     } catch (err) {
-      setError(problem(err));
+      if ((err as { status?: number })?.status === 403) setDenied(true);
+      else setError(problem(err));
     }
   }, []);
 
@@ -120,6 +122,21 @@ export default function RestaurantStaffPage() {
     } catch (err) {
       setError(problem(err));
     }
+  }
+
+  // Reached by address by someone who cannot manage staff: say so, rather than show empty lists and buttons that fail.
+  if (denied) {
+    return (
+      <div className="rdesk">
+        <header className="rd-head">
+          <div>
+            <h1>Staff</h1>
+            <p>Only the owner or admin can see and change staff. Ask them if someone needs adding or a new password.</p>
+          </div>
+        </header>
+        <Link className="rd-linkish" href="/restaurant">Back to the dashboard</Link>
+      </div>
+    );
   }
 
   return (

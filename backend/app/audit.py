@@ -13,6 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.spreadsheet import safe_text
 from app import schema_compat
 from app.models import uid
 
@@ -31,6 +32,7 @@ AUDIT_MODULES = frozenset(
         "dashboard",
         "expenses",
         "billing",
+        "field_marketing",
         "fmcg",
         "hotel",
         "restaurant",
@@ -333,7 +335,7 @@ def to_csv(rows: list[m.AuditLog]) -> str:
     )
     for row in rows:
         writer.writerow(
-            [
+            [safe_text(cell) for cell in [
                 row.created_at.isoformat() if row.created_at else "",
                 row.user_id or "",
                 row.module or "",
@@ -343,7 +345,7 @@ def to_csv(rows: list[m.AuditLog]) -> str:
                 row.ip_address or "",
                 "",
                 json.dumps(redact_audit_details(row.details if isinstance(row.details, dict) else {}), default=str),
-            ]
+            ]]
         )
     return buf.getvalue()
 

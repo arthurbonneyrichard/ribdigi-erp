@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models as m
 from app.config import settings
 from app.honesty import require_honest_narrative
+from app.outbound import lan_device_address
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,8 @@ def serialize_drawer_settings(store: m.Store | None) -> dict:
 
 def _send_network(host: str, port: int, payload: bytes) -> None:
     timeout = float(settings.POS_DRAWER_TIMEOUT_SECONDS or 3)
-    with socket.create_connection((host, int(port)), timeout=timeout) as sock:
+    target = lan_device_address(host, int(port))
+    with socket.create_connection((target, int(port)), timeout=timeout) as sock:
         sock.sendall(payload)
 
 
@@ -100,8 +102,10 @@ def _dispatch(mode: str, *, host: str | None, port: int, reason: str) -> dict:
         try:
             _send_network(host.strip(), port, payload)
         except OSError as exc:
+            logger.warning("Cash drawer pulse to %s:%s failed: %s", host, port, exc)
             raise HTTPException(
-                status_code=502, detail=f"Cash drawer network pulse failed: {exc}"
+                status_code=502,
+                detail="Cash drawer network pulse failed. Check the drawer address and port.",
             ) from exc
         result["host"] = host.strip()
         result["port"] = int(port)
