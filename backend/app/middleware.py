@@ -137,6 +137,10 @@ OPEN_PATH_PREFIXES = (
 
 WHATSAPP_WEBHOOK_PATH = "/api/v1/public/whatsapp/webhook"
 WHATSAPP_WEBHOOK_PER_MINUTE = 1200
+# The shared inbox checks for new messages every few seconds and an office shares one address, so CRM
+# reads have their own allowance (about forty people at once). Every CRM route still needs a sign-in.
+CRM_PREFIX = "/api/v1/platform/crm/"
+CRM_READ_PER_MINUTE = 900
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -196,6 +200,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return PRINT_AGENT_PER_MINUTE
         if path == WHATSAPP_WEBHOOK_PATH:
             return WHATSAPP_WEBHOOK_PER_MINUTE
+        if path.startswith(CRM_PREFIX) and method.upper() in {"GET", "HEAD"}:
+            return CRM_READ_PER_MINUTE
         if any(path.startswith(p) for p in AUTH_PATH_PREFIXES):
             return settings.RATE_LIMIT_AUTH_PER_MINUTE
         if any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
@@ -241,6 +247,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         elif any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
             # Own bucket: shop visitors must not share a counter with staff using the ERP.
             kind = "storefront-read" if method in {"GET", "HEAD"} else "storefront-write"
+        elif path.startswith(CRM_PREFIX) and method in {"GET", "HEAD"}:
+            kind = "crm-read"
         elif method in {"GET", "HEAD"}:
             kind = "read"
         else:

@@ -121,12 +121,15 @@ async def _apply(db: AsyncSession, tenant_id: str, payload: dict) -> None:
             ).scalar_one_or_none()
             if number is None or number.status == "disconnected":
                 continue
-            number.last_webhook_at = utcnow()
             names = {str(c.get("wa_id")): (c.get("profile") or {}).get("name") for c in value.get("contacts") or []}
             for message in value.get("messages") or []:
                 await _incoming(db, number, message, names.get(str(message.get("from"))))
             for status in value.get("statuses") or []:
                 await _status(db, tenant_id, status)
+            # Noted last and at most once a minute: every message writing this one row would make them queue.
+            now = utcnow()
+            if number.last_webhook_at is None or now - number.last_webhook_at > timedelta(minutes=1):
+                number.last_webhook_at = now
 
 
 def _when(raw) -> datetime:

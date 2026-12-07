@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ssl
+from functools import lru_cache
 
+import certifi
 import httpx
 
 from app.config import settings
@@ -65,9 +68,15 @@ def _error_code(response: httpx.Response) -> int | None:
         return None
 
 
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """Built once: loading the certificates for every message stalls the server."""
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 async def _send(method: str, url: str, token: str, **kwargs) -> httpx.Response:
     try:
-        async with httpx.AsyncClient(timeout=20, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=20, transport=transport, verify=_tls()) as client:
             response = await client.request(method, url, headers={"Authorization": f"Bearer {token}"}, **kwargs)
     except httpx.HTTPError as exc:
         raise WhatsAppError("Could not reach WhatsApp. Try again.") from exc
