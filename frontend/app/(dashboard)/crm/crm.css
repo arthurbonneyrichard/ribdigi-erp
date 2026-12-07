@@ -11,6 +11,8 @@
 .plat.hcrm .hcrm-form label.hcrm-check { flex-direction: row; align-items: center; }
 .plat.hcrm .hcrm-form button { align-self: flex-start; }
 .plat.hcrm .hcrm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plat.hcrm .hcrm-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.plat.hcrm .hcrm-inline input { flex: 1 1 160px; width: auto; }
 .plat.hcrm .hcrm-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .plat.hcrm .hcrm-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .plat.hcrm .hcrm-mini li.is-internal { border-left: 3px solid #b7791f; padding-left: 8px; }

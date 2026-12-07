@@ -247,6 +247,8 @@ function Composer({ thread, say, done }: { thread: Thread; say: Say; done: () =>
   const [quick, setQuick] = useState<Quick[]>([]);
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [chosen, setChosen] = useState('');
+  const [naming, setNaming] = useState<string | null>(null);
+  const [used, setUsed] = useState('');
   const [params, setParams] = useState<string[]>([]);
   const ref = useRef(sendRef());
   const picker = useRef<HTMLInputElement>(null);
@@ -308,9 +310,19 @@ function Composer({ thread, say, done }: { thread: Thread; say: Say; done: () =>
   }
 
   async function saveQuick() {
-    const title = window.prompt('Name this quick reply');
-    if (!title?.trim()) return;
-    if (await run(() => api(`${CRM}/quick-replies`, post({ title: title.trim(), body: text.trim() })), 'Quick reply saved.')) await loadQuick();
+    if (!naming?.trim()) return;
+    if (await run(() => api(`${CRM}/quick-replies`, post({ title: naming.trim(), body: text.trim() })), 'Quick reply saved.')) {
+      setNaming(null);
+      await loadQuick();
+    }
+  }
+
+  async function removeQuick() {
+    if (!window.confirm('Delete this quick reply?')) return;
+    if (await run(() => api(`${CRM}/quick-replies/${used}`, { method: 'DELETE' }), 'Quick reply deleted.')) {
+      setUsed('');
+      await loadQuick();
+    }
   }
 
   const templateReady = !!template && params.slice(0, wanted).filter((v) => v?.trim()).length === wanted;
@@ -327,16 +339,25 @@ function Composer({ thread, say, done }: { thread: Thread; say: Say; done: () =>
         {mode === 'reply' ? (
           <>
             {quick.length ? (
-              <select value="" onChange={(e) => setText(quick.find((r) => r.id === e.target.value)?.body || text)} aria-label="Quick reply">
+              <select value="" onChange={(e) => { setUsed(e.target.value); setText(quick.find((r) => r.id === e.target.value)?.body || text); }} aria-label="Quick reply">
                 <option value="">Quick reply…</option>
                 {quick.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
               </select>
             ) : null}
-            {text.trim() ? <button type="button" onClick={saveQuick} disabled={busy}>Save as quick reply</button> : null}
+            {used ? <button type="button" onClick={removeQuick} disabled={busy}>Delete quick reply</button> : null}
+            {text.trim() && naming === null ? <button type="button" onClick={() => setNaming('')}>Save as quick reply</button> : null}
             <button type="button" onClick={openTemplates} disabled={busy}>Templates</button>
           </>
         ) : null}
       </div>
+      {mode === 'reply' && naming !== null ? (
+        <div className="hcrm-inline">
+          <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="Name this quick reply" aria-label="Quick reply name" maxLength={80}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveQuick(); } }} />
+          <button type="button" className="btn-ok" onClick={saveQuick} disabled={busy || !naming.trim() || !text.trim()}>Save</button>
+          <button type="button" onClick={() => setNaming(null)}>Cancel</button>
+        </div>
+      ) : null}
       {mode === 'reply' && templates ? (
         <div className="hcrm-template">
           <select value={chosen} onChange={(e) => { setChosen(e.target.value); setParams([]); }} aria-label="Approved template">

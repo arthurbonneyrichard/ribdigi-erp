@@ -11,7 +11,7 @@ import { useAction, useLoad, type Say } from '../platform/field-marketing/shared
 
 type Lead = {
   id: string; reference: string; business_name: string; contact_name: string | null; phone: string | null; status: string;
-  assigned_to: string | null; assigned_name?: string | null; potential_value: number | null; next_follow_up_at: string | null; interested_in: string | null;
+  assigned_to: string | null; assigned_to_name?: string | null; potential_value: number | null; next_follow_up_at: string | null; interested_in: string | null;
 };
 type Task = { id: string; prospect_id: string; business_name?: string; kind: string; due_at: string; notes: string | null; overdue?: boolean };
 
@@ -92,6 +92,8 @@ export function Leads({ say, caps, staff }: { say: Say; caps: string[]; staff: S
 
 function Tasks({ say, tasks, leads, reload }: { say: Say; tasks: Task[] | null; leads: Lead[]; reload: () => void }) {
   const { busy, run } = useAction(say);
+  const [closing, setClosing] = useState('');
+  const [note, setNote] = useState('');
   if (!tasks) return <p className="muted">Loading…</p>;
   if (!tasks.length) return <EmptyState title="No follow-ups waiting" />;
   const now = Date.now();
@@ -110,11 +112,17 @@ function Tasks({ say, tasks, leads, reload }: { say: Say; tasks: Task[] | null; 
                 <li key={t.id}>
                   <strong>{name(t)}</strong> · {when(t.due_at)} {heading === 'Overdue' ? <Tag tone="bad">Overdue</Tag> : null}
                   {t.notes ? <p>{t.notes}</p> : null}
-                  <button type="button" disabled={busy} onClick={async () => {
-                    const note = window.prompt('What happened?');
-                    if (!note || note.trim().length < 2) return;
-                    if (await run(() => api(`${CRM}/follow-ups/${t.id}/close`, post({ note: note.trim() })), 'Follow-up done.')) reload();
-                  }}>Mark done</button>
+                  {closing === t.id ? (
+                    <div className="hcrm-inline">
+                      <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="What happened?" aria-label={`What happened with ${name(t)}`} maxLength={4000} />
+                      <button type="button" className="btn-ok" disabled={busy || note.trim().length < 2} onClick={async () => {
+                        if (await run(() => api(`${CRM}/follow-ups/${t.id}/close`, post({ note: note.trim() })), 'Follow-up done.')) { setClosing(''); reload(); }
+                      }}>Save</button>
+                      <button type="button" onClick={() => setClosing('')}>Cancel</button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => { setClosing(t.id); setNote(''); }}>Mark done</button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -186,7 +194,7 @@ function LeadPanel({ lead, say, caps, staff, close }: { lead: Lead; say: Say; ca
               if (await run(() => api(`${CRM}/leads/${lead.id}/assign`, post({ assigned_to: next || null })), 'Assigned.')) setOwner(next);
             }}>
               <option value="">Unassigned</option>
-              {owner && !sellers.some((s) => s.id === owner) ? <option value={owner}>{lead.assigned_name || 'Field marketer'}</option> : null}
+              {owner && !sellers.some((s) => s.id === owner) ? <option value={owner}>{lead.assigned_to_name || 'Field marketer'}</option> : null}
               {sellers.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
             </select>
           </label>

@@ -66,6 +66,7 @@ export function Team({ say, onChange }: { say: Say; onChange: () => Promise<void
   const team = useLoad<Member[]>(`${CRM}/team`, say);
   const empty = { full_name: '', email: '', username: '', password: '', role: 'crm_support' };
   const [form, setForm] = useState(empty);
+  const [reset, setReset] = useState({ id: '', password: '' });
   const { busy, run } = useAction(say);
   const reload = async () => { await Promise.all([team.reload(), onChange()]); };
   const change = async (id: string, body: unknown, message: string) => {
@@ -100,10 +101,17 @@ export function Team({ say, onChange }: { say: Say; onChange: () => Promise<void
                       if (m.is_active && !window.confirm(`Switch off ${m.full_name}? They are signed out and their work becomes unassigned.`)) return;
                       void change(m.id, { is_active: !m.is_active }, m.is_active ? 'Account switched off.' : 'Account switched on.');
                     }}>{m.is_active ? 'Switch off' : 'Switch on'}</button>
-                    <button type="button" disabled={busy} onClick={() => {
-                      const password = window.prompt(`New password for ${m.full_name}`);
-                      if (password) void change(m.id, { password }, 'Password changed.');
-                    }}>New password</button>
+                    {reset.id === m.id ? (
+                      <span className="hcrm-inline">
+                        <input type="password" autoFocus autoComplete="new-password" value={reset.password} aria-label={`New password for ${m.full_name}`} placeholder="New password" onChange={(e) => setReset({ id: m.id, password: e.target.value })} />
+                        <button type="button" className="btn-ok" disabled={busy || !reset.password} onClick={async () => {
+                          if (await run(() => api(`${CRM}/team/${m.id}`, post({ password: reset.password }, 'PATCH')), 'Password changed.')) setReset({ id: '', password: '' });
+                        }}>Save</button>
+                        <button type="button" onClick={() => setReset({ id: '', password: '' })}>Cancel</button>
+                      </span>
+                    ) : (
+                      <button type="button" disabled={busy} onClick={() => setReset({ id: m.id, password: '' })}>New password</button>
+                    )}
                   </td>
                 </tr>
               ))}

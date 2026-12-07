@@ -178,6 +178,16 @@ async def test_crm_staff_are_limited_to_the_crm_and_cannot_be_made_by_companies(
     admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
     made = await ac.post(f"{API}/users", headers=admin, json={"full_name": "Sneaky", "email": "s@alpha.example.com", "password": PASSWORD, "role": "crm_manager"})
     assert made.status_code in {400, 403, 422}, made.text
+    # Nor by editing a user, copying the role into a custom one, or finding it in the role list.
+    cashier = data(await ac.post(f"{API}/users", headers=admin, json={"full_name": "Till Person", "email": "till@alpha.example.com", "password": PASSWORD, "role": "cashier"}))
+    changed = await ac.patch(f"{API}/users/{cashier['id']}", headers=admin, json={"role": "crm_manager"})
+    assert changed.status_code in {400, 403, 422}, changed.text
+    cloned = await ac.post(f"{API}/roles", headers=admin, json={"key": "borrowed", "label": "Borrowed", "base_role": "crm_manager"})
+    assert cloned.status_code in {400, 403, 404, 422}, cloned.text
+    assert "crm_" not in (await ac.get(f"{API}/roles", headers=admin)).text
+    sheet = "full_name,email,role,temporary_password\nSneaky Two,s2@alpha.example.com,crm_manager,SecurePass123!\n"
+    checked = await ac.post(f"{API}/users/import?dry_run=false", headers=admin, files={"file": ("u.csv", sheet.encode(), "text/csv")})
+    assert "s2@alpha.example.com" not in (await ac.get(f"{API}/users", headers=admin)).text, checked.text
     # The same role copied onto another company's workspace still gets nothing.
     alpha = (await db.execute(select(m.Tenant).where(m.Tenant.slug == "alpha"))).scalar_one()
     db.add(_user(alpha.id, "planted@alpha.example.com", "crm_manager", username="planted"))
@@ -420,3 +430,60 @@ async def test_leads_use_the_field_marketing_pipeline(world):
     assert lead["id"] in {row["id"] for row in field["items"]}
     overview = data(await ac.get(f"{CRM}/overview", headers=owner))
     assert overview["leads"] == {"interested": 1} and overview["conversations"]["open"] == 1
+
+
+async def test_the_exact_requests_the_screens_send_are_accepted(world):
+    """Each body below is built the way the /crm forms build it, blanks and all."""
+    ac, _db, _house, owner, *_ = world
+
+    # Add customer: untouched blanks are left out.
+    made = data(await ac.post(f"{CRM}/contacts", headers=owner, json={"name": "Yaw Darko", "phone": "0244000111", "category": "prospect", "source": "phone"}))
+    # Edit customer: every field is sent, blanks as null.
+    edit = {key: None for key in ("business_name", "alt_phone", "email", "location", "address", "industry", "sales_owner_id", "support_owner_id", "notes")}
+    edit.update(name="Yaw Darko", phone=made["phone"], category="house_customer", source="phone", marketing_consent=True)
+    assert data(await ac.patch(f"{CRM}/contacts/{made['id']}", headers=owner, json=edit))["marketing_consent"] is True
+
+    # New lead.
+    lead = data(await ac.post(f"{CRM}/leads", headers=owner, json={
+        "business_name": "Darko Stores", "contact_name": "Yaw", "phone": "0244000111", "location": "Kumasi",
+        "interested_in": "Ribdigi ERP", "potential_value": 2500, "note": "Walked in",
+    }))
+    data(await ac.post(f"{CRM}/leads/{lead['id']}/status", headers=owner, json={"status": "contacted", "note": None}))
+    staff = data(await ac.get(f"{CRM}/staff", headers=owner))
+    data(await ac.post(f"{CRM}/leads/{lead['id']}/assign", headers=owner, json={"assigned_to": staff[0]["id"]}))
+    listed = data(await ac.get(f"{CRM}/leads?limit=200", headers=owner))["items"][0]
+    assert {"assigned_to_name", "potential_value", "next_follow_up_at", "interested_in", "reference"} <= set(listed)
+
+    # Follow-up: a datetime-local value turned into ISO with a Z, then marked done.
+    due = (datetime.utcnow() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    data(await ac.post(f"{CRM}/follow-ups", headers=owner, json={"prospect_id": lead["id"], "due_at": due, "notes": None}))
+    task = data(await ac.get(f"{CRM}/follow-ups", headers=owner))[0]
+    assert task["business_name"] == "Darko Stores" and task["due_at"]
+    data(await ac.post(f"{CRM}/follow-ups/{task['id']}/close", headers=owner, json={"note": "Called back"}))
+
+    # Quick replies.
+    quick = data(await ac.post(f"{CRM}/quick-replies", headers=owner, json={"title": "Greeting", "body": "Hello, how can we help?"}))
+    assert data(await ac.get(f"{CRM}/quick-replies", headers=owner))[0]["id"] == quick["id"]
+    data(await ac.delete(f"{CRM}/quick-replies/{quick['id']}", headers=owner))
+
+    # Ticket: create, change each box, reply, note, escalate, then rate.
+    ticket = data(await ac.post(f"{CRM}/tickets", headers=owner, json={
+        "subject": "Till is slow", "description": "Since Monday", "category": "erp_technical", "priority": "normal",
+        "source": "phone", "contact_id": made["id"], "conversation_id": None,
+    }))
+    path = f"{CRM}/tickets/{ticket['id']}"
+    for change in ({"priority": "high"}, {"assignee_user_id": staff[0]["id"]}, {"assignee_user_id": None}, {"status": "in_progress"}):
+        data(await ac.patch(path, headers=owner, json=change))
+    for action in ("replies", "notes", "escalate"):
+        data(await ac.post(f"{path}/{action}", headers=owner, json={"body": "Looking into it"}))
+    data(await ac.patch(path, headers=owner, json={"status": "resolved"}))
+    data(await ac.patch(path, headers=owner, json={"satisfaction_rating": 4}))
+
+    # "Show more" and the paging the lists ask for.
+    for query in ("conversations?view=all&limit=100", "tickets?view=all&limit=100", "contacts?limit=50&offset=0", "contacts?limit=8&q=Yaw"):
+        data(await ac.get(f"{CRM}/{query}", headers=owner))
+
+    # Team: change role, set a new password, switch off and on.
+    member, _ = await _member(ac, owner, "kojo.sales", "crm_sales")
+    for change in ({"role": "crm_support"}, {"password": "AnotherPass456!"}, {"is_active": False}, {"is_active": True}):
+        data(await ac.patch(f"{CRM}/team/{member}", headers=owner, json=change))

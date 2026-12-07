@@ -37,6 +37,8 @@ Other limits:
 - A ticket reply is not sent on WhatsApp. Send it from the inbox.
 - Satisfaction is recorded by staff, not collected from the customer.
 - No file upload on a CRM ticket, and no virus scan of WhatsApp files.
+- CRM role names are accepted in the approval-role lists of company settings, as `field_marketer`
+  already is. No company account can hold one, so such a level could never be approved.
 - Numbers are connected by pasting IDs and a token (no Meta Embedded Signup).
 
 ## Meta setup
