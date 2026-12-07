@@ -272,7 +272,7 @@ async def end(db: AsyncSession, claims: dict, access_id: str) -> dict:
 
 async def _use(db: AsyncSession, session: AsyncSession, claims: dict, grant: m.HcSupportAccess, action: str, target: str | None) -> None:
     """Record before doing, so nothing happens that is not on file."""
-    db.add(m.HcSupportAction(tenant_id=claims["tenant_id"], access_id=grant.id, user_id=claims["sub"], action=action, target=target, created_at=utcnow()))
+    db.add(m.HcSupportAction(tenant_id=claims["tenant_id"], access_id=grant.id, user_id=claims["sub"], action=action, target=(target or "")[:200] or None, created_at=utcnow()))
     await audit_svc.record_event(
         session, tenant_id=grant.company_id, user_id=claims["sub"], action=f"support_{action}",
         entity="support_access", entity_id=grant.id, details={"target": target} if target else {}, module="house_crm",

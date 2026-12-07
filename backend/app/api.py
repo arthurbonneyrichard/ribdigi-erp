@@ -621,6 +621,9 @@ api.include_router(house_crm_api_mod.webhook_router)
 from app import house_crm_sales_api as house_crm_sales_api_mod  # noqa: E402
 
 api.include_router(house_crm_sales_api_mod.router)
+from app import house_crm_marketing_api as house_crm_marketing_api_mod  # noqa: E402
+
+api.include_router(house_crm_marketing_api_mod.router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)

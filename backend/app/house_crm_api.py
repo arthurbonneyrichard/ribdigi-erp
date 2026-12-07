@@ -736,19 +736,7 @@ async def lead_add(payload: AdminProspectCreate, claims: dict = Depends(require_
 @router.post("/contacts/{contact_id}/lead")
 async def contact_to_lead(contact_id: UuidIdValue, claims: dict = Depends(require_crm("leads")), db: AsyncSession = Depends(get_db)):
     contact = await contacts.get(db, claims["tenant_id"], contact_id)
-    if contact.linked_prospect_id:
-        raise HTTPException(status_code=409, detail="This contact already has a lead")
-    payload = AdminProspectCreate(
-        business_name=contact.business_name or contact.name,
-        contact_name=contact.name,
-        phone=contact.phone,
-        whatsapp=contact.phone,
-        email=contact.email,
-        location=contact.location,
-    )
-    row = await field_leads.register(db, claims["tenant_id"], payload, actor_id=claims["sub"], marketer_id=None)
-    row.assigned_to = claims["sub"]
-    contact.linked_prospect_id, contact.updated_at = row.id, contacts.utcnow()
+    row = await contacts.make_lead(db, claims, contact)
     return await _commit(db, await field_leads.serialize_one(db, row))
 
 

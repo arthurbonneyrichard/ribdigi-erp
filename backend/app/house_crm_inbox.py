@@ -103,6 +103,11 @@ async def retry_events(db: AsyncSession) -> int:
 async def _apply(db: AsyncSession, tenant_id: str, payload: dict) -> None:
     for entry in payload.get("entry") or []:
         for change in entry.get("changes") or []:
+            if change.get("field") == "message_template_status_update":
+                from app.house_crm_templates import apply_status_update
+
+                await apply_status_update(db, tenant_id, str(entry.get("id") or ""), change.get("value") or {})
+                continue
             if change.get("field") != "messages":
                 continue
             value = change.get("value") or {}

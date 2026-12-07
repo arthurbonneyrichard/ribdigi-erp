@@ -99,6 +99,15 @@ async def staff_names(db: AsyncSession, tenant_id: str, ids) -> dict[str, str]:
     return {user_id: name for user_id, name in rows}
 
 
+async def get_member(db: AsyncSession, tenant_id: str, user_id: str) -> m.User:
+    from app.house_crm_access import CAPS
+
+    user = await db.get(m.User, user_id)
+    if user is None or user.tenant_id != tenant_id or user.role not in CAPS:
+        raise HTTPException(status_code=404, detail="That person is not on the CRM team")
+    return user
+
+
 async def get(db: AsyncSession, tenant_id: str, contact_id: str) -> m.HcContact:
     row = await db.get(m.HcContact, contact_id)
     if row is None or row.tenant_id != tenant_id:
@@ -245,6 +254,27 @@ async def save(db: AsyncSession, claims: dict, data: dict, row: m.HcContact | No
         db.add(row)
     await db.flush()
     await audit(db, claims, "contact_created" if creating else "contact_updated", "hc_contact", row.id, {"fields": sorted(data)})
+    return row
+
+
+async def make_lead(db: AsyncSession, claims: dict, contact: m.HcContact) -> m.MktProspect:
+    """Register a contact as a lead in the field marketing pipeline, owned by whoever asked."""
+    from app import field_leads
+    from app.field_schemas import AdminProspectCreate
+
+    if contact.linked_prospect_id:
+        raise HTTPException(status_code=409, detail="This contact already has a lead")
+    payload = AdminProspectCreate(
+        business_name=contact.business_name or contact.name,
+        contact_name=contact.name,
+        phone=contact.phone,
+        whatsapp=contact.phone,
+        email=contact.email,
+        location=contact.location,
+    )
+    row = await field_leads.register(db, claims["tenant_id"], payload, actor_id=claims["sub"], marketer_id=None)
+    row.assigned_to = claims["sub"]
+    contact.linked_prospect_id, contact.updated_at = row.id, utcnow()
     return row
 
 

@@ -7962,12 +7962,12 @@ class HcAutomationRun(Base):
     subject_type: Mapped[str] = mapped_column(String(20))
     subject_id: Mapped[str] = mapped_column(String(36))
     dedupe_key: Mapped[str] = mapped_column(String(120))
-    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | done | failed | skipped
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | running | done | failed | skipped | unmatched
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     done_actions: Mapped[int] = mapped_column(Integer, default=0)
     log: Mapped[list] = mapped_column(JSON, default=list)
-    # A record an action made, so that it never sets off another workflow.
-    created_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # Records the actions made, so that they never set off another rule.
+    created_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

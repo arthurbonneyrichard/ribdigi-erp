@@ -93,7 +93,7 @@ def upgrade() -> None:
     sa.Column('attempts', sa.Integer(), nullable=False),
     sa.Column('done_actions', sa.Integer(), nullable=False),
     sa.Column('log', sa.JSON(), nullable=False),
-    sa.Column('created_id', sa.String(length=36), nullable=True),
+    sa.Column('created_ids', sa.JSON(), nullable=True),
     sa.Column('error', sa.String(length=300), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('finished_at', sa.DateTime(), nullable=True),
@@ -104,7 +104,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_hc_automation_runs_automation_id'), 'hc_automation_runs', ['automation_id'], unique=False)
     op.create_index(op.f('ix_hc_automation_runs_created_at'), 'hc_automation_runs', ['created_at'], unique=False)
-    op.create_index(op.f('ix_hc_automation_runs_created_id'), 'hc_automation_runs', ['created_id'], unique=False)
     op.create_index(op.f('ix_hc_automation_runs_status'), 'hc_automation_runs', ['status'], unique=False)
     op.create_index(op.f('ix_hc_automation_runs_tenant_id'), 'hc_automation_runs', ['tenant_id'], unique=False)
     op.create_table('hc_campaigns',
