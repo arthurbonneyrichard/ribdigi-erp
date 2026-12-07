@@ -68,6 +68,13 @@ export default function GlobalSearch() {
     <>
       <button type="button" className="logout-btn" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
         <span className="logout-label">Search</span>
+        {/* Phones hide the word, so the button needs a picture of its own. */}
+        <span className="logout-ico" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" style={{ display: 'block' }}>
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.8-3.8" />
+          </svg>
+        </span>
       </button>
       {open ? (
         <div

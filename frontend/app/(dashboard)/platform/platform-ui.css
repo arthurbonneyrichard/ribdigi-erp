@@ -543,12 +543,12 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 .main .plat .plat-tabs button:not(.menu-btn):hover{background:var(--p-soft);color:var(--p-ink)}
 .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand-dark);color:#fff;border-bottom-color:transparent}
 [data-theme="dark"] .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand);color:#06210F}
-.main .plat .plat-tabs button.is-on .plat-tab-count{background:#FFFFFF2E;color:#fff}
+.main .plat .plat-tabs button.is-on .plat-tab-count{background:#8883;color:inherit}
 .plat .plat-filters{border:1px solid var(--p-line);background:var(--p-card);border-radius:13px}
 .main .plat button.plat-chip:not(.menu-btn){border-radius:9px;font-weight:700}
 .main .plat button.plat-chip:not(.menu-btn):hover{background:var(--p-soft)}
 .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand-dark);color:#fff;box-shadow:none}
-.main .plat button.plat-chip.active:not(.menu-btn) .plat-chip-count{color:#E6F4D8}
+.main .plat button.plat-chip.active:not(.menu-btn) .plat-chip-count{color:inherit}
 [data-theme="dark"] .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand);color:#06210F}
 
 /* Tables (also the support desk's plain table) */
@@ -632,13 +632,14 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 .main .plat .plat-hero .plat-sub,
 .main .plat .plat-hero.plat-welcome .plat-welcome-sub{margin:0;max-width:640px;font-size:14px;line-height:1.5;color:#CFE2D5}
 
-/* Header buttons on the green: light outline buttons, and a lime main action. */
+/* Header buttons: outline buttons and a lime main action. The workspace design draws these
+   headers as theme cards, so use its colours (white text on a white card could not be seen). */
 .main .plat .plat-hero .page-head-actions > button:not(.menu-btn),
 .main .plat .plat-hero .plat-menu > summary{
-  background:#ffffff14;border-color:#ffffff22;color:#fff
+  background:var(--ws-panel);border-color:var(--ws-line);color:var(--ws-text)
 }
 .main .plat .plat-hero .page-head-actions > button:not(.menu-btn):hover:not(:disabled),
-.main .plat .plat-hero .plat-menu > summary:hover{background:#ffffff26;border-color:#7EE06A80;color:#fff}
+.main .plat .plat-hero .plat-menu > summary:hover{background:var(--ws-panel);border-color:var(--ws-accent);color:var(--ws-text)}
 .main .plat .plat-hero .page-head-actions > button.plat-cta:not(.menu-btn),
 .main .plat .plat-hero .page-head-actions > button.list-btn-primary:not(.menu-btn),
 .main .plat .plat-hero .page-head-actions > button.btn-primary:not(.menu-btn){
@@ -651,8 +652,8 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 }
 .main .plat .plat-hero .page-head-actions > button:focus-visible,
 .main .plat .plat-hero .plat-menu > summary:focus-visible{outline:2px solid #C8E86A;outline-offset:2px}
-.plat-welcome-links a{background:#ffffff14;border-color:#ffffff22}
-.plat-welcome-links a:hover{background:#ffffff26;border-color:#7EE06A80}
+.plat-welcome-links a{background:var(--ws-panel);border-color:var(--ws-line);color:var(--ws-text)}
+.plat-welcome-links a:hover{background:var(--ws-panel);border-color:var(--ws-accent)}
 
 @media(max-width:720px){
   .main .plat .page-head-card.plat-hero,
