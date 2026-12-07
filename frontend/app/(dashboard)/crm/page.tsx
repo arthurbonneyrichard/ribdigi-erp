@@ -11,7 +11,12 @@ import PageHeader from '../../../components/PageHeader';
 import { Tabs } from '../../../components/PlatformUi';
 import { CRM, type Me, type Staff } from '../../../lib/crm';
 import { useLoad, type Say } from '../platform/field-marketing/shared';
+import { Automation } from './automation';
+import { Campaigns } from './campaigns';
+import { Companies } from './companies';
 import { Contacts } from './contacts';
+import { Quotations } from './quotations';
+import { Reports } from './reports';
 import { Inbox } from './inbox';
 import { Leads } from './leads';
 import { Overview, Team, WhatsappSettings } from './manage';
@@ -22,7 +27,12 @@ const TABS: [string, string, string | null][] = [
   ['inbox', 'WhatsApp inbox', 'inbox'],
   ['contacts', 'Customers', 'contacts'],
   ['leads', 'Leads and follow-ups', 'leads'],
+  ['quotations', 'Quotations', 'quotes'],
   ['tickets', 'Support tickets', 'tickets'],
+  ['companies', 'ERP companies', 'erp_support'],
+  ['campaigns', 'Campaigns', 'campaigns'],
+  ['automation', 'Automation', 'automation'],
+  ['reports', 'Reports', 'reports'],
   ['team', 'CRM team', 'team'],
   ['whatsapp', 'WhatsApp settings', 'settings'],
 ];
@@ -69,6 +79,11 @@ function Crm() {
           {tab === 'contacts' ? <Contacts say={say} caps={caps} staff={staff.data || []} initial={params.get('contact') || ''} go={go} /> : null}
           {tab === 'leads' ? <Leads say={say} caps={caps} staff={staff.data || []} /> : null}
           {tab === 'tickets' ? <Tickets say={say} caps={caps} staff={staff.data || []} initial={params.get('ticket') || ''} go={go} /> : null}
+          {tab === 'quotations' ? <Quotations say={say} /> : null}
+          {tab === 'companies' ? <Companies say={say} caps={caps} userId={me.data.id} userRole={me.data.role} /> : null}
+          {tab === 'campaigns' ? <Campaigns say={say} caps={caps} /> : null}
+          {tab === 'automation' ? <Automation say={say} caps={caps} staff={staff.data || []} /> : null}
+          {tab === 'reports' ? <Reports say={say} caps={caps} staff={staff.data || []} /> : null}
           {tab === 'team' ? <Team say={say} onChange={staff.reload} /> : null}
           {tab === 'whatsapp' ? <WhatsappSettings say={say} /> : null}
         </>

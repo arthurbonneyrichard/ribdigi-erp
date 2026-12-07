@@ -60,6 +60,7 @@ const ROLES: [string, string][] = [
   ['crm_sales', 'Sales Representative'],
   ['crm_supervisor', 'Support Supervisor'],
   ['crm_manager', 'CRM Manager'],
+  ['crm_marketing', 'Marketing Manager'],
 ];
 
 export function Team({ say, onChange }: { say: Say; onChange: () => Promise<void> }) {

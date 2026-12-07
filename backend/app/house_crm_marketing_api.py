@@ -7,12 +7,14 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from pydantic import Field, StringConstraints, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import house_crm_automation as automation
 from app import house_crm_campaigns as campaigns
 from app import house_crm_reports as reports
 from app import house_crm_templates as templates
+from app import models as m
 from app.db import get_db
 from app.house_crm_access import require_crm
 from app.house_crm_api import Body, Short, _commit, env
@@ -111,6 +113,19 @@ class AutomationBody(Body):
 
 class Switch(Body):
     enabled: bool
+
+
+@router.get("/numbers")
+async def number_list(claims: dict = Depends(require_crm("campaigns")), db: AsyncSession = Depends(get_db)):
+    """The connected numbers, without anything secret."""
+    rows = (
+        await db.execute(
+            select(m.HcWhatsappNumber)
+            .where(m.HcWhatsappNumber.tenant_id == claims["tenant_id"], m.HcWhatsappNumber.status != "disconnected")
+            .order_by(m.HcWhatsappNumber.is_primary.desc(), m.HcWhatsappNumber.label)
+        )
+    ).scalars()
+    return env([{"id": n.id, "label": n.label, "display_phone": n.display_phone, "waba_id": n.waba_id} for n in rows])
 
 
 # ------------------------------------------------------------------ templates

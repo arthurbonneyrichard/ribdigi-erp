@@ -66,7 +66,7 @@ async def _commit_ticket(db: AsyncSession, data=None):
 
 @router.get("/me")
 async def me(claims: dict = Depends(require_crm())):
-    return env({"role": claims["role"], "label": ROLE_LABELS.get(claims["role"], "Software owner"), "capabilities": sorted(CAPS[claims["role"]])})
+    return env({"id": claims["sub"], "role": claims["role"], "label": ROLE_LABELS.get(claims["role"], "Software owner"), "capabilities": sorted(CAPS[claims["role"]])})
 
 
 @router.get("/overview")

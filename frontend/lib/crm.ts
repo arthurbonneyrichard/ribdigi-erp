@@ -2,13 +2,13 @@
 
 export const CRM = '/platform/crm';
 
-export const CRM_STAFF_ROLES = ['crm_manager', 'crm_supervisor', 'crm_sales', 'crm_support', 'crm_engineer'];
+export const CRM_STAFF_ROLES = ['crm_manager', 'crm_supervisor', 'crm_sales', 'crm_support', 'crm_engineer', 'crm_marketing'];
 
 export function isCrmStaffRole(role: string | null | undefined): boolean {
   return CRM_STAFF_ROLES.includes(role || '');
 }
 
-export type Me = { role: string; label: string; capabilities: string[] };
+export type Me = { id: string; role: string; label: string; capabilities: string[] };
 export type Staff = { id: string; full_name: string; role: string; capabilities: string[] };
 
 export type Conversation = {
@@ -80,7 +80,7 @@ export function sendRef(): string {
   return random.slice(0, 64);
 }
 
-export function post(body: unknown, method: 'POST' | 'PATCH' | 'DELETE' = 'POST'): RequestInit {
+export function post(body: unknown, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'POST'): RequestInit {
   return { method, body: JSON.stringify(body) };
 }
 

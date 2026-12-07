@@ -6,10 +6,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import Field, StringConstraints
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import house_crm_erp as erp
 from app import house_crm_quotes as quotes
+from app import models as m
 from app.db import get_db
 from app.house_crm_access import require_crm
 from app.house_crm_api import Body, Line, Short, _commit, env
@@ -66,6 +68,19 @@ async def quote_items(claims: dict = Depends(require_crm("quotes")), db: AsyncSe
 @router.post("/quote-items")
 async def quote_item_add(payload: QuoteItemBody, claims: dict = Depends(require_crm("quotes")), db: AsyncSession = Depends(get_db)):
     return await _commit(db, await quotes.add_item(db, claims, name=payload.name, price=payload.price, description=payload.description))
+
+
+@router.get("/quote-templates")
+async def quote_templates(claims: dict = Depends(require_crm("quotes")), db: AsyncSession = Depends(get_db)):
+    """Approved templates that carry a document, for sending a quotation after the 24-hour window."""
+    rows = (
+        await db.execute(
+            select(m.HcTemplate)
+            .where(m.HcTemplate.tenant_id == claims["tenant_id"], m.HcTemplate.status == "APPROVED", m.HcTemplate.header_format == "DOCUMENT")
+            .order_by(m.HcTemplate.name)
+        )
+    ).scalars()
+    return env([{"name": t.name, "language": t.language, "body": t.body} for t in rows])
 
 
 @router.get("/quotations")
