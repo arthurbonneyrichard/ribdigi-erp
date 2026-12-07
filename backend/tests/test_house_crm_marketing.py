@@ -179,7 +179,9 @@ async def test_automation_acts_once_on_new_events_and_never_on_its_own_records(w
     }))
     assert rule["enabled"] is False
     assert await automation.run_due(db) == 0
-    on = data(await ac.post(f"{CRM}/automations/{rule['id']}/switch", headers=manager, json={"enabled": True}))
+    # The writer cannot switch on a rule that messages customers.
+    assert (await ac.post(f"{CRM}/automations/{rule['id']}/switch", headers=manager, json={"enabled": True})).status_code == 403
+    on = data(await ac.post(f"{CRM}/automations/{rule['id']}/switch", headers=owner, json={"enabled": True}))
     assert on["enabled"] is True
     # A rule that opens a lead-triggered follow on must not fire for leads rules made.
     chain = data(await ac.post(f"{CRM}/automations", headers=manager, json={"name": "Lead alert", "trigger": "new_lead", "actions": [{"type": "notify", "message": "New lead"}]}))

@@ -492,7 +492,7 @@ async def job_scan_field_marketing() -> dict:
 
 async def job_house_crm_sweep() -> dict:
     """WhatsApp retries and files, overdue tickets, due campaigns and automation rules."""
-    from app import house_crm_automation, house_crm_campaigns, house_crm_inbox, house_crm_tickets
+    from app import house_crm_automation, house_crm_campaigns, house_crm_erp, house_crm_inbox, house_crm_tickets
 
     async with SessionLocal() as db:
         try:
@@ -506,7 +506,8 @@ async def job_house_crm_sweep() -> dict:
             return {"ok": False, "error": "job_failed"}
     result: dict = {"ok": True, "events": events, "media": media, "overdue": overdue}
     # Each in its own session, so a failure in one does not hold back the other.
-    for key, step in (("campaign_sent", house_crm_campaigns.run_due), ("automation_runs", house_crm_automation.run_due)):
+    steps = (("campaign_sent", house_crm_campaigns.run_due), ("automation_runs", house_crm_automation.run_due), ("access_expired", house_crm_erp.close_expired))
+    for key, step in steps:
         async with SessionLocal() as db:
             try:
                 result[key] = await step(db)

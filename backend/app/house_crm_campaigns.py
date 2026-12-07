@@ -70,11 +70,17 @@ def _segment_filters(tenant_id: str, segment: dict) -> list:
     return where
 
 
-async def audience(db: AsyncSession, tenant_id: str, segment: dict, template_category: str) -> tuple[list[m.HcContact], dict]:
+async def audience(db: AsyncSession, tenant_id: str, segment: dict, template_category: str) -> tuple[list, dict]:
     """The people a campaign would reach, and why others in the group are left out."""
+    # Every matching contact, a few columns each: a limit here would silently leave people out.
+    c = m.HcContact
     rows = (
-        await db.execute(select(m.HcContact).where(*_segment_filters(tenant_id, segment)).order_by(m.HcContact.name).limit(MAX_RECIPIENTS * 2))
-    ).scalars().all()
+        await db.execute(
+            select(c.id, c.name, c.business_name, c.tags, c.phone_key, c.opted_out_at, c.marketing_consent)
+            .where(*_segment_filters(tenant_id, segment))
+            .order_by(c.name, c.id)
+        )
+    ).all()
     tags = {t.lower() for t in segment.get("tags") or []}
     if tags:
         rows = [r for r in rows if tags & {str(t).lower() for t in r.tags or []}]
@@ -323,10 +329,12 @@ async def decide(db: AsyncSession, claims: dict, campaign_id: str, *, approve: b
     people, _left = await audience(db, row.tenant_id, row.segment or {}, str(template.get("category", "")).upper())
     if not people:
         raise HTTPException(status_code=422, detail="Nobody in that group can receive this message now")
+    if len(people) > MAX_RECIPIENTS:
+        raise HTTPException(status_code=422, detail=f"The group has grown past {MAX_RECIPIENTS:,} people. Send it back and narrow it.")
     await db.execute(delete(m.HcCampaignRecipient).where(m.HcCampaignRecipient.campaign_id == row.id))
     db.add_all(
         m.HcCampaignRecipient(id=str(uuid.uuid4()), tenant_id=row.tenant_id, campaign_id=row.id, contact_id=p.id, status="queued", attempts=0)
-        for p in people[:MAX_RECIPIENTS]
+        for p in people
     )
     row.status, row.approved_by, row.approved_at, row.last_error = "scheduled", claims["sub"], utcnow(), None
     row.scheduled_at = row.scheduled_at or utcnow()

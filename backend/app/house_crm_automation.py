@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,6 +58,7 @@ ACTIONS = {
     "escalate_ticket": "tickets",
 }
 CONDITIONS = {"customer_category", "industry", "lead_source", "ticket_category", "priority", "lead_stage", "assignee", "hours", "consent"}
+OWNER_ROLES = {"super_admin", "platform_owner"}
 MAX_ATTEMPTS = 3
 LOOKBACK = timedelta(hours=48)
 PER_PASS = 100
@@ -150,6 +151,10 @@ async def save(db: AsyncSession, claims: dict, data: dict, automation_id: str | 
 async def enable(db: AsyncSession, claims: dict, automation_id: str, on: bool) -> dict:
     row = await _get(db, claims["tenant_id"], automation_id)
     if on and not row.enabled:
+        # A rule that messages customers needs a second person, as a campaign does.
+        sends = any(a.get("type") == "send_template" for a in row.actions or [])
+        if sends and row.created_by == claims["sub"] and claims.get("role") not in OWNER_ROLES:
+            raise HTTPException(status_code=403, detail="Somebody else has to switch on a rule that sends messages")
         row.enabled, row.enabled_at, row.enabled_by = True, utcnow(), claims["sub"]
     elif not on:
         row.enabled = False
@@ -463,7 +468,11 @@ async def _collect(db: AsyncSession, rule: m.HcAutomation) -> int:
         record
         for ids in (
             await db.execute(
-                select(m.HcAutomationRun.created_ids).where(m.HcAutomationRun.tenant_id == rule.tenant_id, m.HcAutomationRun.created_at >= utcnow() - timedelta(days=400))
+                select(m.HcAutomationRun.created_ids).where(
+                    m.HcAutomationRun.tenant_id == rule.tenant_id,
+                    m.HcAutomationRun.created_ids.is_not(None),
+                    m.HcAutomationRun.created_at >= utcnow() - timedelta(days=400),
+                )
             )
         ).scalars()
         for record in ids or []
@@ -490,7 +499,20 @@ async def _collect(db: AsyncSession, rule: m.HcAutomation) -> int:
     return added
 
 
+async def _prune(db: AsyncSession) -> None:
+    """Forget events that matched nothing once they are too old to be looked at again."""
+    renewals = select(m.HcAutomation.id).where(m.HcAutomation.trigger == "renewal_approaching")
+    await db.execute(
+        delete(m.HcAutomationRun).where(
+            m.HcAutomationRun.status == "unmatched",
+            m.HcAutomationRun.created_at < utcnow() - timedelta(days=7),
+            m.HcAutomationRun.automation_id.not_in(renewals),
+        )
+    )
+
+
 async def run_due(db: AsyncSession) -> int:
+    await _prune(db)
     rules = (await db.execute(select(m.HcAutomation.id).where(m.HcAutomation.enabled.is_(True)))).scalars().all()
     for rule_id in rules:
         try:

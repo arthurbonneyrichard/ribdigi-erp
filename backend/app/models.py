@@ -7843,7 +7843,7 @@ class HcSupportAccess(Base):
     reason: Mapped[str] = mapped_column(String(500))
     ticket_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     minutes: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | active | ended | rejected
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | active | ended | expired | rejected
     requested_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     starts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

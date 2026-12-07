@@ -268,6 +268,24 @@ async def end(db: AsyncSession, claims: dict, access_id: str) -> dict:
     return (await _serialize(db, [row], claims["tenant_id"]))[0]
 
 
+async def close_expired(db: AsyncSession) -> int:
+    """Record the end of access whose time ran out (called by the sweep job)."""
+    rows = (
+        await db.execute(
+            select(m.HcSupportAccess).where(m.HcSupportAccess.status == "active", m.HcSupportAccess.expires_at <= utcnow()).with_for_update(skip_locked=True).limit(50)
+        )
+    ).scalars().all()
+    for row in rows:
+        row.status, row.ended_at = "expired", row.expires_at
+        async with company_db(db, row.company_id) as session:
+            await audit_svc.record_event(
+                session, tenant_id=row.company_id, user_id=row.requested_by, action="support_access_ended",
+                entity="support_access", entity_id=row.id, details={"why": "time ran out"}, module="house_crm",
+            )
+        await db.commit()
+    return len(rows)
+
+
 # ------------------------------------------------------------------ what a grant allows
 
 

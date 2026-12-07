@@ -46,6 +46,11 @@ async def test_a_quotation_is_made_by_the_erp_sent_on_whatsapp_and_becomes_an_or
     order = data(await ac.post(f"{CRM}/quotations/{quote['id']}/order", headers=sales))
     row = await db.get(m.SalesOrder, order["order_id"])
     assert row.tenant_id == house.id and row.status == "draft"
+    # A service has no stock, so it is never reported as running out or suggested for purchase.
+    from app import notifications, purchase_suggestions
+
+    assert await notifications.scan_low_stock(db, house.id) == 0
+    assert (await purchase_suggestions.list_low_stock_suggestions(db, house.id))["lines"] == []
     # Another salesperson does not see it; a manager does.
     _, other = await _member(ac, owner, "sales2", "crm_sales")
     assert data(await ac.get(f"{CRM}/quotations", headers=other))["total"] == 0
@@ -142,5 +147,11 @@ async def test_elevated_access_needs_a_second_person_expires_and_is_recorded(wor
     await db.commit()
     late = await ac.get(f"{CRM}/support-access/{asked['id']}/users", headers=tech)
     assert late.status_code == 403 and late.json()["detail"]["code"] == "NO_SUPPORT_ACCESS"
+    from app import house_crm_erp
+
+    assert await house_crm_erp.close_expired(db) == 1
+    closed = next(g for g in data(await ac.get(f"{CRM}/support-access", headers=boss)) if g["id"] == asked["id"])
+    assert closed["status"] == "expired" and closed["ended_at"]
+    assert "support_access_ended" in (await ac.get(f"{API}/audit-logs?module=house_crm", headers=admin)).text
     ended = data(await ac.post(f"{CRM}/support-access/{mine['id']}/end", headers=boss))
     assert ended["status"] == "ended"

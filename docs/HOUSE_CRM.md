@@ -64,6 +64,10 @@ heading is made in WhatsApp Manager and synced.
 **Automation** is separate from the ERP's company automation rules (`automation.py`). A rule acts
 only on events after it is switched on (looking back at most 48 hours), once per event, never on
 records another rule made, with its author's current permissions. Changing a rule switches it off.
+A rule that sends messages must be switched on by someone other than its author (the software owner
+excepted). *Subscription about to end* applies to everyone already inside the window when switched
+on. Ticket triggers see tickets filed in the CRM, not those companies raise inside the ERP (the
+Tickets tab and reports include both).
 Working hours in the condition are Monday to Friday, 8 to 5, House time.
 
 Other limits:

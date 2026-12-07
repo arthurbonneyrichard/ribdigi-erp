@@ -18,14 +18,12 @@ from app import house_crm_inbox as inbox
 from app import models as m
 from app import sales as sales_svc
 from app import sales_docs
-from app.catalog import allocate_sku
+from app.catalog import SERVICE_CATEGORY, SERVICE_SKU_PREFIX, allocate_sku
 from app.document_print import build_sales_quotation_print, to_document_a4_pdf
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.house_crm_access import can
 from app.house_crm_contacts import iso, utcnow
 from app.tenants import get_tenant
-
-ITEM_CATEGORY = "CRM services"
 
 
 async def items(db: AsyncSession, tenant_id: str) -> list[dict]:
@@ -44,8 +42,8 @@ async def add_item(db: AsyncSession, claims: dict, *, name: str, price: float, d
     if await db.scalar(select(m.Product.id).where(m.Product.tenant_id == tenant_id, func.lower(m.Product.name) == name.lower())):
         raise HTTPException(status_code=409, detail="There is already an item with that name")
     row = m.Product(
-        id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, sku=await allocate_sku(db, tenant_id, prefix="SVC"),
-        category=ITEM_CATEGORY, selling_price=money_json(round(price, 2)), cost_price=0, stock_qty=0,
+        id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, sku=await allocate_sku(db, tenant_id, prefix=SERVICE_SKU_PREFIX),
+        category=SERVICE_CATEGORY, selling_price=money_json(round(price, 2)), cost_price=0, stock_qty=0,
         description=optional_honest_narrative(description, label="description", max_length=500),
     )
     db.add(row)

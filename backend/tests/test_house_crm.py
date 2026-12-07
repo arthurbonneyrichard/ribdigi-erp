@@ -151,7 +151,7 @@ def _crm_routes():
 async def test_no_company_account_reaches_any_crm_route(world):
     ac, db, *_ = world
     routes = list(_crm_routes())
-    assert len(routes) > 35
+    assert len(routes) >= 88
     outsiders = [
         await auth_headers(ac, email=email, tenant_slug="alpha") for email in ("admin@alpha.example.com", "super@alpha.example.com", "cashier@alpha.example.com")
     ]
