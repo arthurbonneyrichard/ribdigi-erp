@@ -24,9 +24,16 @@ def test_add_months_and_usage_math():
 def test_package_modules_starter_excludes_ai():
     mods = packages_svc.package_modules("starter")
     assert "pos" in mods
-    assert "ai" not in mods
-    assert "purchasing" not in mods
-    assert "ai" in packages_svc.package_modules("professional")
+    # Retail and restaurant Starter include purchasing; AI is an Enterprise feature there.
+    assert "purchasing" in packages_svc.package_modules("starter", "retail")
+    # A locked add-on stays in the menu list so it can be shown with an upgrade offer.
+    from app import entitlements
+
+    assert not entitlements.has_feature("professional", "retail", None, "ai")
+    assert entitlements.has_feature("enterprise", "retail", None, "ai")
+    # Other business types keep what they had.
+    assert "purchasing" not in packages_svc.package_modules("starter", "hotel")
+    assert "ai" in packages_svc.package_modules("professional", "hotel")
 
 
 async def _super(ac, seed):
@@ -59,7 +66,9 @@ async def test_assign_subscription_and_usage(client, db_session):
     assert usage["months_used"] >= 1
     assert usage["months_remaining"] is not None
     assert usage["months_remaining"] < 12
-    assert "ai" not in usage["enabled_modules"]
+    from app import entitlements
+
+    assert not entitlements.tenant_has(tenant, "ai")
     assert "pos" in usage["enabled_modules"]
 
 
@@ -87,7 +96,9 @@ async def test_platform_assign_subscription_api(client, db_session):
     assert data["package_code"] == "starter"
     assert data["subscription"]["months_assigned"] == 6
     assert data["subscription"]["months_remaining"] is not None
-    assert "ai" not in data["enabled_modules"]
+    owner_of_alpha = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
+    refused = await ac.get("/api/v1/ai/status", headers=owner_of_alpha)
+    assert refused.status_code == 403 and refused.json()["detail"]["feature"] == "ai", refused.text
 
     r3 = await ac.patch(
         f"/api/v1/tenants/{seed['t1'].slug}/modules",

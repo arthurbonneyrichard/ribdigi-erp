@@ -159,7 +159,7 @@ This ensures complete data separation between businesses.
 | **Currency** | Yes | Base operating currency |
 | **Time Zone** | Yes | Local time zone for timestamps |
 | **Fiscal Year Start** | Yes | Month and day (e.g., January 1 or April 1) |
-| **Subscription Plan** | Yes | Starter / Professional / Enterprise / Trial |
+| **Subscription Plan** | Yes | Bronze / Silver / Gold / Trial |
 | **Company Address** | No | Full business address |
 | **Tax ID** | No | Business tax registration number |
 
@@ -207,13 +207,11 @@ Go to **Tenant Management → Tenant List** to view:
 #### Upgrading/Downgrading Plans
 1. Open tenant profile from Tenant List
 2. Click **Change Plan**
-3. Select new plan
-4. System adjusts:
-   - User limits
-   - Storage quotas
-   - Feature availability
-   - Billing cycle
-5. **Proration:** If mid-cycle, system calculates prorated charge/credit
+3. Select the new plan. Before saving, **Preview** lists what the company would gain or lose
+4. System adjusts feature availability and the billing cycle. Stores, records and agreed amounts are never removed
+5. Set the **billing currency** (GHS or USD) when assigning. Prices never cross currencies
+
+**Packages screen (Platform > Packages).** Every package is for one store. Choose a business type, then tick which package includes each feature; a tick saves at once. Add your own package, rename one, or stop selling it. When you take a feature away, you choose whether companies that already have it keep it or lose it at their renewal date. For a single company, open **Manage > Features** to grant or deny one feature, with an optional end date and note. Companies ask to upgrade from their Subscription page; the request reaches the support desk and nothing changes until you confirm. Before a release that changes what packages include, run `backend/scripts/package_change_report.py` (read-only) to see what each company would lose.
 
 #### Suspending a Tenant
 1. Open tenant profile

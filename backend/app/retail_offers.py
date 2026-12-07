@@ -138,6 +138,11 @@ def work_out(offers: list[dict], lines: list[dict]) -> dict[int, tuple[float, st
 async def sale_savings(db: AsyncSession, tenant_id: str, items: list[dict], *, customer_id: str | None) -> dict[int, tuple[float, str]]:
     """Savings for sale lines as the till sends them, at today's prices."""
     tenant = await db.get(m.Tenant, tenant_id)
+    from app import entitlements
+
+    # Offers left over from a higher package stop applying; the sale itself always goes through.
+    if not await entitlements.allowed_for(db, tenant, "promotions"):
+        return {}
     offers = running(_stored(tenant), _today(tenant))
     if not offers:
         return {}

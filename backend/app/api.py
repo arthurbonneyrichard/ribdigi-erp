@@ -32,6 +32,7 @@ from app.rbac import (
     serialize_user,
 )
 from app import custom_roles as custom_roles_svc
+from app import entitlements
 from app import org_units as org_units_svc
 from app import api_keys as api_keys_svc
 from app import webhooks as webhooks_svc
@@ -441,12 +442,14 @@ from app import retail_offers_api as retail_offers_api_mod
 from app import billing_api as billing_api_mod
 from app import restaurant_api as restaurant_api_mod
 
-from app import restaurant_plan as restaurant_plan_mod  # noqa: E402
+from app import entitlements  # noqa: E402
 
-_plan_gate = [Depends(restaurant_plan_mod.restaurant_package_gate)]
-api.include_router(commerce_extras_api_mod.router, dependencies=_plan_gate)
+api.include_router(commerce_extras_api_mod.router)
 api.include_router(billing_api_mod.router)
-api.include_router(restaurant_api_mod.router, dependencies=_plan_gate)
+from app import packages_api as packages_api_mod  # noqa: E402
+
+api.include_router(packages_api_mod.router)
+api.include_router(restaurant_api_mod.router)
 api.include_router(restaurant_api_mod.public_router)
 api.include_router(restaurant_api_mod.order_public_router)
 api.include_router(restaurant_api_mod.site_public_router)
@@ -469,13 +472,13 @@ api.include_router(hotel_channels_api_mod.public_router)
 from app import till_payments_api as till_payments_api_mod  # noqa: E402
 
 for _till_router in till_payments_api_mod.ROUTERS:
-    api.include_router(_till_router, dependencies=_plan_gate)
+    api.include_router(_till_router)
 from app import pos_extras_api as pos_extras_api_mod  # noqa: E402
 
-api.include_router(pos_extras_api_mod.router, dependencies=_plan_gate)
+api.include_router(pos_extras_api_mod.router)
 api.include_router(pos_extras_api_mod.serial_router)
-api.include_router(retail_offers_api_mod.router, dependencies=_plan_gate)
-api.include_router(retail_offers_api_mod.scale_router, dependencies=_plan_gate)
+api.include_router(retail_offers_api_mod.router)
+api.include_router(retail_offers_api_mod.scale_router)
 from app import bakery_api as bakery_api_mod  # noqa: E402
 from app import fmcg_orders as fmcg_orders_svc  # noqa: E402
 from app import fmcg_orders_api as fmcg_orders_api_mod  # noqa: E402
@@ -570,7 +573,7 @@ from app import fmcg_field_api as fmcg_field_api_mod  # noqa: E402
 api.include_router(fmcg_field_api_mod.router)
 from app import restaurant_tips_api as restaurant_tips_api_mod  # noqa: E402
 
-api.include_router(restaurant_tips_api_mod.router, dependencies=_plan_gate)
+api.include_router(restaurant_tips_api_mod.router)
 from app import hrm_documents_api as hrm_documents_api_mod  # noqa: E402
 
 api.include_router(hrm_documents_api_mod.router)
@@ -593,7 +596,7 @@ api.include_router(hotel_booking_api_mod.router)
 api.include_router(hotel_booking_api_mod.public_router)
 from app import online_alerts_api as online_alerts_api_mod
 
-api.include_router(online_alerts_api_mod.router, dependencies=_plan_gate)
+api.include_router(online_alerts_api_mod.router)
 from app import support_api as support_api_mod
 
 api.include_router(support_api_mod.router)
@@ -1571,7 +1574,13 @@ async def tenant_assign_subscription(
             term_unit=payload.term_unit,
             amount=data["amount"],
             plan_code=data.get("plan_code"),
+            currency=data.get("billing_currency"),
         )
+    elif data.get("billing_currency"):
+        from app import saas_billing as billing_svc
+
+        account = await billing_svc.get_or_create_account(db, tenant)
+        account.billing_currency = data["billing_currency"]
     await audit_svc.record_event(
         db,
         tenant_id=claims["tenant_id"],
@@ -3768,9 +3777,13 @@ async def me(request: Request, claims=Depends(current_claims), db: AsyncSession 
             "record_scope": record_scope_from_permissions(user.role, perms if isinstance(perms, dict) else None),
             "package_code": claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
             "enabled_modules": live_modules,
-            "package_locked_features": restaurant_plan_mod.starter_locks(
+            "package_name": entitlements.package_name(
+                claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial")
+            ),
+            "package_locked_features": entitlements.locked_features(
                 claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
                 live_industry,
+                getattr(tenant, "feature_overrides", None) if tenant else None,
             ),
             "industry": live_industry,
             "industry_raw": (str(raw_industry).strip() if raw_industry else None) or None,
@@ -5113,7 +5126,7 @@ async def add_product(
     db: AsyncSession = Depends(get_db),
 ):
     if payload.tracks_serials:
-        restaurant_plan_mod.require_serials_allowed(claims)
+        entitlements.require(claims, "serials")
     data = payload.model_dump()
     category_id, brand_id, unit_id, category_label = await catalog_meta_svc.resolve_product_refs(
         db,
@@ -5384,7 +5397,7 @@ async def patch_product(
     db: AsyncSession = Depends(get_db),
 ):
     if payload.tracks_serials:
-        restaurant_plan_mod.require_serials_allowed(claims)
+        entitlements.require(claims, "serials")
     product = (
         await db.execute(
             select(m.Product).where(
@@ -7265,6 +7278,8 @@ async def add_customer(
     from app import customers as customers_svc
 
     data = _normalize_party_profile(payload.model_dump(), kind="customer")
+    if data.get("credit_limit"):
+        entitlements.require(claims, "customer_credit")
     await _ensure_party_code_unique(db, claims["tenant_id"], data.get("code"))
     party, group = await customers_svc.create_customer(db, claims, data)
     await webhooks_svc.emit_event(
@@ -7295,6 +7310,10 @@ async def patch_customer(
     data = _normalize_party_profile(payload.model_dump(exclude_unset=True), kind="customer")
     data.pop("tenant_id", None)
     data.pop("company_id", None)
+    # Keeping or clearing a limit already there needs no package; setting a new one does.
+    limit = data.get("credit_limit")
+    if limit and float(limit) != float(party.credit_limit or 0):
+        entitlements.require(claims, "customer_credit")
     _tenant_id, company_id, _party_cols = await customers_svc.ownership_from_auth(db, claims)
     if "customer_group_id" in data:
         group_id = data["customer_group_id"]

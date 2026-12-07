@@ -217,6 +217,7 @@ async def test_full_field_day_from_account_to_attributed_customer(world, db_sess
     data(await ac.post(f"{FIELD}/prospects/{lead['id']}/won", headers=me, json={"note": "They paid the deposit"}))
     companies = data(await ac.get(f"{OWNER}/companies?q=alpha", headers=owner))
     assert [c["slug"] for c in companies] == ["alpha"]
+    package_before = (await db_session.execute(select(m.Tenant.package_code).where(m.Tenant.slug == "alpha"))).scalar_one()
     converted = data(
         await ac.post(
             f"{OWNER}/prospects/{lead['id']}/convert",
@@ -232,7 +233,7 @@ async def test_full_field_day_from_account_to_attributed_customer(world, db_sess
     assert "value" not in seen and "customer_slug" not in seen
     company = (await db_session.execute(select(m.Tenant).where(m.Tenant.slug == "alpha"))).scalar_one()
     await db_session.refresh(company)
-    assert company.package_code == "professional", "recording a conversion must not touch the subscription"
+    assert company.package_code == package_before, "recording a conversion must not touch the subscription"
 
     performance = data(await ac.get(f"{OWNER}/performance", headers=owner))
     rows = {r["name"]: r for r in performance["rows"]}

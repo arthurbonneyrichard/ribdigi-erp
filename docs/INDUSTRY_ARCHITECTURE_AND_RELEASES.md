@@ -68,6 +68,7 @@ CI (`.github/workflows/ci.yml`) runs:
 | `frontend` | production build |
 | `web-tests` | `npm run test:offline`, including menu isolation (`lib/industryNav.test.ts`) |
 | `industry (<name>)` | one job per business type: its own test files plus the shared ones in `industries.json` |
+| `postgres` | tests that send requests at the same time (sign-in lockout, load capacity), against a throwaway Postgres; the SQLite jobs skip them |
 | `release-gate` | green only when all of the above are green; the summary lists the industries touched |
 
 Run one industry locally:

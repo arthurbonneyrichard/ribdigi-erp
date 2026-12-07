@@ -994,7 +994,7 @@ async def public_login_shopper(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     row = await ecom.login_shopper(
         db, tenant=tenant, email=str(payload.email), password=payload.password, request=request
@@ -1012,7 +1012,7 @@ async def public_shopper_me(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     shopper = await ecom.get_shopper_by_session(db, tenant_id=tenant.id, token=_shopper_token(request))
     if shopper is None:
@@ -1029,7 +1029,7 @@ async def public_logout_shopper(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     shopper = await ecom.get_shopper_by_session(db, tenant_id=tenant.id, token=_shopper_token(request))
     if shopper is not None:
@@ -1047,7 +1047,7 @@ async def public_shopper_orders(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     shopper = await ecom.get_shopper_by_session(db, tenant_id=tenant.id, token=_shopper_token(request))
     if shopper is None:
@@ -1066,7 +1066,7 @@ async def public_track_order(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     order = await ecom.get_order_by_tracking(db, tenant_id=tenant.id, tracking_token=tracking_token)
     items = await ecom.order_items(db, order.id)
@@ -1090,7 +1090,7 @@ async def public_payment_return(
     x_forwarded_host: Annotated[str | None, Header()] = None,
 ):
     tenant, _storefront, _domain = await ecom.resolve_public_tenant(
-        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None
+        db, host=host, forwarded_host=x_forwarded_host, preview_token=_public_preview(request, preview_token), peer_ip=request.client.host if request.client else None, selling=False
     )
     order = await ecom.get_order_by_tracking(db, tenant_id=tenant.id, tracking_token=tracking_token)
     return env(

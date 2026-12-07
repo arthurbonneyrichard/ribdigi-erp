@@ -40,10 +40,30 @@ jobs:
    - run: pip install -r backend/requirements-dev.txt pytest-xdist==3.8.0
    - name: Suite for ${{ matrix.industry }}
      run: cd backend && PYTHONPATH=. pytest -q -n 4 --dist loadfile $(python ../ops/industry/impact.py --tests ${{ matrix.industry }})
+ # Tests that send requests at the same time. The SQLite database of the other jobs is a single
+ # shared connection, so they are skipped there and run here against a throwaway Postgres.
+ postgres:
+  runs-on: ubuntu-latest
+  env:
+   TEST_DATABASE_URL: postgresql+asyncpg://postgres:throwaway@localhost:5432/ci
+  steps:
+   - uses: actions/checkout@v4
+     with: {fetch-depth: 0}
+   - uses: actions/setup-python@v5
+     with: {python-version: '3.11'}
+   - name: Start throwaway Postgres
+     # Started here rather than as a service so it can take a higher lock limit: each test drops
+     # and rebuilds every table in one transaction, and the default limit is too low for the schema.
+     run: |
+      docker run -d --name ci-pg -p 5432:5432 -e POSTGRES_PASSWORD=throwaway -e POSTGRES_DB=ci postgres:16-alpine -c max_locks_per_transaction=1024
+      for i in $(seq 1 40); do docker exec ci-pg pg_isready -U postgres -d ci && exit 0; sleep 3; done
+      docker logs ci-pg; exit 1
+   - run: pip install -r backend/requirements-dev.txt
+   - run: cd backend && PYTHONPATH=. pytest -v -rs tests/test_auth_lockout_rate_limit.py tests/test_auth_lockout_followups.py tests/test_load_capacity_c1.py
  # The single check that must be green before anything is promoted to production.
  release-gate:
   if: always()
-  needs: [backend, frontend, web-tests, industry]
+  needs: [backend, frontend, web-tests, industry, postgres]
   runs-on: ubuntu-latest
   steps:
    - uses: actions/checkout@v4
