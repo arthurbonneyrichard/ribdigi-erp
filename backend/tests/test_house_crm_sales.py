@@ -116,7 +116,8 @@ async def test_elevated_access_needs_a_second_person_expires_and_is_recorded(wor
     users = data(await ac.get(f"{CRM}/support-access/{asked['id']}/users", headers=tech))
     assert stuck.id in [u["id"] for u in users]
     assert all(not any("password" in key or "hash" in key or "secret" in key for key in u) for u in users)
-    data(await ac.get(f"{CRM}/support-access/{asked['id']}/setup", headers=tech))
+    setup = data(await ac.get(f"{CRM}/support-access/{asked['id']}/setup", headers=tech))
+    assert "inventory" in setup["modules"]
     data(await ac.get(f"{CRM}/support-access/{asked['id']}/users/{stuck.id}/sign-ins", headers=tech))
     data(await ac.post(f"{CRM}/support-access/{asked['id']}/users/{stuck.id}/unlock", headers=tech))
     await db.refresh(stuck)

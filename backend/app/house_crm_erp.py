@@ -23,6 +23,7 @@ from app import auth_guard
 from app import house_crm_contacts as contacts
 from app import models as m
 from app import notifications as notifications_svc
+from app import packages
 from app.config import settings
 from app.db import SessionLocal, on_desk
 from app.desk_routing import locate_desk, rows_on_every_desk
@@ -298,7 +299,7 @@ async def view_setup(db: AsyncSession, claims: dict, access_id: str) -> dict:
         stores = (await session.execute(select(m.Store).where(m.Store.tenant_id == company.id).order_by(m.Store.name).limit(200))).scalars().all()
         warehouses = (await session.execute(select(m.Warehouse).where(m.Warehouse.tenant_id == company.id).order_by(m.Warehouse.name).limit(200))).scalars().all()
         return {
-            "modules": sorted(company.enabled_modules or []),
+            "modules": sorted(packages.resolve_enabled_modules(company)),
             "timezone": company.timezone,
             "currency": company.currency,
             "inactivity_timeout_minutes": company.inactivity_timeout_minutes,
