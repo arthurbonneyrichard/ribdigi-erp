@@ -4,6 +4,7 @@ from app.config import settings
 
 
 EXPECTED_HANDLERS = {
+    "house_crm_sweep",
     "scan_low_stock",
     "scan_payment_due",
     "scan_quotation_expiry",

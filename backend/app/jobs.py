@@ -490,7 +490,36 @@ async def job_scan_field_marketing() -> dict:
             return {"ok": False, "error": "job_failed"}
 
 
+async def job_house_crm_sweep() -> dict:
+    """WhatsApp retries and files, overdue tickets, due campaigns and automation rules."""
+    from app import house_crm_automation, house_crm_campaigns, house_crm_erp, house_crm_inbox, house_crm_tickets
+
+    async with SessionLocal() as db:
+        try:
+            events = await house_crm_inbox.retry_events(db)
+            media = await house_crm_inbox.keep_pending_media(db)
+            overdue = await house_crm_tickets.alert_overdue(db)
+            await db.commit()
+        except Exception:  # noqa: BLE001
+            logger.exception("House CRM sweep failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+    result: dict = {"ok": True, "events": events, "media": media, "overdue": overdue}
+    # Each in its own session, so a failure in one does not hold back the other.
+    steps = (("campaign_sent", house_crm_campaigns.run_due), ("automation_runs", house_crm_automation.run_due), ("access_expired", house_crm_erp.close_expired))
+    for key, step in steps:
+        async with SessionLocal() as db:
+            try:
+                result[key] = await step(db)
+            except Exception:  # noqa: BLE001
+                logger.exception("House CRM sweep step %s failed", key)
+                await db.rollback()
+                result.update(ok=False, error="job_failed")
+    return result
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "house_crm_sweep": job_house_crm_sweep,
     "scan_field_marketing": job_scan_field_marketing,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,

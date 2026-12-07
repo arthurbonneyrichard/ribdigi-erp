@@ -196,3 +196,8 @@ def scan_field_marketing() -> dict:
     if not settings.CELERY_ENABLED:
         return {"skipped": True, "reason": "CELERY_ENABLED=false"}
     return jobs_svc.run_async(jobs_svc.job_scan_field_marketing())
+
+
+@celery.task(name="app.tasks.house_crm_sweep")
+def house_crm_sweep() -> dict:
+    return jobs_svc.run_async(jobs_svc.job_house_crm_sweep())

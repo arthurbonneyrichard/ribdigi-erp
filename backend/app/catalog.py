@@ -65,6 +65,14 @@ async def assert_sku_available(
         raise HTTPException(status_code=409, detail="SKU already in use")
 
 
+# Services quoted from the Ribdigi House CRM. They carry no stock, so they are never low or out of it.
+SERVICE_CATEGORY, SERVICE_SKU_PREFIX = "CRM services", "SVC"
+
+
+def is_service_item(product) -> bool:
+    return product.category == SERVICE_CATEGORY and str(product.sku or "").startswith(f"{SERVICE_SKU_PREFIX}-")
+
+
 async def allocate_sku(db: AsyncSession, tenant_id: str, *, prefix: str = "SKU") -> str:
     """Allocate a unique tenant SKU: PREFIX-YYYY-NNNN."""
     year = datetime.utcnow().year

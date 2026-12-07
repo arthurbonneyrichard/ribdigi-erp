@@ -510,9 +510,11 @@ async def notify_low_stock_if_needed(
     tenant_id: str,
     product: m.Product,
 ) -> m.Notification | None:
+    from app.catalog import is_service_item
+
     stock = money_json(product.stock_qty)
     reorder = money_json(product.reorder_level)
-    if stock > reorder:
+    if stock > reorder or is_service_item(product):
         return None
     # Avoid duplicate unread low-stock alerts for same product. Duplicates can already exist (scans, older
     # rows), so take the first instead of insisting on one: a stock move must never fail over an alert.
