@@ -96,7 +96,7 @@ async def grant_dashboard_access(
         )
     user = await _get_workspace_user(db, tenant_id, user_id)
     if user.role in INTERNAL_ONLY_ROLES:
-        raise HTTPException(status_code=409, detail="This account is a field marketer. Manage it under Field marketing.")
+        raise HTTPException(status_code=409, detail="This is a Ribdigi House field or CRM account. Manage it under Field marketing or CRM team.")
     if user.id == actor_id and user.role != role_key:
         raise HTTPException(status_code=400, detail="Cannot change your own role via grant")
     if not user.is_active:

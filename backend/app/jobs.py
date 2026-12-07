@@ -490,7 +490,25 @@ async def job_scan_field_marketing() -> dict:
             return {"ok": False, "error": "job_failed"}
 
 
+async def job_house_crm_sweep() -> dict:
+    """Retry WhatsApp events, keep incoming files and raise overdue support tickets."""
+    from app import house_crm_inbox, house_crm_tickets
+
+    async with SessionLocal() as db:
+        try:
+            events = await house_crm_inbox.retry_events(db)
+            media = await house_crm_inbox.keep_pending_media(db)
+            overdue = await house_crm_tickets.alert_overdue(db)
+            await db.commit()
+            return {"ok": True, "events": events, "media": media, "overdue": overdue}
+        except Exception:  # noqa: BLE001
+            logger.exception("House CRM sweep failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "house_crm_sweep": job_house_crm_sweep,
     "scan_field_marketing": job_scan_field_marketing,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,

@@ -49,6 +49,12 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "notifications": ["read", "write"],
         "security": ["read", "write"],
     },
+    # Ribdigi House CRM staff (app/house_crm_*.py). Like the field team they live on the platform
+    # workspace without being platform staff; house_crm_access decides what each one may do.
+    **{
+        role: {"house_crm": ["read", "write"], "notifications": ["read", "write"], "security": ["read", "write"]}
+        for role in ("crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer")
+    },
     "company_admin": {"*": ["*"]},
     "store_manager": {
         "dashboard": ["read"],
@@ -518,6 +524,11 @@ ROLE_LABELS: dict[str, str] = {
     "hrm_recruiter": "Recruitment Manager",
     "hrm_auditor": "HR Auditor",
     "hrm_employee": "Employee",
+    "crm_manager": "CRM Manager",
+    "crm_supervisor": "Support Supervisor",
+    "crm_sales": "Sales Representative",
+    "crm_support": "Customer Support Agent",
+    "crm_engineer": "Technical Support Engineer",
 }
 
 PLATFORM_ROLES = frozenset(
@@ -551,7 +562,7 @@ for _support_role, _support_perms in ROLE_PERMISSIONS.items():
         _support_perms["support"] = list(_PLATFORM_ADMIN_SUPPORT)
     elif _support_role == "platform_support":
         _support_perms["support"] = list(_PLATFORM_SUPPORT_ACTIONS)
-    elif _support_role in {"platform_finance", "field_marketer"}:
+    elif _support_role in {"platform_finance", "field_marketer"} or _support_role.startswith("crm_"):
         continue
     else:
         _support_perms["support"] = list(_TENANT_SUPPORT_ACTIONS)
@@ -559,7 +570,8 @@ for _support_role, _support_perms in ROLE_PERMISSIONS.items():
 PLATFORM_OWNER_ROLES = frozenset({"super_admin", "platform_owner"})
 FIELD_MARKETER_ROLE = "field_marketer"
 # Ribdigi House's own staff roles that are not console roles. No company may see or assign them.
-INTERNAL_ONLY_ROLES = frozenset({FIELD_MARKETER_ROLE})
+HOUSE_CRM_ROLES = frozenset({"crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer"})
+INTERNAL_ONLY_ROLES = frozenset({FIELD_MARKETER_ROLE}) | HOUSE_CRM_ROLES
 # Who runs the field team. Support and finance stay out.
 FIELD_MARKETING_ADMIN_ROLES = frozenset({"super_admin", "platform_owner", "platform_admin"})
 # Hard-delete a company: software owner only. super_admin is the legacy owner.

@@ -413,6 +413,7 @@ from app import hotel_jobs as hotel_jobs_mod
 from app import fmcg as fmcg_svc
 from app import pharmacy as pharmacy_svc
 from app.rbac import (
+    HOUSE_CRM_ROLES,
     INTERNAL_ONLY_ROLES,
     PLATFORM_ROLES,
     can_assign_company_admin,
@@ -613,6 +614,10 @@ from app import field_marketing_api as field_marketing_api_mod  # noqa: E402
 
 api.include_router(field_marketing_api_mod.me_router)
 api.include_router(field_marketing_api_mod.admin_router)
+from app import house_crm_api as house_crm_api_mod  # noqa: E402
+
+api.include_router(house_crm_api_mod.router)
+api.include_router(house_crm_api_mod.webhook_router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)
@@ -3873,6 +3878,8 @@ async def _get_tenant_user(
         raise HTTPException(status_code=404, detail="User not found")
     if actor_role is not None and not is_platform_role(actor_role) and is_platform_role(user.role):
         raise HTTPException(status_code=404, detail="User not found")
+    if user.role in HOUSE_CRM_ROLES:
+        raise HTTPException(status_code=409, detail="This account is CRM staff. Manage it under CRM team.")
     if user.role in INTERNAL_ONLY_ROLES:
         raise HTTPException(status_code=409, detail="This account is a field marketer. Manage it under Field marketing.")
     return user

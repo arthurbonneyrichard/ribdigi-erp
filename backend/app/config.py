@@ -203,6 +203,10 @@ class Settings(BaseSettings):
     AI_ENABLED: bool = False
     AI_PROVIDER: str = "none"  # none | openai | mock (mock = non-production only)
     AI_API_KEY: str = ""
+    # Ribdigi House's own WhatsApp (Meta Cloud API). The webhook is refused until both are set.
+    WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_VERIFY_TOKEN: str = ""
+    WHATSAPP_GRAPH_URL: str = "https://graph.facebook.com/v23.0"
     AI_API_BASE_URL: str = ""
     AI_MODEL: str = ""
     AI_MAX_MESSAGE_CHARS: int = 16000  # ~4096 tokens heuristic

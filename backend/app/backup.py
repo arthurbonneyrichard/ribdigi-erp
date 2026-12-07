@@ -357,6 +357,10 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("mkt_attachments", m.MktAttachment),
     ("mkt_targets", m.MktTarget),
     ("mkt_conversions", m.MktConversion),
+    ("hc_contacts", m.HcContact),
+    ("hc_conversations", m.HcConversation),
+    ("hc_messages", m.HcMessage),
+    ("hc_quick_replies", m.HcQuickReply),
 ]
 
 # Every company table is either backed up above or listed here with the reason it is not.
@@ -390,6 +394,8 @@ BACKUP_EXCLUDED: dict[str, str] = {
     "ai_queries": _PASSING,
     "mkt_pings": "Shared staff positions kept only for the retention period. A restore must not bring deleted location history back.",
     "mkt_notice_log": _PASSING,
+    "hc_whatsapp_numbers": _SIGN_IN,
+    "hc_webhook_events": _PASSING,
     "ai_security_alerts": _PASSING,
     "ecommerce_carts": _PASSING,
     "ecommerce_cart_items": _PASSING,
