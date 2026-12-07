@@ -53,7 +53,7 @@ ROLE_PERMISSIONS: dict[str, dict[str, list[str]]] = {
     # workspace without being platform staff; house_crm_access decides what each one may do.
     **{
         role: {"house_crm": ["read", "write"], "notifications": ["read", "write"], "security": ["read", "write"]}
-        for role in ("crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer")
+        for role in ("crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer", "crm_marketing")
     },
     "company_admin": {"*": ["*"]},
     "store_manager": {
@@ -529,6 +529,7 @@ ROLE_LABELS: dict[str, str] = {
     "crm_sales": "Sales Representative",
     "crm_support": "Customer Support Agent",
     "crm_engineer": "Technical Support Engineer",
+    "crm_marketing": "Marketing Manager",
 }
 
 PLATFORM_ROLES = frozenset(
@@ -570,7 +571,7 @@ for _support_role, _support_perms in ROLE_PERMISSIONS.items():
 PLATFORM_OWNER_ROLES = frozenset({"super_admin", "platform_owner"})
 FIELD_MARKETER_ROLE = "field_marketer"
 # Ribdigi House's own staff roles that are not console roles. No company may see or assign them.
-HOUSE_CRM_ROLES = frozenset({"crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer"})
+HOUSE_CRM_ROLES = frozenset({"crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer", "crm_marketing"})
 INTERNAL_ONLY_ROLES = frozenset({FIELD_MARKETER_ROLE}) | HOUSE_CRM_ROLES
 # Who runs the field team. Support and finance stay out.
 FIELD_MARKETING_ADMIN_ROLES = frozenset({"super_admin", "platform_owner", "platform_admin"})

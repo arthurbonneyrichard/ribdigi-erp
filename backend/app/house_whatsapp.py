@@ -22,6 +22,11 @@ transport: httpx.AsyncBaseTransport | None = None
 class WhatsAppError(Exception):
     """Meta refused or could not be reached. The message is safe to show to staff."""
 
+    def __init__(self, message: str, code: int | None = None):
+        super().__init__(message)
+        # Meta's error number, which says whether to wait, give up or stop sending.
+        self.code = code
+
 
 def encrypt_token(plain: str) -> str:
     return secret_fernet(b"ribdigi-house-whatsapp-v1").encrypt(plain.encode()).decode("ascii")
@@ -53,6 +58,13 @@ def _error_text(response: httpx.Response) -> str:
     return (message or f"WhatsApp returned HTTP {response.status_code}")[:480]
 
 
+def _error_code(response: httpx.Response) -> int | None:
+    try:
+        return int((response.json().get("error") or {}).get("code"))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
 async def _send(method: str, url: str, token: str, **kwargs) -> httpx.Response:
     try:
         async with httpx.AsyncClient(timeout=20, transport=transport) as client:
@@ -60,7 +72,7 @@ async def _send(method: str, url: str, token: str, **kwargs) -> httpx.Response:
     except httpx.HTTPError as exc:
         raise WhatsAppError("Could not reach WhatsApp. Try again.") from exc
     if response.status_code >= 400:
-        raise WhatsAppError(_error_text(response))
+        raise WhatsAppError(_error_text(response), _error_code(response))
     return response
 
 
@@ -85,6 +97,11 @@ async def subscribe_app(waba_id: str, token: str) -> None:
 async def templates(waba_id: str, token: str) -> list[dict]:
     body = await _graph("GET", f"{waba_id}/message_templates", token, params={"fields": "name,language,status,category,components", "limit": 200})
     return body.get("data") or []
+
+
+async def create_template(waba_id: str, token: str, payload: dict) -> dict:
+    """Submit a template to Meta for review."""
+    return await _graph("POST", f"{waba_id}/message_templates", token, json=payload)
 
 
 async def send_message(phone_number_id: str, token: str, to: str, content: dict, *, reply_to: str | None = None) -> str:

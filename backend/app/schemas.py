@@ -413,6 +413,7 @@ SystemRoleValue = Annotated[
         "crm_sales",
         "crm_support",
         "crm_engineer",
+        "crm_marketing",
         "company_admin",
         "store_manager",
         "sales_officer",

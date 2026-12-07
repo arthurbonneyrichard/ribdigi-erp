@@ -1241,7 +1241,7 @@ async def update_ticket(
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail="Invalid assignee") from exc
             user = await db.get(m.User, new_id)
-            crm_technician = user is not None and user.role in HOUSE_CRM_ROLES - {"crm_sales"}
+            crm_technician = user is not None and user.role in HOUSE_CRM_ROLES - {"crm_sales", "crm_marketing"}
             if user is None or not user.is_active or not (is_platform_role(user.role) or crm_technician):
                 raise HTTPException(status_code=422, detail="Assignee must be an active software-owner user")
         if new_id != ticket.assignee_user_id:
@@ -1368,7 +1368,7 @@ async def list_staff(db: AsyncSession) -> list[dict]:
     rows = (
         await db.execute(
             select(m.User)
-            .where(m.User.is_active == True, m.User.role.in_(tuple(PLATFORM_ROLES | HOUSE_CRM_ROLES - {"crm_sales"})))  # noqa: E712
+            .where(m.User.is_active == True, m.User.role.in_(tuple(PLATFORM_ROLES | HOUSE_CRM_ROLES - {"crm_sales", "crm_marketing"})))  # noqa: E712
             .order_by(m.User.full_name.asc())
         )
     ).scalars().all()

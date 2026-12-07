@@ -170,7 +170,7 @@ async def test_no_company_account_reaches_any_crm_route(world):
 async def test_crm_staff_are_limited_to_the_crm_and_cannot_be_made_by_companies(world):
     ac, db, house, owner, *_ = world
     _, agent = await _member(ac, owner, "support1", "crm_support")
-    assert data(await ac.get(f"{CRM}/me", headers=agent))["capabilities"] == ["contacts", "inbox", "tickets"]
+    assert data(await ac.get(f"{CRM}/me", headers=agent))["capabilities"] == ["contacts", "erp_support", "inbox", "tickets"]
     for path in ("/users", "/products", "/customers", "/sales/invoices", "/tenants", "/platform/staff", "/audit-logs", "/support/desk/tickets", "/field/me"):
         assert (await ac.get(f"{API}{path}", headers=agent)).status_code in {403, 404}, path
     assert (await ac.get(f"{CRM}/team", headers=agent)).status_code == 403

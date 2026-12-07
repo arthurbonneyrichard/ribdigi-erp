@@ -125,11 +125,11 @@ class MemberCreate(Body):
     email: EmailStr
     username: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z0-9][a-z0-9._-]{2,39}$")]
     password: UserPasswordValue
-    role: Literal["crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer"]
+    role: Literal["crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer", "crm_marketing"]
 
 
 class MemberUpdate(Body):
-    role: Literal["crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer"] | None = None
+    role: Literal["crm_manager", "crm_supervisor", "crm_sales", "crm_support", "crm_engineer", "crm_marketing"] | None = None
     is_active: bool | None = None
     password: UserPasswordValue | None = None
 

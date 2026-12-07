@@ -361,6 +361,14 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("hc_conversations", m.HcConversation),
     ("hc_messages", m.HcMessage),
     ("hc_quick_replies", m.HcQuickReply),
+    ("hc_quotes", m.HcQuote),
+    ("hc_support_access", m.HcSupportAccess),
+    ("hc_support_actions", m.HcSupportAction),
+    ("hc_templates", m.HcTemplate),
+    ("hc_campaigns", m.HcCampaign),
+    ("hc_campaign_recipients", m.HcCampaignRecipient),
+    ("hc_automations", m.HcAutomation),
+    ("hc_automation_runs", m.HcAutomationRun),
 ]
 
 # Every company table is either backed up above or listed here with the reason it is not.

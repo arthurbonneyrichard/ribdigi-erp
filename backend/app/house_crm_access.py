@@ -18,18 +18,32 @@ from app.field_access import field_path_allowed, is_house_workspace
 from app.rbac import HOUSE_CRM_ROLES
 from app.security import current_claims
 
-ALL_CAPS = frozenset({"inbox", "contacts", "leads", "tickets", "assign", "view_all", "settings", "team", "reports"})
+ALL_CAPS = frozenset(
+    {
+        "inbox", "contacts", "leads", "tickets", "assign", "view_all", "settings", "team", "reports",
+        "quotes",  # make and send quotations
+        "erp_support",  # look a company up
+        "elevate",  # ask for time-limited access to help it
+        "approve_access",  # allow someone else's request
+        "campaigns",  # templates and campaigns
+        "approve",  # approve campaigns and switch automation on
+        "automation",
+    }
+)
 
 CAPS: dict[str, frozenset[str]] = {
     "super_admin": ALL_CAPS,
     "platform_owner": ALL_CAPS,
     "platform_admin": ALL_CAPS,
-    "platform_support": frozenset({"inbox", "contacts", "tickets", "view_all"}),
-    "crm_manager": frozenset({"inbox", "contacts", "leads", "tickets", "assign", "view_all", "reports"}),
-    "crm_supervisor": frozenset({"inbox", "contacts", "tickets", "assign", "view_all", "reports"}),
-    "crm_support": frozenset({"inbox", "contacts", "tickets"}),
-    "crm_sales": frozenset({"inbox", "contacts", "leads"}),
-    "crm_engineer": frozenset({"inbox", "tickets"}),
+    "platform_support": frozenset({"inbox", "contacts", "tickets", "view_all", "erp_support", "elevate"}),
+    "crm_manager": frozenset(
+        {"inbox", "contacts", "leads", "tickets", "assign", "view_all", "reports", "quotes", "erp_support", "approve_access", "campaigns", "approve", "automation"}
+    ),
+    "crm_supervisor": frozenset({"inbox", "contacts", "tickets", "assign", "view_all", "reports", "erp_support", "elevate", "approve_access"}),
+    "crm_support": frozenset({"inbox", "contacts", "tickets", "erp_support"}),
+    "crm_sales": frozenset({"inbox", "contacts", "leads", "quotes"}),
+    "crm_engineer": frozenset({"inbox", "tickets", "erp_support", "elevate"}),
+    "crm_marketing": frozenset({"contacts", "campaigns", "reports"}),
 }
 
 # Without view_all, the unassigned conversations a role may pick up (besides its own).

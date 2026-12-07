@@ -293,6 +293,10 @@ async def _status(db: AsyncSession, tenant_id: str, status: dict) -> None:
         # Receipts arrive out of order; the state only moves forward.
         return
     row.status, row.status_at = state, _when(status.get("timestamp"))
+    pricing = status.get("pricing") or {}
+    if "billable" in pricing:
+        row.billable = bool(pricing["billable"])
+        row.pricing_category = str(pricing.get("category") or "")[:24] or row.pricing_category
     conversation = await db.get(m.HcConversation, row.conversation_id)
     if conversation:
         conversation.updated_at = utcnow()
@@ -449,18 +453,36 @@ async def add_note(db: AsyncSession, claims: dict, conversation: m.HcConversatio
     return row
 
 
-async def template_content(db: AsyncSession, conversation: m.HcConversation, contact: m.HcContact, name: str, language: str, params: list[str]) -> tuple[dict, str]:
-    """Only a template Meta has approved; marketing ones never go to someone who opted out."""
-    number, token = await _number_for(db, conversation)
+async def approved_templates(number: m.HcWhatsappNumber, token: str) -> list[dict]:
     try:
         known = await wa.templates(number.waba_id, token)
     except wa.WhatsAppError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return [t for t in known if t.get("status") == "APPROVED"]
+
+
+def header_format(template: dict) -> str | None:
+    """TEXT, IMAGE, VIDEO or DOCUMENT, when the template has a header."""
+    return next((str(c.get("format") or "TEXT").upper() for c in template.get("components") or [] if str(c.get("type", "")).upper() == "HEADER"), None)
+
+
+def build_template(known: list[dict], contact: m.HcContact, name: str, language: str, params: list[str], *, header_kind: str | None = None) -> tuple[dict, str, str]:
+    """Message content, the words the person will read, and the template's category.
+
+    Only a template Meta has approved; marketing ones never go to someone who opted out.
+    ``header_kind`` is image, video or document when a file goes with it.
+    """
     template = next((t for t in known if t.get("name") == name and t.get("language") == language and t.get("status") == "APPROVED"), None)
     if template is None:
         raise HTTPException(status_code=422, detail="That template is not approved on this WhatsApp account")
-    if str(template.get("category", "")).upper() == "MARKETING" and (contact.opted_out_at or not contact.marketing_consent):
+    category = str(template.get("category", "")).upper()
+    if category == "MARKETING" and (contact.opted_out_at or not contact.marketing_consent):
         raise HTTPException(status_code=409, detail={"code": "NO_MARKETING_CONSENT", "message": "This contact has not agreed to marketing messages"})
+    wanted_file = header_format(template)
+    wanted_file = wanted_file.lower() if wanted_file in {"IMAGE", "VIDEO", "DOCUMENT"} else None
+    if wanted_file != header_kind:
+        detail = f"This template needs a {wanted_file} attached" if wanted_file else "This template does not take a file"
+        raise HTTPException(status_code=422, detail={"code": "TEMPLATE_FILE", "message": detail})
     text = next((c.get("text", "") for c in template.get("components") or [] if str(c.get("type", "")).upper() == "BODY"), "")
     wanted = len(set(re.findall(r"\{\{(\w+)\}\}", text)))
     if wanted != len(params):
@@ -470,7 +492,153 @@ async def template_content(db: AsyncSession, conversation: m.HcConversation, con
     content = {"type": "template", "template": {"name": name, "language": {"code": language}}}
     if params:
         content["template"]["components"] = [{"type": "body", "parameters": [{"type": "text", "text": v} for v in params]}]
-    return content, text or name
+    return content, text or name, category
+
+
+def add_header(content: dict, kind: str, media_id: str, filename: str) -> None:
+    part = {"id": media_id, "filename": filename} if kind == "document" else {"id": media_id}
+    header = {"type": "header", "parameters": [{"type": kind, kind: part}]}
+    content["template"].setdefault("components", []).insert(0, header)
+
+
+def check_media(data: bytes, mime: str) -> str:
+    kind, limit_mb = OUTGOING_MEDIA.get(mime, (None, 0))
+    if not kind:
+        raise HTTPException(status_code=422, detail="WhatsApp does not accept that file type")
+    if not data or len(data) > limit_mb * 1024 * 1024:
+        raise HTTPException(status_code=422, detail=f"That file must be under {limit_mb} MB")
+    return kind
+
+
+async def thread_for(db: AsyncSession, tenant_id: str, contact: m.HcContact, number_id: str | None = None, *, status: str = "open", department: str = "general") -> m.HcConversation:
+    """The conversation with a contact on a number, made if there is none yet."""
+    if not number_id:
+        latest = (
+            await db.execute(
+                select(m.HcConversation)
+                .join(m.HcWhatsappNumber, m.HcWhatsappNumber.id == m.HcConversation.number_id)
+                .where(m.HcConversation.tenant_id == tenant_id, m.HcConversation.contact_id == contact.id, m.HcWhatsappNumber.status != "disconnected")
+                .order_by(m.HcConversation.last_message_at.desc().nulls_last())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if latest is not None:
+            return latest
+        number_id = await db.scalar(
+            select(m.HcWhatsappNumber.id)
+            .where(m.HcWhatsappNumber.tenant_id == tenant_id, m.HcWhatsappNumber.status != "disconnected")
+            .order_by(m.HcWhatsappNumber.is_primary.desc())
+            .limit(1)
+        )
+    if not number_id:
+        raise HTTPException(status_code=409, detail={"code": "WHATSAPP_NOT_CONNECTED", "message": "No WhatsApp number is connected"})
+    if not contact.phone_key:
+        raise HTTPException(status_code=422, detail="This contact has no phone number")
+    row = (
+        await db.execute(select(m.HcConversation).where(m.HcConversation.number_id == number_id, m.HcConversation.contact_id == contact.id))
+    ).scalar_one_or_none()
+    if row is None:
+        row = m.HcConversation(
+            id=str(uuid.uuid4()), tenant_id=tenant_id, number_id=number_id, contact_id=contact.id, status=status,
+            department=department, unread_count=0, created_at=utcnow(), updated_at=utcnow(),
+        )
+        db.add(row)
+        await db.flush()
+    return row
+
+
+async def deliver(
+    db: AsyncSession,
+    conversation: m.HcConversation,
+    contact: m.HcContact,
+    *,
+    client_ref: str,
+    sent_by: str | None,
+    by_person: bool,
+    text: str | None = None,
+    template: tuple[str, str, list[str]] | None = None,
+    media: tuple[bytes, str, str] | None = None,
+    reply_to: str | None = None,
+    known: list[dict] | None = None,
+    uploaded: tuple[str, str, str] | None = None,
+) -> tuple[m.HcMessage, int | None]:
+    """Save the message as queued, commit, then hand it to Meta. ``client_ref`` makes a retry harmless.
+
+    ``uploaded`` is (kind, media id, file name) for a template header already on Meta.
+    Returns the message and Meta's error number when it refused.
+    """
+    tenant_id = conversation.tenant_id
+    earlier = (
+        await db.execute(select(m.HcMessage).where(m.HcMessage.tenant_id == tenant_id, m.HcMessage.client_ref == client_ref))
+    ).scalar_one_or_none()
+    if earlier is not None:
+        if earlier.conversation_id != conversation.id:
+            raise HTTPException(status_code=409, detail="That send reference was already used")
+        return earlier, None
+    number, token = await _number_for(db, conversation)
+    row = m.HcMessage(
+        id=str(uuid.uuid4()), tenant_id=tenant_id, conversation_id=conversation.id, direction="out", status="queued",
+        client_ref=client_ref, sent_by=sent_by, reply_to_wa_id=reply_to, created_at=utcnow(),
+    )
+    content: dict = {}
+    header_kind = None
+    if media:
+        data, mime, filename = media
+        header_kind = check_media(data, mime)
+        row.media_mime, row.media_name = mime, filename[:180]
+    elif uploaded:
+        header_kind = uploaded[0]
+    if template:
+        known = known if known is not None else await approved_templates(number, token)
+        content, rendered, row.pricing_category = build_template(known, contact, *template, header_kind=header_kind)
+        row.kind, row.body, row.template_name = "template", rendered, template[0]
+    else:
+        _need_window(conversation)
+        if media:
+            row.kind, row.body = header_kind, text
+        elif text:
+            row.kind, row.body = "text", text
+            content = {"type": "text", "text": {"body": text, "preview_url": True}}
+        else:
+            raise HTTPException(status_code=422, detail="Write a message")
+    # Nothing is written to storage for a message that was refused above.
+    if media:
+        row.media_key = _store_media(tenant_id, media[0], media[1], media[2])
+    db.add(row)
+    conversation.last_message_at = row.created_at
+    conversation.last_preview = _preview(row.kind, row.body)
+    if by_person:
+        conversation.first_reply_at = conversation.first_reply_at or row.created_at
+        conversation.assignee_id = conversation.assignee_id or sent_by
+        conversation.unread_count = 0
+    conversation.updated_at = utcnow()
+    contact.last_contact_at = row.created_at
+    await db.commit()
+    code = None
+    try:
+        if media:
+            data, mime, filename = media
+            media_id = await wa.upload_media(number.phone_number_id, token, data, mime, filename)
+            row.media_id = media_id
+            if template:
+                add_header(content, header_kind, media_id, row.media_name)
+            else:
+                part: dict = {"id": media_id}
+                if text and row.kind != "audio":
+                    part["caption"] = text
+                if row.kind == "document":
+                    part["filename"] = row.media_name
+                content = {"type": row.kind, row.kind: part}
+        elif uploaded:
+            add_header(content, *uploaded)
+        row.wa_message_id = await wa.send_message(number.phone_number_id, token, contact.phone_key or "", content, reply_to=reply_to)
+        row.status = "sent"
+    except wa.WhatsAppError as exc:
+        row.status, row.error, code = "failed", str(exc)[:500], exc.code
+    row.status_at = utcnow()
+    conversation.updated_at = utcnow()
+    await db.commit()
+    return row, code
 
 
 async def send(
@@ -484,70 +652,13 @@ async def send(
     media: tuple[bytes, str, str] | None = None,
     reply_to: str | None = None,
 ) -> m.HcMessage:
-    """Save the reply as queued, commit, then hand it to Meta. ``client_ref`` makes a retry harmless."""
-    tenant_id = claims["tenant_id"]
+    """A reply written by a member of staff, in a conversation they may open."""
     conversation = await require_conversation(db, claims, conversation_id, lock=True)
-    earlier = (
-        await db.execute(select(m.HcMessage).where(m.HcMessage.tenant_id == tenant_id, m.HcMessage.client_ref == client_ref))
-    ).scalar_one_or_none()
-    if earlier is not None:
-        if earlier.conversation_id != conversation.id:
-            raise HTTPException(status_code=409, detail="That send reference was already used")
-        return earlier
-    contact = await contacts.get(db, tenant_id, conversation.contact_id)
-    number, token = await _number_for(db, conversation)
-    row = m.HcMessage(
-        id=str(uuid.uuid4()), tenant_id=tenant_id, conversation_id=conversation.id, direction="out", status="queued",
-        client_ref=client_ref, sent_by=claims["sub"], reply_to_wa_id=reply_to, created_at=utcnow(),
+    contact = await contacts.get(db, claims["tenant_id"], conversation.contact_id)
+    row, _ = await deliver(
+        db, conversation, contact, client_ref=client_ref, sent_by=claims["sub"], by_person=True,
+        text=text, template=template, media=media, reply_to=reply_to,
     )
-    content: dict
-    if template:
-        content, rendered = await template_content(db, conversation, contact, *template)
-        row.kind, row.body, row.template_name = "template", rendered, template[0]
-    else:
-        _need_window(conversation)
-        if media:
-            data, mime, filename = media
-            kind, limit_mb = OUTGOING_MEDIA.get(mime, (None, 0))
-            if not kind:
-                raise HTTPException(status_code=422, detail="WhatsApp does not accept that file type")
-            if not data or len(data) > limit_mb * 1024 * 1024:
-                raise HTTPException(status_code=422, detail=f"That file must be under {limit_mb} MB")
-            row.kind, row.body, row.media_mime, row.media_name = kind, text, mime, filename[:180]
-            row.media_key = _store_media(tenant_id, data, mime, filename)
-            content = {}
-        elif text:
-            row.kind, row.body = "text", text
-            content = {"type": "text", "text": {"body": text, "preview_url": True}}
-        else:
-            raise HTTPException(status_code=422, detail="Write a message")
-    db.add(row)
-    conversation.last_message_at = row.created_at
-    conversation.last_preview = _preview(row.kind, row.body)
-    conversation.first_reply_at = conversation.first_reply_at or row.created_at
-    conversation.assignee_id = conversation.assignee_id or claims["sub"]
-    conversation.unread_count = 0
-    conversation.updated_at = utcnow()
-    contact.last_contact_at = row.created_at
-    await db.commit()
-    try:
-        if media:
-            data, mime, filename = media
-            media_id = await wa.upload_media(number.phone_number_id, token, data, mime, filename)
-            part: dict = {"id": media_id}
-            if text and row.kind != "audio":
-                part["caption"] = text
-            if row.kind == "document":
-                part["filename"] = row.media_name
-            row.media_id = media_id
-            content = {"type": row.kind, row.kind: part}
-        row.wa_message_id = await wa.send_message(number.phone_number_id, token, contact.phone_key or "", content, reply_to=reply_to)
-        row.status = "sent"
-    except wa.WhatsAppError as exc:
-        row.status, row.error = "failed", str(exc)[:500]
-    row.status_at = utcnow()
-    conversation.updated_at = utcnow()
-    await db.commit()
     return row
 
 
