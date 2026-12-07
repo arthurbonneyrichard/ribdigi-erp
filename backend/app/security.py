@@ -290,8 +290,10 @@ async def current_claims(
     # Field marketers sit on Ribdigi House's own workspace and reach only their own screens.
     if user.role in INTERNAL_ONLY_ROLES:
         from app.field_access import enforce_field_paths
+        from app.house_crm_access import enforce_staff_paths, is_crm_staff_role
 
-        enforce_field_paths(request.method, request.url.path, tenant)
+        gate = enforce_staff_paths if is_crm_staff_role(user.role) else enforce_field_paths
+        gate(request.method, request.url.path, tenant)
 
     # Platform catalog roles: always use ROLE_PERMISSIONS. Persisted User.permissions
     # snapshots go stale when the catalog gains modules (e.g. platform_packages:write).

@@ -193,7 +193,7 @@ export default function Login() {
       }
       loadUserTheme(uid);
     }
-    if (!data.must_enroll_2fa && data.user?.role !== 'field_marketer') {
+    if (!data.must_enroll_2fa && data.user?.role !== 'field_marketer' && !String(data.user?.role || '').startsWith('crm_')) {
       await openShiftForSignedInUser();
     }
     if (data.must_enroll_2fa) {

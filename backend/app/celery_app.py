@@ -115,6 +115,10 @@ celery.conf.update(
             "task": "app.tasks.scan_field_marketing",
             "schedule": crontab(minute="*/15"),
         },
+        "house-crm-sweep": {
+            "task": "app.tasks.house_crm_sweep",
+            "schedule": crontab(minute="*"),
+        },
         "run-automation-rules": {
             "task": "app.tasks.run_automation_rules",
             "schedule": crontab(minute="*/15"),

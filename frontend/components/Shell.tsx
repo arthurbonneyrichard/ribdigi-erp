@@ -1,5 +1,6 @@
 'use client';
 
+import { isCrmStaffRole } from '../lib/crm';
 import Link from 'next/link';
 import { openCustomerDisplay } from '../lib/customerDisplay';
 import { industryHomePath } from '../lib/industryDashboard';
@@ -684,6 +685,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/platform/email': 'd:mail',
   '/platform/privacy': 'security',
   '/platform/field-marketing': 'd:map',
+  '/crm': 'd:map',
   '/platform/legal': 'document',
   '/platform/monitor': 'd:chart',
   '/company/billing': 'd:wallet',
@@ -933,6 +935,15 @@ function navItemsForRole(
   if (role === 'field_marketer') {
     return [
       ['Field work', '/field', 'dashboard'],
+      ['Security', '/security', 'security'],
+    ];
+  }
+
+  // Ribdigi House CRM staff: the CRM and their own account, nothing from any company workspace.
+  if (isCrmStaffRole(role)) {
+    return [
+      ['CRM & WhatsApp', '/crm', 'dashboard'],
+      ['Notifications', '/notifications', 'notifications'],
       ['Security', '/security', 'security'],
     ];
   }
@@ -1361,6 +1372,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [navPending, setNavPending] = useState<string | null>(null);
   const isPlatformOwner = PLATFORM_ROLES.has(role);
+  // Ribdigi House's own staff (platform or CRM): no company menus, stores or onboarding.
+  const isHouseStaff = isPlatformOwner || isCrmStaffRole(role);
 
   useEffect(() => {
     setNavPending(null);
@@ -2114,7 +2127,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const visible = useMemo(() => {
     const items = navItemsForRole(role, permissions, enabledModules, industry, multiStore);
-    if (PLATFORM_ROLES.has(role) || role === 'field_marketer') return items;
+    if (PLATFORM_ROLES.has(role) || role === 'field_marketer' || isCrmStaffRole(role)) return items;
     const forIndustry = filterNavForIndustry(items, industry);
     // Opened with a passcode: only the till and Sales until a full sign-in.
     return tillOnly ? forIndustry.filter(([, href]) => isTillOnlyRoute(href)) : forIndustry;
@@ -2128,13 +2141,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (!authReady || !role || PLATFORM_ROLES.has(role)) return null;
     const path = pathname || '';
     if (role === 'field_marketer') return path === '/security' ? null : '/field';
+    if (isCrmStaffRole(role)) return ['/crm', '/notifications', '/security'].includes(path) ? null : '/crm';
     if (kiosk) return path === kiosk.home ? null : kiosk.home;
     if (tillOnly && !isTillOnlyRoute(path)) return tillHome;
     const allowed = navAllowlistForRole(role, permissions);
     return unauthorizedNavRedirect(pathname || '', role, allowed, industry);
   }, [authReady, role, permissions, pathname, industry, kiosk, tillOnly, tillHome]);
   const industryPageBlock = useMemo(() => {
-    if (!role || PLATFORM_ROLES.has(role)) return null;
+    if (!role || PLATFORM_ROLES.has(role) || isCrmStaffRole(role)) return null;
     return industryFeatureBlock(pathname || '/', industry, enabledModules);
   }, [role, pathname, industry, enabledModules]);
 
@@ -2142,7 +2156,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (!navRedirectTo) return;
     router.replace(navRedirectTo);
   }, [navRedirectTo, router]);
-  const pageLocks = isPlatformOwner
+  const pageLocks = isHouseStaff
     ? []
     : locksForHref(`${pathname || '/'}${navSearch ? `?${navSearch}` : ''}`, lockedFeatures);
   const pageLocked = pageLocks.find((lock) => lock.page === 'locked') || null;
@@ -2155,7 +2169,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     navStorageSeeded.current = true;
     const path = pathname || '';
     const locKey = `${path}?${navSearch}`;
-    const activeId = isPlatformOwner ? null : activeNavGroupId(navGroups, path, visible, navSearch, navHash);
+    const activeId = isHouseStaff ? null : activeNavGroupId(navGroups, path, visible, navSearch, navHash);
     const accordionIds = new Set(navGroups.filter(usesAccordion).map((g) => g.id));
     const storedOne = storedIds?.filter((id) => accordionIds.has(id)).slice(-1)[0] ?? null;
     const shouldAutoOpen = Boolean(activeId) && autoOpenedForPath.current !== locKey;
@@ -2254,7 +2268,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer'}>
+    <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer' && !isCrmStaffRole(role)}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
       <aside
         id="app-sidebar"
@@ -2295,7 +2309,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           aria-label={isPlatformOwner ? 'Platform navigation' : 'Tenant navigation'}
           data-industry={isPlatformOwner ? 'platform' : normalizeIndustry(industry) || ''}
         >
-          {(isPlatformOwner ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
+          {(isHouseStaff ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
             const links = group.items.map(([n, h, module]) => {
               const active = isNavActive(pathname || '', h, visible, navSearch, navHash);
               const label =
@@ -2327,7 +2341,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <ItemIcon name={NAV_ITEM_ICON[h] || NAV_ITEM_ICON[hrefParts(h).path] || module} />
                   </span>
                   <span className="nav-label">{label}</span>
-                  {!isPlatformOwner && locksForHref(h, lockedFeatures).some((lock) => lock.page !== 'partial') ? (
+                  {!isHouseStaff && locksForHref(h, lockedFeatures).some((lock) => lock.page !== 'partial') ? (
                     <span className="nav-lock" role="img" aria-label="Needs a higher package">
                       <NavLockIcon />
                     </span>
@@ -2415,7 +2429,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             : undefined
         }
       >
-        {isPlatformOwner ? null : <StaffLocationSharer industry={industry} />}
+        {isHouseStaff ? null : <StaffLocationSharer industry={industry} />}
         <div className="topbar">
           <div className="topbar-left">
             {pathname === '/pos' ? (
@@ -2431,7 +2445,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </>
             ) : null}
           </div>
-          {!isPlatformOwner ? (
+          {!isHouseStaff ? (
             <div className="topbar-context">
               <StoreSwitcher visible={!isHotelIndustry(industry)} />
             </div>
@@ -2471,7 +2485,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            {!tillOnly && !kiosk ? <GlobalSearch /> : null}
+            {!tillOnly && !kiosk && !isCrmStaffRole(role) ? <GlobalSearch /> : null}
             <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">
@@ -2559,7 +2573,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
           )}
         </div>
-        {!isPlatformOwner && industryValid === false && (
+        {!isHouseStaff && industryValid === false && (
           <p className="login-error" role="alert">
             This company has no valid industry on file ({industryLabel(industry)}). Industry-specific
             modules stay off until an administrator sets a supported industry on the Company page.

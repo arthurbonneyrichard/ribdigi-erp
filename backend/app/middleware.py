@@ -135,6 +135,14 @@ OPEN_PATH_PREFIXES = (
 )
 
 
+WHATSAPP_WEBHOOK_PATH = "/api/v1/public/whatsapp/webhook"
+WHATSAPP_WEBHOOK_PER_MINUTE = 1200
+# The shared inbox checks for new messages every few seconds and an office shares one address, so CRM
+# reads have their own allowance (about forty people at once). Every CRM route still needs a sign-in.
+CRM_PREFIX = "/api/v1/platform/crm/"
+CRM_READ_PER_MINUTE = 900
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         response = await call_next(request)
@@ -190,6 +198,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def _limit_for_path(self, path: str, method: str = "GET") -> int:
         if path.startswith(PRINT_AGENT_PREFIX):
             return PRINT_AGENT_PER_MINUTE
+        if path == WHATSAPP_WEBHOOK_PATH:
+            return WHATSAPP_WEBHOOK_PER_MINUTE
+        if path.startswith(CRM_PREFIX) and method.upper() in {"GET", "HEAD"}:
+            return CRM_READ_PER_MINUTE
         if any(path.startswith(p) for p in AUTH_PATH_PREFIXES):
             return settings.RATE_LIMIT_AUTH_PER_MINUTE
         if any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
@@ -227,11 +239,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path.startswith(PRINT_AGENT_PREFIX):
             # The tenant header means nothing here, so it cannot be used to open more buckets.
             kind, scope = "print-agent", "anon"
+        elif path == WHATSAPP_WEBHOOK_PATH:
+            # Meta delivers in bursts; every request must still carry a valid signature.
+            kind, scope = "whatsapp-webhook", "anon"
         elif any(path.startswith(p) for p in AUTH_PATH_PREFIXES):
             kind = "auth"
         elif any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
             # Own bucket: shop visitors must not share a counter with staff using the ERP.
             kind = "storefront-read" if method in {"GET", "HEAD"} else "storefront-write"
+        elif path.startswith(CRM_PREFIX) and method in {"GET", "HEAD"}:
+            kind = "crm-read"
         elif method in {"GET", "HEAD"}:
             kind = "read"
         else:

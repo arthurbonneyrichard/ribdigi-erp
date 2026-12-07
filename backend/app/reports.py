@@ -2574,6 +2574,7 @@ async def inventory_low_stock(
     store_ids: list[str] | None = None,
 ) -> dict:
     """Product-level and optional store/warehouse reorder breaches."""
+    from app.catalog import is_service_item
     from app.catalog_meta import (
         compute_stock_status,
         low_stock_floor,
@@ -2590,6 +2591,7 @@ async def inventory_low_stock(
             )
         )
     ).scalars().all()
+    all_products = [p for p in all_products if not is_service_item(p)]
     low_products = [
         p
         for p in all_products

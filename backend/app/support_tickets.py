@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit, emailer, models as m, packages as packages_svc, storage as storage_svc
 from app.config import settings
-from app.rbac import PLATFORM_ROLES, has_permission, is_platform_role
+from app.rbac import HOUSE_CRM_ROLES, PLATFORM_ROLES, has_permission, is_platform_role
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +86,32 @@ _SALES_DESK_INDUSTRIES = frozenset({"wholesale", "fmcg"})
 _OPERATING_INDUSTRIES = _POS_TICKET_INDUSTRIES | _SALES_DESK_INDUSTRIES | frozenset({"hospital"})
 CATEGORY_CODES = {code for code, _label, _mods in CATEGORY_DEFS}
 CATEGORY_LABELS = {code: label for code, label, _mods in CATEGORY_DEFS}
+# Only on tickets Ribdigi House staff open from the CRM: the company's own form does not offer them.
+HOUSE_CATEGORIES = {
+    "erp_technical": "ERP technical support",
+    "user_access": "User access",
+    "subscription_billing": "Subscription and billing",
+    "website": "Website",
+    "hosting": "Hosting",
+    "email": "Email",
+    "cctv": "CCTV",
+    "network": "Network",
+    "hardware": "Hardware",
+    "software_bug": "Software bug",
+    "feature_request": "Feature request",
+    "general_enquiry": "General enquiry",
+}
+CATEGORY_LABELS.update(HOUSE_CATEGORIES)
+# Hours (calendar time) to a first reply and to resolution.
+SLA_HOURS = {"urgent": (1, 4), "high": (4, 24), "normal": (8, 72), "low": (24, 120)}
+
+
+def apply_sla(ticket: m.SupportTicket) -> None:
+    response, resolution = SLA_HOURS.get(ticket.priority, SLA_HOURS["normal"])
+    if ticket.first_response_at is None:
+        ticket.response_due_at = ticket.created_at + timedelta(hours=response)
+    ticket.resolution_due_at = ticket.created_at + timedelta(hours=resolution)
+    ticket.sla_alerted_at = None
 _CATEGORY_HELP = {
     "account_login": "Signing in, your password, and which screens your role can open.",
     "pos_sales": "Till sales and receipts, or quotations and invoices when this company uses a sales desk.",
@@ -508,6 +534,17 @@ def _ticket_dict(
         "resolved_at": _iso(ticket.resolved_at),
         "closed_at": _iso(ticket.closed_at),
     }
+    if desk:
+        payload.update(
+            source=ticket.source,
+            contact_id=ticket.contact_id,
+            conversation_id=ticket.conversation_id,
+            response_due_at=_iso(ticket.response_due_at),
+            resolution_due_at=_iso(ticket.resolution_due_at),
+            first_response_at=_iso(ticket.first_response_at),
+            escalated_at=_iso(ticket.escalated_at),
+            satisfaction_rating=ticket.satisfaction_rating,
+        )
     if desk and assignee is not None:
         payload["assignee_email"] = assignee.email
     return payload
@@ -911,6 +948,7 @@ async def create_ticket(
         created_at=now,
         updated_at=now,
     )
+    apply_sla(ticket)
     db.add(ticket)
     await db.flush()
     await _audit(
@@ -983,6 +1021,8 @@ async def add_public_reply(
     )
     db.add(message)
     ticket.updated_at = now
+    if from_staff and ticket.first_response_at is None:
+        ticket.first_response_at = now
     await db.flush()
     preview = _summary(text_body)[:80]
     await _audit(
@@ -1156,6 +1196,8 @@ async def update_ticket(
     if category is not None and category != ticket.category:
         tenant = await db.get(m.Tenant, ticket.tenant_id)
         allowed = {row["code"] for row in categories_for(tenant)}
+        if ticket.source != "erp":
+            allowed |= set(HOUSE_CATEGORIES) | CATEGORY_CODES
         if category not in allowed:
             raise HTTPException(status_code=422, detail="That category is not available for this company")
     if priority is not None and priority not in PRIORITIES:
@@ -1179,6 +1221,7 @@ async def update_ticket(
         before = ticket.priority
         ticket.priority = priority
         ticket.updated_at = datetime.utcnow()
+        apply_sla(ticket)
         await _audit(
             db,
             tenant_id=ticket.tenant_id,
@@ -1198,7 +1241,8 @@ async def update_ticket(
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail="Invalid assignee") from exc
             user = await db.get(m.User, new_id)
-            if user is None or not user.is_active or not is_platform_role(user.role):
+            crm_technician = user is not None and user.role in HOUSE_CRM_ROLES - {"crm_sales", "crm_marketing"}
+            if user is None or not user.is_active or not (is_platform_role(user.role) or crm_technician):
                 raise HTTPException(status_code=422, detail="Assignee must be an active software-owner user")
         if new_id != ticket.assignee_user_id:
             before = ticket.assignee_user_id
@@ -1324,7 +1368,7 @@ async def list_staff(db: AsyncSession) -> list[dict]:
     rows = (
         await db.execute(
             select(m.User)
-            .where(m.User.is_active == True, m.User.role.in_(tuple(PLATFORM_ROLES)))  # noqa: E712
+            .where(m.User.is_active == True, m.User.role.in_(tuple(PLATFORM_ROLES | HOUSE_CRM_ROLES - {"crm_sales", "crm_marketing"})))  # noqa: E712
             .order_by(m.User.full_name.asc())
         )
     ).scalars().all()
