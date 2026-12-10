@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import ErrorCenter from '../components/ErrorCenter';
 import { api, clearSessionAndRedirect, idleTimeoutMs, setAuthTokens, unreachableApiMessage } from '../lib/api';
 import { explainOfflineAccess, probeApi, UNPREPARED_OFFLINE } from '../lib/connectivity';
 import { bumpLastActivity, hasStoredActivity, isIdleExpired, resetIdleWriteThrottle } from '../lib/idleSession';
@@ -136,7 +137,7 @@ export default function Login() {
             if (cancelled) return;
             const mins = Number(me.data?.inactivity_timeout_minutes);
             if (hasStoredActivity() && isIdleExpired(idleTimeoutMs(mins))) {
-              clearSessionAndRedirect();
+              clearSessionAndRedirect('idle');
               return;
             }
             // Someone already signed in who lands here (a reload, a bookmark, the installed app)
@@ -796,6 +797,7 @@ export default function Login() {
         <LoginLegalLinks />
         </div>
       </div>
+      <ErrorCenter />
     </div>
   );
 }

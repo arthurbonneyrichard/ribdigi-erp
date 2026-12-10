@@ -287,6 +287,7 @@ export default function PlatformStaffPage() {
           kicker="Software owner"
           kickerClassName="plat-kicker"
           title="Platform staff"
+        icon="users"
           subtitle="Invite RIBDIGI staff who open the software owner dashboard."
           subtitleClassName="plat-sub"
           actions={

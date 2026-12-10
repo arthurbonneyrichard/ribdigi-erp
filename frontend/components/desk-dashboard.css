@@ -82,7 +82,7 @@
 .deskdash .dd-tip{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:12px;background:var(--dd-ink);color:var(--dd-panel);font-size:13px;white-space:nowrap;pointer-events:none;box-shadow:0 8px 20px rgba(0,26,14,.22)}
 .deskdash .dd-tip b{font-size:15px;font-variant-numeric:tabular-nums}
 .deskdash .dd-table{margin-top:10px}
-.deskdash .dd-table summary{cursor:pointer;color:var(--dd-muted);font-weight:700;font-size:13px}
+.deskdash .dd-table summary{cursor:pointer;color:var(--dd-muted);font-weight:700;font-size:13px;min-height:24px;line-height:24px}
 .deskdash .dd-table table{width:100%;border-collapse:collapse;margin-top:6px}
 .deskdash .dd-table td{padding:6px 4px;border-bottom:1px solid var(--dd-line);font-variant-numeric:tabular-nums}
 .deskdash .dd-table td:last-child{text-align:right}

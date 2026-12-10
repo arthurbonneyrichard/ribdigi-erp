@@ -18,6 +18,7 @@ from app.email_design import EmailDesignPreview, EmailDesignUpdate
 
 from app import models as m
 from app.db import get_db
+from app.idempotency import idempotent
 from app.inventory import apply_line_items_stock, apply_stock_change
 from app.rbac import (
     RECORD_SCOPE_KEY,
@@ -536,6 +537,18 @@ api.include_router(gym_crm_api_mod.router)
 api.include_router(pharmacy_api_mod.router)
 api.include_router(wholesale_docs_api_mod.router)
 api.include_router(automation_api_mod.router)
+from app import integrity_api as integrity_api_mod  # noqa: E402
+
+api.include_router(integrity_api_mod.router)
+from app import controls_api as controls_api_mod  # noqa: E402
+
+api.include_router(controls_api_mod.router)
+
+from app import party_import_api as party_import_api_mod  # noqa: E402
+from app import approvals_api as approvals_api_mod  # noqa: E402
+
+api.include_router(party_import_api_mod.router)
+api.include_router(approvals_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)
@@ -624,6 +637,12 @@ api.include_router(house_crm_sales_api_mod.router)
 from app import house_crm_marketing_api as house_crm_marketing_api_mod  # noqa: E402
 
 api.include_router(house_crm_marketing_api_mod.router)
+from app import error_log_api as error_log_api_mod
+
+api.include_router(error_log_api_mod.router)
+from app import system_health_api as system_health_api_mod
+
+api.include_router(system_health_api_mod.router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)
@@ -6415,6 +6434,7 @@ async def cancel_stock_count(
 
 
 @api.post("/inventory/adjust/{product_id}")
+@idempotent("/inventory/adjust/{id}")
 async def adjust(
     product_id: UuidIdValue,
     payload: StockAdjust,
@@ -6422,51 +6442,20 @@ async def adjust(
     db: AsyncSession = Depends(get_db),
 ):
     """Coded stock adjustment (BR-5.2): damage | theft | expiry | found | lost."""
-    from app.inventory import STOCK_ADJUSTMENT_REASONS
+    from app import limited_actions
 
-    reason = (payload.reason or "").strip().lower()
-    if reason not in STOCK_ADJUSTMENT_REASONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reason must be one of {sorted(STOCK_ADJUSTMENT_REASONS)}",
-        )
-    from app import store_access as store_access_svc
+    await limited_actions.check_stock_adjust(db, claims, payload)
+    if money_json(payload.quantity) < 0:
+        from app import controls as controls_svc
 
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id or None,
-    )
-    product = await apply_stock_change(
-        db,
-        tenant_id=claims["tenant_id"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        movement_type="adjustment",
-        user_id=claims["sub"],
-        notes=payload.notes,
-        reason=reason,
-        warehouse_id=payload.warehouse_id or None,
-        allow_negative=True,
-        reference_type="stock_adjustment",
-    )
-    from app import accounting as accounting_svc
-
-    await accounting_svc.post_stock_adjustment_journal(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        reason=reason,
-    )
+        await controls_svc.require_stock_write_off(db, claims, product_id, abs(money_json(payload.quantity)))
+    product = await limited_actions.stock_adjust(db, claims, product_id, payload)
     await db.commit()
     return env(
         {
             "product_id": product.id,
             "stock_qty": money_json(product.stock_qty),
-            "reason": reason,
+            "reason": (payload.reason or "").strip().lower(),
             "warehouse_id": payload.warehouse_id or None,
         },
         "Stock adjusted",
@@ -6474,6 +6463,7 @@ async def adjust(
 
 
 @api.post("/inventory/stock-in")
+@idempotent("/inventory/stock-in")
 async def stock_in(
     payload: StockMove,
     claims=Depends(require_permission("inventory", "write")),
@@ -6537,6 +6527,7 @@ async def stock_in(
 
 
 @api.post("/inventory/opening-stock")
+@idempotent("/inventory/opening-stock")
 async def opening_stock_post(
     payload: OpeningStockCreate,
     claims=Depends(require_permission("inventory", "write")),
@@ -6590,64 +6581,22 @@ async def opening_stock_list(
 
 
 @api.post("/inventory/stock-out")
+@idempotent("/inventory/stock-out")
 async def stock_out(
     payload: StockOut,
     claims=Depends(require_permission("inventory", "write")),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.inventory import STOCK_OUT_REFERENCE_TYPES
+    from app import limited_actions
 
-    # Defense in depth — schema Literal already rejects omit/blank/invalid
-    ref = (payload.reference_type or "").strip().lower()
-    if ref not in STOCK_OUT_REFERENCE_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reference_type must be one of {sorted(STOCK_OUT_REFERENCE_TYPES)}",
-        )
-    # OpenAPI StockMovementReferenceIdValue → 422; catalog also defends → 400.
-    from app.honesty import optional_honest_narrative
-
-    ref_id = optional_honest_narrative(
-        payload.reference_id, label="stock movement reference id", max_length=36
-    )
-    from app import store_access as store_access_svc
-
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id,
-    )
-    result = await catalog_svc.stock_out_with_batch(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=payload.product_id,
-        quantity=money_json(payload.quantity),
-        unit_id=payload.unit_id,
-        notes=payload.notes,
-        warehouse_id=payload.warehouse_id,
-        variant_id=payload.variant_id,
-        batch_id=payload.batch_id,
-        reference_type=ref,
-        reference_id=ref_id,
-    )
-    result["reference_type"] = ref
-    result["reference_id"] = ref_id
-    # Sales/transfers are booked by their own documents; every other manual
-    # stock-out is a write-off/internal use and must relieve GL inventory.
+    ref, ref_id = await limited_actions.check_stock_out(db, claims, payload)
     if ref not in {"sale", "transfer"}:
-        from app import accounting as accounting_svc
+        from app import controls as controls_svc
 
-        await accounting_svc.post_stock_adjustment_journal(
-            db,
-            tenant_id=claims["tenant_id"],
-            user_id=claims["sub"],
-            product_id=payload.product_id,
-            quantity_delta=-money_json(result.get("quantity_base") or 0),
-            reason=f"stock_out_{ref}",
-            variant_id=payload.variant_id,
+        await controls_svc.require_stock_write_off(
+            db, claims, payload.product_id, money_json(payload.quantity), unit_id=payload.unit_id
         )
+    result = await limited_actions.stock_out(db, claims, payload, ref, ref_id)
     await db.commit()
     return env(result, "Stock out recorded")
 
@@ -8193,6 +8142,7 @@ async def update_purchasing_settings(
 
 
 @api.post("/sales/invoices")
+@idempotent("/sales/invoices")
 async def create_sales_invoice(
     payload: SalesInvoiceCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -8382,6 +8332,7 @@ async def print_sales_invoice(
 
 
 @api.post("/sales/invoices/{invoice_id}/post")
+@idempotent("/sales/invoices/{id}/post")
 async def post_sales_invoice(
     invoice_id: UuidIdValue,
     payload: CreditLimitOverrideBody | None = None,
@@ -9144,6 +9095,7 @@ async def list_sales_returns(
 
 
 @api.post("/sales/returns")
+@idempotent("/sales/returns")
 async def create_sales_return(
     payload: SalesReturnCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -9247,6 +9199,7 @@ async def send_sales_return(
 
 
 @api.post("/sales/returns/{return_id}/post")
+@idempotent("/sales/returns/{id}/post")
 async def post_sales_return(
     return_id: UuidIdValue,
     payload: SalesReturnPost = SalesReturnPost(),
@@ -9307,6 +9260,7 @@ async def cancel_sales_return(
 
 
 @api.post("/sales/payments")
+@idempotent("/sales/payments")
 async def record_sales_payment(
     payload: CustomerPaymentCreate,
     claims=Depends(current_claims),
@@ -10082,6 +10036,7 @@ async def list_grns(
 
 
 @api.post("/purchasing/grn")
+@idempotent("/purchasing/grn")
 async def create_grn(
     payload: GrnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10246,6 +10201,7 @@ async def list_purchase_returns(
 
 
 @api.post("/purchasing/returns")
+@idempotent("/purchasing/returns")
 async def create_purchase_return(
     payload: PurchaseReturnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10345,6 +10301,7 @@ async def send_purchase_return(
 
 
 @api.post("/purchasing/returns/{return_id}/post")
+@idempotent("/purchasing/returns/{id}/post")
 async def post_purchase_return(
     return_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10420,6 +10377,7 @@ async def list_purchase_invoices(
 
 
 @api.post("/purchasing/invoices")
+@idempotent("/purchasing/invoices")
 async def create_purchase_invoice(
     payload: PurchaseInvoiceCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10582,6 +10540,7 @@ async def purchase_invoice_ocr_suggest(
 
 
 @api.post("/purchasing/invoices/{invoice_id}/approve")
+@idempotent("/purchasing/invoices/{id}/approve")
 async def approve_purchase_invoice(
     invoice_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -12472,6 +12431,7 @@ async def pos_sale_returnable(
 
 
 @api.post("/pos/sales/{sale_id}/returns")
+@idempotent("/pos/sales/{id}/returns")
 async def pos_sale_return(
     sale_id: UuidIdValue,
     payload: PosTillReturnCreate,
@@ -12492,6 +12452,15 @@ async def pos_sale_return(
         refund_method=payload.refund_method,
         notes=payload.notes,
     )
+    from app import controls as controls_svc
+
+    try:
+        await controls_svc.require_within_limit(
+            db, claims, "refund_limit", money_json(ret.total_amount), "refund"
+        )
+    except HTTPException:
+        await db.rollback()
+        raise
     await db.commit()
     data = await serialize_return(db, ret)
     data["gift_card_restored"] = money_json(getattr(ret, "gift_card_restored", 0) or 0)
@@ -13059,6 +13028,7 @@ async def expenses(
 
 
 @api.post("/expenses")
+@idempotent("/expenses")
 async def add_expense(
     payload: ExpenseCreate,
     claims=Depends(require_permission("expenses", "write")),
@@ -13272,6 +13242,7 @@ async def delete_expense_attachment(
 
 
 @api.post("/expenses/{expense_id}/approve")
+@idempotent("/expenses/{id}/approve")
 async def approve_expense(
     expense_id: UuidIdValue,
     payload: ExpenseDecision = ExpenseDecision(),
@@ -13482,6 +13453,7 @@ async def coa_opening_status(
 
 
 @api.post("/accounting/opening-balances")
+@idempotent("/accounting/opening-balances")
 async def coa_opening_post(
     payload: OpeningBalanceCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -13532,6 +13504,7 @@ async def list_cash_transfers(
 
 
 @api.post("/accounting/transfers")
+@idempotent("/accounting/transfers")
 async def create_cash_transfer(
     payload: CashTransferCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -14172,22 +14145,21 @@ async def list_journals(
 
 
 @api.post("/accounting/journal-entries")
+@idempotent("/accounting/journal-entries")
 async def create_journal(
     payload: JournalCreate,
     claims=Depends(require_permission("accounting", "write")),
     db: AsyncSession = Depends(get_db),
 ):
     from app import accounting as accounting_svc
+    from app import controls as controls_svc
 
-    entry = await accounting_svc.post_journal_entry(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        description=payload.description,
-        reference=payload.reference,
-        entry_date=reports_svc.parse_date(payload.entry_date),
-        lines=[ln.model_dump() for ln in payload.lines],
+    await controls_svc.require_within_limit(
+        db, claims, "journal_limit", sum(money_json(ln.debit or 0) for ln in payload.lines), "journal entry"
     )
+    from app import limited_actions
+
+    entry = await limited_actions.journal(db, claims, payload)
     await db.commit()
     return env(await accounting_svc.serialize_journal(db, entry), "Journal entry posted")
 
@@ -16084,6 +16056,7 @@ async def customer_outstanding(
 
 
 @api.post("/customers/{customer_id}/payments")
+@idempotent("/customers/{id}/payments")
 async def customer_payment_alias(
     customer_id: UuidIdValue,
     payload: CustomerPaymentCreate,
@@ -16208,6 +16181,7 @@ async def supplier_payment_schedule(
 
 
 @api.post("/suppliers/{supplier_id}/payments")
+@idempotent("/suppliers/{id}/payments")
 async def supplier_payment(
     supplier_id: UuidIdValue,
     payload: SupplierPaymentCreate,

@@ -1453,3 +1453,36 @@
 .main .tpos.pos-ui .tpos-cart.pos-ui-cart .tpos-hold-bar button.pos-hold-tile{min-height:44px;gap:2px;padding:5px 4px;border-radius:12px;font-size:12px}
 .main .tpos.pos-ui .tpos-cart.pos-ui-cart .tpos-hold-bar button.pos-hold-tile svg{width:16px;height:16px}
 }
+/* Phones: the till's top bar wraps, so no button is pushed off the screen. */
+@media (max-width:600px){
+.shell.is-pos .main .topbar .topbar-left{align-items:flex-start}
+.shell.is-pos .main .topbar .pos-top-tools{flex-wrap:wrap}
+.shell.is-pos .main .topbar .pos-top-drawer.pos-ui-shift,
+.shell.is-pos .main .topbar .pos-top-drawer.pos-ui-shift .pos-top-drawer-row{flex:0 0 auto;width:auto}
+}
+/* Contrast: dimming the muted colour took the product code below 4.5:1. */
+.main .tpos.pos-ui .tpos-tile .tpos-sku{opacity:1}
+/* Tap targets at least 24px tall. */
+.main .tpos.pos-ui .tpos-split-toggle{min-height:24px}
+.main .tpos.pos-ui .pos-foot-options > summary{min-height:24px;line-height:24px}
+/* The search button sits level with the name and sign-out buttons. */
+.shell.is-pos .main .topbar .topbar-right .bell{height:32px;min-height:32px;padding-top:0;padding-bottom:0}
+/* Phones: products or cart, each with the whole screen (PosPhoneSwitch). */
+.pos-phone-switch{display:none}
+@media (max-width:600px){
+.main .tpos.pos-ui .pos-phone-switch{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;padding-top:6px}
+.main .tpos.pos-ui .pos-phone-switch button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;margin:0;padding:0 16px;border:0;border-radius:14px;background:#003D1F;color:#fff;font-size:15px;font-weight:800;cursor:pointer}
+.main .tpos.pos-ui .pos-phone-switch button strong{color:#C8E86A;font-size:17px}
+[data-theme="dark"] .main .tpos.pos-ui .pos-phone-switch button{background:#006B2E}
+.main .tpos.pos-ui .pos-phone-notice{margin:0;padding:8px 12px;border-radius:10px;background:#fff7e0;color:#10211B;font-size:13px;font-weight:700}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="products"] .tpos-cart.pos-ui-cart{display:none}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-catalog.pos-ui-catalog{display:none}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-cart.pos-ui-cart{flex:1 1 0;height:auto;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-cart.pos-ui-cart > *{flex:0 0 auto}
+/* The whole cart scrolls, with the total and Pay held at the bottom. */
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-cart.pos-ui-cart > .pos-cart-foot{display:contents}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-cart.pos-ui-cart .pos-foot-grid{position:sticky;bottom:-16px;z-index:3;margin:0 -6px -16px;padding:8px 6px 16px;border-radius:12px;background:#00401f;box-shadow:0 -8px 14px #00000040}
+.shell.is-pos .main .tpos.pos-ui .tpos-body[data-pane="cart"] .tpos-cart.pos-ui-cart .tpos-cart-list.pos-ui-list{max-height:none}
+}
+/* Dark theme: the workspace link colour sat at 4.45:1 on the green cart. */
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos.pos-ui a.pos-new-customer{color:#C8E86A!important}

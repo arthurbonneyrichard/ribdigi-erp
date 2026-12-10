@@ -607,3 +607,41 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):
 /* ---------- Order, kitchen and bar cards 30% bigger ---------- */
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk :is(li.rd-ticket,button.rd-card){zoom:1.3}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .main .rdesk .rd-kds-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,377px),1fr))!important}
+/* ---------- Faults found by capturing every menu screen (4 Dec 2026) ---------- */
+/* Owner banners became workspace cards but their links and buttons stayed white for the old green box. */
+html[data-theme] .shell:not(#_):not(#_) .main .plat .page-head-card.plat-hero :is(.plat-welcome-links a,.page-head-actions > button:not(.menu-btn):not(.plat-cta):not(.list-btn-primary):not(.btn-primary),.plat-menu > summary):not(#_):not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme] .shell:not(#_):not(#_) .main .plat .page-head-card.plat-hero :is(.plat-welcome-links a,.page-head-actions > button:not(.menu-btn):not(.plat-cta):not(.list-btn-primary):not(.btn-primary),.plat-menu > summary):not(#_):not(#_):hover{border-color:var(--ws-accent)!important}
+/* Owner console empty states stayed a light box in the dark theme. */
+html[data-theme="dark"] .shell:not(#_):not(#_) .main .plat .page-empty:not(#_):not(#_){background:var(--ws-panel)!important;border-color:var(--ws-line)!important;color:var(--ws-text)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_) .main .plat .page-empty :is(p,span,strong):not(#_):not(#_){color:var(--ws-text)!important}
+/* Count chips take the colour of the tab or chip they sit in. */
+html[data-theme] .shell:not(#_):not(#_) .main .plat :is(.plat-tab-count:not(.is-alert),.plat-chip-count):not(#_):not(#_){color:inherit!important;background:color-mix(in srgb,currentColor 12%,transparent)!important}
+/* Subscription: the plan name was drawn in page ink on the green plan card. */
+html[data-theme] .shell:not(#_):not(#_) .main .billing-page-hero .billing-page-plan-name:not(#_):not(#_){color:#fff!important}
+/* ---------- Owner console sidebar under headings (4 Dec) ---------- */
+html[data-theme] .shell.is-plat-console:not(#_):not(#_) .side .nav-section{display:flex;flex-direction:column;gap:2px;margin:0 0 10px}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_) .side .nav-section-title:not(#_){margin:6px 12px 4px;font-size:10.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#A9CDB4!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_) .side .nav-section a:not(#_){min-height:36px!important;padding-top:6px!important;padding-bottom:6px!important}
+@media (min-width:901px){
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_).nav-compact .side .nav-section-title:not(#_){display:none}
+}
+/* Owner console: Alerts, Security and Audit take the same slim heading as the owner pages. */
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_){display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:14px!important;min-height:0!important;height:auto!important;padding:2px 2px 16px!important;background:none!important;border:0!important;border-bottom:1px solid var(--ws-line)!important;border-radius:0!important;box-shadow:none!important;filter:none!important;clip-path:none!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_)::before,html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_)::after{display:none!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_) .page-head-ico:not(#_){width:46px!important;height:46px!important;flex:0 0 46px!important;margin:0!important;border-radius:14px!important;background:linear-gradient(135deg,#003D1F,#006B2E)!important;color:#C8E86A!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_) .page-head-text:not(#_){flex:1 1 0!important;min-width:0!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_) h1:not(#_){margin:0!important;font-size:24px!important;line-height:1.2!important;color:var(--ws-text)!important}
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .page-head-card:not(.plat-hero):not(#_) .page-head-text p:not(#_){margin:3px 0 0!important;font-size:13.5px!important;line-height:1.45!important;color:var(--ws-muted)!important}
+@media (max-width:640px){
+  /* Server health tabs: all four stay on the screen */
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .mon-seg[aria-label="Server health sections"]{display:flex!important;flex-wrap:wrap!important;max-width:100%!important;overflow:visible!important}
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .mon-seg[aria-label="Server health sections"] button:not(#_){flex:1 0 40%!important}
+  /* Alerts: one block per notice, so the words are not squeezed off the side */
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .notify-ui .table thead{display:none!important}
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .notify-ui :is(.table,tbody,tr,td):not(#_){display:block!important;width:100%!important;min-width:0!important}
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .notify-ui .table tr:not(#_){padding:12px 14px!important;border-bottom:1px solid var(--ws-line)!important}
+  html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .notify-ui .table td:not(#_){padding:3px 0!important;border:0!important;text-align:left!important;white-space:normal!important}
+}
+
+/* The console label reads the same on every owner screen. */
+html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_) .side .brand-sub:not(#_){text-transform:uppercase!important;letter-spacing:.09em!important;font-size:11px!important}

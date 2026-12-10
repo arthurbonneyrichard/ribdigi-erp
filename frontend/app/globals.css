@@ -964,7 +964,7 @@
 [data-theme="dark"] .dash-hero.desk-greet,[data-theme="dark"] .dash-hero.desk-greet[data-period]{background:linear-gradient(115deg,#003D1F 0%,#00592A 62%,#2A6B0C 100%);box-shadow:none}
 .desk-greet .greet{display:flex;flex-wrap:wrap;align-items:center;gap:0 .3em;font-size:30px;line-height:1.2;color:#fff}
 .desk-greet .greet-hello{color:#fff}
-.desk-greet .greet-meta{background:#ffffff1f;border-color:#ffffff33;color:#fff}
+.desk-greet .greet-meta{background:#00000040;border-color:#ffffff33;color:#fff}
 .desk-greet .greet .wave{order:-1;width:44px;height:44px;margin-right:8px;border-radius:50%;background:#fff;box-shadow:0 4px 12px rgba(0,61,31,.12);border:0}
 .desk-greet .greet-name{font-size:1em;font-weight:800;letter-spacing:-.4px;color:#C8E86A}
 .desk-greet .greet-sub{margin:6px 0 0 58px;font-weight:500;color:#E6F2DC}
@@ -9958,3 +9958,9 @@ td[align="right"],th[align="right"],
 .gift-sell .pos-hold-note.is-bad{color:#b3261e;font-weight:700}
 .gift-sell .pos-gift-sold{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px;border-radius:12px;border:1px dashed var(--brand)}
 .gift-sell .pos-gift-sold strong{font-size:26px;letter-spacing:2px}
+
+/* Skip link: first tab stop, visible only on focus. */
+.skip-link{position:fixed;left:12px;top:-60px;z-index:10000;padding:10px 16px;border-radius:8px;background:#003D1F;color:#fff;font-weight:600;text-decoration:none;transition:top .15s}
+.skip-link:focus{top:12px;outline:3px solid #4AB012;outline-offset:2px}
+.main:focus{outline:none}
+@media (prefers-reduced-motion: reduce){.skip-link{transition:none}}

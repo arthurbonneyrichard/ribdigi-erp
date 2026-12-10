@@ -675,3 +675,96 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
   border:0!important;box-shadow:0 10px 30px #001A0E33
 }
 .shell .main .plat .page-head-card.plat-hero:not(#_)::before{display:none}
+
+/* ===================================================================
+   Owner console redesign (4 Dec): a slim page heading in place of the
+   tall title box, a compact green welcome band on the overview, tiles
+   with a brand edge, and phone layouts that never cut anything off.
+   The :not(#_) chains outrank the shared title-card rules.
+   =================================================================== */
+.plat{gap:18px;max-width:1440px}
+
+/* Page heading: icon, words, actions on one line, closed by a rule */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_){
+  display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:14px!important;
+  min-height:0!important;height:auto!important;margin:0!important;padding:2px 2px 16px!important;
+  background:none!important;border:0!important;border-bottom:1px solid var(--p-line)!important;border-radius:0!important;
+  box-shadow:none!important;filter:none!important;color:var(--p-ink)!important;overflow:visible!important
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_)::before,html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_)::after{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-ico{
+  display:grid!important;place-items:center;width:46px!important;height:46px!important;flex:0 0 46px!important;margin:0!important;
+  border-radius:14px!important;background:linear-gradient(135deg,#003D1F,#006B2E)!important;color:#C8E86A!important
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-text{flex:1 1 280px!important;min-width:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .plat-kicker{margin:0 0 2px!important;font-size:11px!important;font-weight:700!important;letter-spacing:.09em!important;text-transform:uppercase!important;color:var(--p-accent)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .plat-kicker::before{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) h1{margin:0!important;font-size:24px!important;line-height:1.2!important;font-weight:800!important;letter-spacing:-.025em!important;color:var(--p-ink)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .plat-sub{margin:3px 0 0!important;max-width:820px!important;font-size:13.5px!important;line-height:1.45!important;color:var(--p-muted)!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-actions{flex:0 0 auto!important;margin-left:auto!important;width:auto!important}
+
+/* Overview welcome: the one green band, kept short */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome{
+  padding:20px 22px!important;border:0!important;border-radius:18px!important;color:#fff!important;
+  background:radial-gradient(420px 220px at 100% 0%,#4AB01255 0%,#4AB01200 70%),linear-gradient(120deg,#001A0E 0%,#003D1F 55%,#0B5A2E 100%)!important
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome .page-head-ico{display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome .plat-welcome-kicker{margin:0 0 2px!important;font-size:12px!important;font-weight:600!important;color:#BFE6B0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome h1{color:#fff!important;font-size:25px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome .plat-welcome-sub{margin:4px 0 0!important;color:#D6E8DC!important;font-size:13.5px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero.plat-welcome .plat-welcome-links a:not(#_):not(#_){
+  min-height:36px;padding:7px 13px;border-radius:999px!important;background:#FFFFFF14!important;border:1px solid #FFFFFF2B!important;color:#fff!important
+}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero.plat-welcome .plat-welcome-links a:not(#_):not(#_):hover{background:#C8E86A!important;border-color:#C8E86A!important;color:#003D1F!important}
+
+/* Tiles: a brand edge, the figure first */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-metric,.plat-stat):not(#_){position:relative;border-radius:14px!important;padding:15px 18px 15px 20px!important;overflow:hidden;min-height:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-metric,.plat-stat):not(#_)::after{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:#4AB012}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-metric.is-bad,.plat-stat.bad):not(#_)::after{background:var(--st-bad)}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-metric-value:not(.is-sm):not(#_){font-size:30px!important;line-height:1.1!important;overflow-wrap:anywhere}
+.plat-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+
+/* Panels */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-panel:not(#_){border-radius:16px!important}
+.plat-cols{gap:14px}
+.plat-stack{gap:14px}
+
+/* Tabs and filter chips wrap instead of being cut off */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-tabs,.plat-filters):not(#_){display:flex!important;flex-wrap:wrap!important;align-self:flex-start;max-width:100%;overflow:visible!important}
+
+@media(max-width:900px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_){align-items:flex-start!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-ico{width:40px!important;height:40px!important;flex:0 0 40px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-text{flex:1 1 0!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) h1{font-size:21px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_) .page-head-actions{flex:1 1 100%!important;width:100%!important;margin-left:0!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome{padding:18px 16px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .page-head-card.plat-hero:not(#_).plat-welcome .page-head-text{flex:1 1 100%!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-tabs,.plat-filters):not(#_){width:100%}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-tabs,.plat-filters) button:not(.menu-btn):not(#_){flex:1 0 auto}
+}
+@media(max-width:640px){
+  .plat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-metric-value:not(.is-sm):not(#_){font-size:23px!important}
+  /* Jobs: one card per job, so Run and Enqueue are never off the screen */
+  .plat-jobs .table thead{display:none}
+  .plat-jobs .table,.plat-jobs .table tbody,.plat-jobs .table tr,.plat-jobs .table td{display:block;width:100%}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat.plat-jobs .table tr{padding:12px 16px;border-bottom:1px solid var(--p-line)}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat.plat-jobs .table td:not(#_){padding:3px 0!important;border:0!important;text-align:left!important}
+  .plat-jobs .plat-row-actions{justify-content:flex-start;margin-top:6px}
+}
+
+/* Tenant names get room to read on one or two lines; the long address under them is clipped. */
+@media(min-width:901px){
+  .plat .table td .plat-who{min-width:240px}
+}
+@media(min-width:901px){
+  .plat .table td .plat-clip{max-width:180px}
+}
+/* Narrower desktops: the columns also shown under Manage give way, so the buttons stay on the card. */
+@media(min-width:901px) and (max-width:1360px){
+  .plat .table.plat-tenant-table tr > :nth-child(7){display:none}
+}
+@media(min-width:901px) and (max-width:1100px){
+  .plat .table.plat-tenant-table tr > :is(:nth-child(5),:nth-child(6)){display:none}
+}
