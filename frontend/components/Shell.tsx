@@ -2270,6 +2270,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer' && !isCrmStaffRole(role)}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside
         id="app-sidebar"
         className="side"
@@ -2419,6 +2420,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       />
       <div className="side-backdrop" onClick={() => setMenuOpen(false)} aria-hidden />
       <main
+        id="main-content"
+        tabIndex={-1}
         className="main"
         // Retail screens (not the till, which has its own design) get the modern card look.
         data-look={
