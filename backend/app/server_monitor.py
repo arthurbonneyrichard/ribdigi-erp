@@ -45,12 +45,20 @@ MAX_SAMPLES = 7 * 24 * 60
 MAX_EVENTS = 200
 SAMPLE_MIN_GAP_SECONDS = 55
 JOB_STALE_SECONDS = 5 * 60
+# The public site is tried this many times before it counts as down. The worst case
+# (two 5 s timeouts and the pause) must stay under the Server health page's 20 s limit.
+WEB_ATTEMPTS = 2
+WEB_RETRY_SECONDS = 2.0
+# Checks that often miss a single reading: alert only when two in a row fail.
+CONFIRM_CHECKS = {"workers"}
+CONFIRM_WINDOW_SECONDS = 10 * 60
 
 # In-process fallbacks when Redis is not available.
 _mem_samples: deque[dict] = deque(maxlen=MAX_SAMPLES)
 _mem_events: deque[dict] = deque(maxlen=MAX_EVENTS)
 _mem_active: dict[str, dict] = {}
 _mem_cooldown: dict[str, float] = {}
+_mem_pending: dict[str, float] = {}
 _mem_job_beat: float = 0.0
 _cache: dict[str, tuple[float, Any]] = {}
 _last_cpu_times: tuple[float, float] | None = None
@@ -64,6 +72,7 @@ def reset_for_tests() -> None:
     _mem_events.clear()
     _mem_active.clear()
     _mem_cooldown.clear()
+    _mem_pending.clear()
     _cache.clear()
     _mem_job_beat = 0.0
     _last_cpu_times = None
@@ -546,6 +555,34 @@ def _public_url() -> str:
     return (settings.MONITOR_PUBLIC_URL or settings.FRONTEND_URL or "").strip().rstrip("/")
 
 
+async def _probe(client: Any, url: str) -> dict[str, Any]:
+    """One request. Only a 2xx or 3xx reply counts: when the app's containers are
+    missing, the proxy still answers, with 404."""
+    start = time.perf_counter()
+    try:
+        resp = await client.get(url)
+    except Exception as exc:
+        return {"url": url, "status": "error", "error": type(exc).__name__}
+    return {
+        "url": url,
+        "status": "ok" if resp.status_code < 400 else "error",
+        "http_status": resp.status_code,
+        "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
+    }
+
+
+async def _probe_site(url: str) -> dict[str, Any]:
+    """The website and, on a public address, the API behind it: the proxy routes
+    them to different containers, so one can be down while the other answers."""
+    import httpx
+
+    local = (urlparse(url).hostname or "").lower() in {"localhost", "127.0.0.1", "::1"}
+    targets = [url] if local else [url, f"{url}/api/v1/health"]
+    async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+        results = await asyncio.gather(*(_probe(client, target) for target in targets))
+    return next((r for r in results if r["status"] != "ok"), results[0])
+
+
 async def _web_check() -> dict[str, Any]:
     url = _public_url()
     if not url:
@@ -555,22 +592,21 @@ async def _web_check() -> dict[str, Any]:
         # Inside a container, localhost is the container itself, not the website.
         return {"status": "skipped", "url": url, "reason": "Local address; set MONITOR_PUBLIC_URL"}
     cached = _cache.get("web")
-    if cached and _now() - cached[0] < 60:
-        return cached[1]
-    start = time.perf_counter()
-    try:
-        import httpx
-
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
-            resp = await client.get(url)
-        result = {
-            "url": url,
-            "status": "ok" if resp.status_code < 500 else "error",
-            "http_status": resp.status_code,
-            "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
-        }
-    except Exception as exc:
-        result = {"url": url, "status": "error", "error": type(exc).__name__}
+    if cached:
+        # A failure is reused only briefly, so the next reading looks again.
+        ttl = 60 if cached[1]["status"] == "ok" else 20
+        if _now() - cached[0] < ttl:
+            return cached[1]
+    for attempt in range(1, WEB_ATTEMPTS + 1):
+        result = await _probe_site(url)
+        if result["status"] == "ok":
+            break
+        logger.warning(
+            "public site check failed (try %s of %s): %s %s",
+            attempt, WEB_ATTEMPTS, result["url"], result.get("http_status") or result.get("error"),
+        )
+        if attempt < WEB_ATTEMPTS:
+            await asyncio.sleep(WEB_RETRY_SECONDS)
     _cache["web"] = (_now(), result)
     return result
 
@@ -709,9 +745,14 @@ def build_checks(snap: dict[str, Any]) -> list[dict[str, str]]:
                              f"{age:.0f} h ago" if age is not None else "none yet", detail))
     web = snap.get("web") or {}
     if web.get("status") != "skipped":
+        if web.get("status") == "ok":
+            value = f"{web.get('latency_ms', 0):.0f} ms"
+        elif web.get("http_status"):
+            value = f"HTTP {web['http_status']}"
+        else:
+            value = f"unreachable ({web['error']})" if web.get("error") else "unreachable"
         checks.append(_check("web", "Public website", "ok" if web.get("status") == "ok" else "critical",
-                             f"{web.get('latency_ms', 0):.0f} ms" if web.get("status") == "ok"
-                             else str(web.get("http_status") or "unreachable"), web.get("url") or ""))
+                             value, web.get("url") or ""))
     tls = snap.get("tls") or {}
     if tls.get("status") == "ok":
         days = tls["days_left"]
@@ -775,7 +816,8 @@ def compact(snap: dict[str, Any]) -> dict[str, Any]:
     critical = [c["key"] for c in snap.get("checks") or [] if c.get("status") == "critical"]
     disks = host.get("disks") or []
     perf = snap.get("performance") or {}
-    return {
+    web = snap.get("web") or {}
+    point = {
         "t": round(_now(), 0),
         "s": snap.get("status"),
         "cpu": host.get("cpu_pct"),
@@ -784,7 +826,8 @@ def compact(snap: dict[str, Any]) -> dict[str, Any]:
         "load": (host.get("load_avg") or [None])[0],
         "db": (snap.get("database") or {}).get("latency_ms"),
         "redis": (snap.get("redis") or {}).get("latency_ms"),
-        "web": (snap.get("web") or {}).get("latency_ms"),
+        # No reply time for a failed check: uptime counts a missing one as down.
+        "web": web.get("latency_ms") if web.get("status") == "ok" else None,
         "p95": perf.get("p95_ms") if perf.get("requests") else None,
         "rpm": perf.get("requests_per_minute") if perf else None,
         "err": perf.get("error_rate_pct") if perf.get("requests") else None,
@@ -792,6 +835,9 @@ def compact(snap: dict[str, Any]) -> dict[str, Any]:
         "up": not any(_is_availability_check(cid) for cid in critical),
         "bad": critical,
     }
+    if web.get("status") == "error":
+        point["web_error"] = web.get("http_status") or web.get("error")
+    return point
 
 
 async def store_sample(point: dict[str, Any]) -> None:
@@ -976,6 +1022,35 @@ async def _set_active(key: str, value: dict | None) -> None:
         await _close(client)
 
 
+async def _failed_last_reading(key: str) -> bool:
+    """True when the reading before this one failed too; remembers this failure."""
+    client = await _redis()
+    if client is None:
+        last = _mem_pending.get(key, 0.0)
+        _mem_pending[key] = _now()
+        return _now() - last < CONFIRM_WINDOW_SECONDS
+    try:
+        name = f"ribdigi:monitor:pending:{key}"
+        return bool(await client.set(name, "1", ex=CONFIRM_WINDOW_SECONDS, get=True))
+    except Exception:
+        return True
+    finally:
+        await _close(client)
+
+
+async def _forget_failure(key: str) -> None:
+    _mem_pending.pop(key, None)
+    client = await _redis()
+    if client is None:
+        return
+    try:
+        await client.delete(f"ribdigi:monitor:pending:{key}")
+    except Exception:
+        pass
+    finally:
+        await _close(client)
+
+
 async def _cooldown_ok(key: str) -> bool:
     """True when this alert may be sent now (claims the cooldown slot)."""
     seconds = max(60, int(settings.MONITOR_ALERT_COOLDOWN_MINUTES) * 60)
@@ -1093,6 +1168,10 @@ async def evaluate_alerts(db: AsyncSession, snap: dict[str, Any]) -> list[dict[s
     host = (snap.get("host") or {}).get("hostname") or "server"
     for key, check in current.items():
         if check["status"] != "critical":
+            if key in CONFIRM_CHECKS:
+                await _forget_failure(key)
+            continue
+        if key in CONFIRM_CHECKS and key not in active and not await _failed_last_reading(key):
             continue
         since = (active.get(key) or {}).get("since") or snap.get("at")
         if key not in active:
