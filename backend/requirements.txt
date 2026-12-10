@@ -28,5 +28,5 @@ psutil==7.0.0
 pytesseract==0.3.13
 webauthn==2.2.0
 
-opentelemetry-sdk==1.37.0
-opentelemetry-exporter-otlp-proto-http==1.37.0
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
