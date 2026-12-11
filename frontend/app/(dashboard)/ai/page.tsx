@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import PageHeader from '../../../components/PageHeader';
 import { api, apiFetch } from '../../../lib/api';
@@ -33,10 +33,12 @@ export default function Page() {
   const [hotelOps, setHotelOps] = useState(false);
   const [restaurantOps, setRestaurantOps] = useState(false);
   const [q, setQ] = useState('');
-  const [a, setA] = useState('');
+  const [thread, setThread] = useState<{ who: 'me' | 'ai'; text: string }[]>([]);
+  const [pending, setPending] = useState(0);
+  const chatRef = useRef<HTMLElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [alerts, setAlerts] = useState<any[]>([]);
   const [digestBusy, setDigestBusy] = useState(false);
   const [predBusy, setPredBusy] = useState(false);
   const [draftPrBusy, setDraftPrBusy] = useState(false);
@@ -130,6 +132,34 @@ export default function Page() {
     if (st?.branch_id) setDraftDocBranchId(st.branch_id);
   }, [draftDocStoreId, stores]);
 
+  // Every answer on this page arrives as a reply in the conversation.
+  function setA(text: string) {
+    if (text) setThread((t) => [...t, { who: 'ai', text }]);
+  }
+
+  async function ask(question: string, task: () => Promise<void>) {
+    setThread((t) => [...t, { who: 'me', text: question }]);
+    setPending((n) => n + 1);
+    chatRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    try {
+      await task();
+    } finally {
+      setPending((n) => n - 1);
+    }
+  }
+
+  function send() {
+    const text = q.trim();
+    if (!text || pending) return;
+    setQ('');
+    void ask(text, go);
+  }
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread, pending, error, message]);
+
   async function go() {
     const message = q.trim();
     if (!message) {
@@ -160,7 +190,7 @@ export default function Page() {
           signals
             .map((s: any) => {
               const detail = s.detail ? ` — ${s.detail}` : '';
-              return `[${s.kind || 'insight'}] ${s.headline || ''}${detail}`;
+              return `• ${s.headline || ''}${detail}`;
             })
             .join('\n')
         );
@@ -206,7 +236,6 @@ export default function Page() {
     setMessage('');
     try {
       const r = await api('/ai/security/alerts?scan=true');
-      setAlerts(r.data?.alerts || []);
       const rows = r.data?.alerts || [];
       setA(
         rows
@@ -645,60 +674,101 @@ export default function Page() {
         title="AI Assistant"
         subtitle={aiStatusNote || 'Notes worked out from your own records. Nothing is sent outside the company.'}
       />
-      <div className="ai-ui-actions">
-        <button className="btn-primary" aria-label="Load AI insights" onClick={loadInsights}>Show my notes</button>
-        <button aria-label="Email AI insight digest" onClick={emailInsightDigest} disabled={digestBusy}>
-          {digestBusy ? 'Emailing digest…' : 'Email digest to me'}
-        </button>
-      </div>
-      {error && <p className="ai-ui-alert" role="alert">{error}</p>}
-      {message && <p className="ai-ui-ok" role="status">{message}</p>}
-      {a ? (
-        <pre className="ai-ui-answer">{a}</pre>
-      ) : (
-        <p className="muted ai-ui-note">
-          {chatAvailable
-            ? 'Type a question and choose Ask.'
-            : hotelOps
-              ? 'Show my notes: sales that jumped or dropped, costs out of line, and supplies to restock.'
-              : restaurantOps
-                ? 'Show my notes: sales that jumped or dropped, costs out of line, and ingredients to restock.'
-                : 'Show my notes: sales that jumped or dropped, costs out of line, and stock to reorder.'}
-        </p>
-      )}
-      {alerts.length > 0 && (
-        <ul className="ai-ui-list">
-          {alerts.map((x) => (
-            <li key={x.id}>
-              <strong>{x.risk_score}</strong> {plainLabel(x.kind)} — {x.title}
-            </li>
-          ))}
-        </ul>
-      )}
-      {chatAvailable ? (
-      <div className="card ai-ui-ask">
-        <h2>Ask a question</h2>
-        <p className="muted ai-ui-note">Ask about your own sales, costs, stock or customers.</p>
-        <textarea
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Ask a business question, report prompt, or customer query e.g. best customers / outstanding balance"
-          aria-label="AI chat message"
-        />
-        <div className="ai-ui-actions">
-          <button onClick={go} aria-label="Ask AI chat" disabled={!chatAvailable || !q.trim()} title={chatAvailable ? 'Ask' : 'Chat is not configured'}>
-            Ask
-          </button>
+      <div className="ai-layout">
+      <section className="ai-chat" aria-label="Assistant conversation" ref={chatRef}>
+        <div className="ai-chat-head">
+          <span className="ai-avatar" aria-hidden="true">AI</span>
+          <strong>Your assistant</strong>
+          {thread.length > 0 && (
+            <button
+              type="button"
+              className="ai-chat-clear"
+              onClick={() => {
+                setThread([]);
+                setError('');
+                setMessage('');
+              }}
+            >
+              Clear chat
+            </button>
+          )}
         </div>
-      </div>
-      ) : null}
+        <div className="ai-chat-thread" ref={threadRef} role="log" aria-live="polite">
+          <div className="ai-bubble">
+            {chatAvailable
+              ? 'Hello. Type a question below, or tap one of the buttons.'
+              : hotelOps
+                ? 'Hello. Tap a button below. I can show sales that jumped or dropped, costs out of line, and supplies to restock.'
+                : restaurantOps
+                  ? 'Hello. Tap a button below. I can show sales that jumped or dropped, costs out of line, and ingredients to restock.'
+                  : 'Hello. Tap a button below. I can show sales that jumped or dropped, costs out of line, and stock to reorder.'}
+          </div>
+          {thread.map((line, i) => (
+            <div key={i} className={line.who === 'me' ? 'ai-bubble is-me' : 'ai-bubble'}>
+              {line.text}
+            </div>
+          ))}
+          {pending > 0 && <div className="ai-bubble ai-typing">Working on it…</div>}
+          {error && <p className="ai-bubble ai-ui-alert" role="alert">{error}</p>}
+          {message && <p className="ai-bubble ai-ui-ok" role="status">{message}</p>}
+        </div>
+        <div className="ai-chat-foot">
+          <div className="ai-chips">
+            <button type="button" aria-label="Load AI insights" disabled={pending > 0} onClick={() => void ask('Show my notes', loadInsights)}>
+              Show my notes
+            </button>
+            <button type="button" disabled={pending > 0} onClick={() => void ask('What should I reorder?', loadInventoryPredictions)}>
+              What should I reorder?
+            </button>
+            <button type="button" disabled={pending > 0} onClick={() => void ask('How are sales doing?', loadSalesAnalysis)}>
+              How are sales doing?
+            </button>
+            <button type="button" disabled={pending > 0} onClick={() => void ask('Check my expenses', loadExpenseAnalysis)}>
+              Check my expenses
+            </button>
+            <button type="button" aria-label="Email AI insight digest" onClick={() => void ask('Email my notes to me', emailInsightDigest)} disabled={digestBusy || pending > 0}>
+              {digestBusy ? 'Emailing digest…' : 'Email digest to me'}
+            </button>
+          </div>
+          {chatAvailable ? (
+            <form
+              className="ai-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+            >
+              <textarea
+                rows={1}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                placeholder="Ask about sales, costs, stock or customers…"
+                aria-label="AI chat message"
+              />
+              <button type="submit" className="btn-primary" aria-label="Ask AI chat" disabled={!q.trim() || pending > 0}>
+                Send
+              </button>
+            </form>
+          ) : (
+            <p className="muted ai-chat-hint">Typing your own questions needs AI chat to be switched on.</p>
+          )}
+        </div>
+      </section>
+      <div className="ai-tools">
+      <h2>More tools</h2>
       <details className="card ai-ui-advanced">
         <summary>Reports</summary>
         <div className="ai-ui-form">
-          <button onClick={generateReport} aria-label="Generate AI report">
+          <button onClick={() => void ask('Generate a report', generateReport)} aria-label="Generate AI report">
             Generate report
           </button>
-          <button onClick={exportReport} aria-label="Export AI report">
+          <button onClick={() => void ask('Export the report as CSV', exportReport)} aria-label="Export AI report">
             Export CSV
           </button>
           <input
@@ -716,7 +786,7 @@ export default function Page() {
             style={{ minWidth: 140 }}
           />
           <button
-            onClick={saveReportTemplate}
+            onClick={() => void ask('Save this report as a template', saveReportTemplate)}
             aria-label="Save AI report template"
             disabled={!tmplName.trim()}
           >
@@ -742,7 +812,7 @@ export default function Page() {
                 </option>
               ))}
           </select>
-          <button onClick={customerAssist} aria-label="Customer assist">
+          <button onClick={() => void ask('Tell me about my customers', customerAssist)} aria-label="Customer assist">
             Customer assist
           </button>
         </div>
@@ -784,7 +854,7 @@ export default function Page() {
               aria-label="AI analyze document file"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void analyzeDocument(f);
+                if (f) void ask(`Read this document: ${f.name}`, () => analyzeDocument(f));
                 e.target.value = '';
               }}
             />
@@ -876,7 +946,7 @@ export default function Page() {
           </select>
           <button
             type="button"
-            onClick={createDraftExpenseFromDoc}
+            onClick={() => void ask('Create a draft expense', createDraftExpenseFromDoc)}
             disabled={draftExpenseBusy || !lastDocExtract?.extracted?.amount}
             title="Creates a pending expense from the last Analyze document result (requires expenses:write)"
             aria-label="Create draft expense"
@@ -920,7 +990,7 @@ export default function Page() {
           </select>
           <button
             type="button"
-            onClick={createDraftPurchaseInvoiceFromDoc}
+            onClick={() => void ask('Create a draft purchase invoice', createDraftPurchaseInvoiceFromDoc)}
             disabled={draftPiBusy || !hasPoMatch}
             title="Creates a draft purchase invoice by copying lines from the selected matched PO (requires purchasing:write)"
             aria-label="Create draft purchase invoice"
@@ -933,14 +1003,14 @@ export default function Page() {
         <summary>{hotelOps ? 'Supply predictions' : restaurantOps ? 'Ingredient predictions' : 'Stock predictions'}</summary>
         <div className="ai-ui-form">
           <button
-            onClick={loadInventoryPredictions}
+            onClick={() => void ask(hotelOps ? 'Supply predictions' : restaurantOps ? 'Ingredient predictions' : 'Stock predictions', loadInventoryPredictions)}
             disabled={predBusy}
             aria-label={hotelOps ? 'Supply predictions' : restaurantOps ? 'Ingredient predictions' : 'Inventory predictions'}
           >
             {predBusy ? 'Loading predictions…' : (hotelOps ? 'Supply predictions' : restaurantOps ? 'Ingredient predictions' : 'Inventory predictions')}
           </button>
           <button
-            onClick={createDraftPrsFromPredictions}
+            onClick={() => void ask('Create draft purchase requests', createDraftPrsFromPredictions)}
             disabled={draftPrBusy}
             title="Creates draft purchase requests from at-risk prediction lines (requires purchasing:write)"
             aria-label="Create draft purchase requests from predictions"
@@ -1006,10 +1076,10 @@ export default function Page() {
             title="Analysis to date"
             aria-label="AI analysis to date"
           />
-          <button onClick={loadSalesAnalysis} aria-label="Sales analysis">
+          <button onClick={() => void ask('Sales analysis', loadSalesAnalysis)} aria-label="Sales analysis">
             Sales analysis
           </button>
-          <button onClick={loadExpenseAnalysis} aria-label="Expense analysis">
+          <button onClick={() => void ask('Expense analysis', loadExpenseAnalysis)} aria-label="Expense analysis">
             Expense analysis
           </button>
         </div>
@@ -1017,12 +1087,14 @@ export default function Page() {
       <details className="card ai-ui-advanced">
         <summary>Security alerts</summary>
         <div className="ai-ui-form">
-          <button aria-label="Load AI security alerts" onClick={loadSecurityAlerts}>Security alerts</button>
+          <button aria-label="Load AI security alerts" onClick={() => void ask('Show security alerts', loadSecurityAlerts)}>Security alerts</button>
         </div>
       </details>
         <p className="muted ai-ui-note">
           Every Monday at 07:00 (GMT) the owner and admins get these notes by email. Email digest to me sends you a copy now.
         </p>
+      </div>
+      </div>
     </div>
   );
 }

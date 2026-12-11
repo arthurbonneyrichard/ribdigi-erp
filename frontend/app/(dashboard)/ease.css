@@ -44,6 +44,8 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-gree
   .main .sales-tabrow > button{flex:0 0 auto;white-space:nowrap}
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .inv-ui-tabs:not(#_):not(#_){display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .inv-ui-tabs:not(#_):not(#_) > button{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .notif-chips:not(#_){display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .notif-chips > .notif-chip:not(#_){flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
 }
 
 /* ---------- Saved filters: the list and its button side by side ---------- */
@@ -57,4 +59,16 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .saved-filters > b
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select):not(#_){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important}
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select) > :not(select):not(#_){grid-column:1 / -1}
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select) > select:not(#_){width:100%!important;min-width:0!important;margin:0!important}
+}
+
+/* ---------- Phones: section tabs stay in one swipeable row ---------- */
+@media (max-width:640px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.erp-tabs,.company-tabs,.ms-tabs){display:flex!important;flex-wrap:nowrap!important;justify-content:flex-start!important;width:100%!important;max-width:100%!important;overflow-x:auto!important;scrollbar-width:none}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.erp-tabs,.company-tabs,.ms-tabs) > button{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
+}
+
+/* ---------- Phones: page descriptions show two lines; tap to read the rest ---------- */
+@media (max-width:640px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card .page-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card .page-sub:focus{-webkit-line-clamp:unset}
 }

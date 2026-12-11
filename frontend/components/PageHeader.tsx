@@ -100,7 +100,7 @@ export default function PageHeader({
       <div className="page-head-text">
         {kicker ? <p className={kickerClassName || 'page-kicker'}>{kicker}</p> : null}
         <h1 className={titleClassName}>{title}</h1>
-        {subtitle ? <p className={subtitleClassName || 'muted page-sub'}>{subtitle}</p> : null}
+        {subtitle ? <p className={subtitleClassName || 'muted page-sub'} tabIndex={0}>{subtitle}</p> : null}
         {children}
       </div>
       {actions ? <div className="page-head-actions">{actions}</div> : null}
