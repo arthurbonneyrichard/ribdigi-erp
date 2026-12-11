@@ -535,6 +535,7 @@ export default function SupportDeskPage() {
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Support Desk"
+        icon="phone"
         subtitle="Work company tickets here. A public reply goes to the company. A staff note stays on this desk."
         subtitleClassName="plat-sub"
       />

@@ -919,7 +919,9 @@ function MarketListSheet({
         po = (await api(`/purchasing/orders/${po.id}/amend`, { method: 'POST', body: JSON.stringify({ reason: 'Market day', due_date: day }) }))?.data || po;
       }
     } catch (err) {
-      setError(`The list was not saved: ${problem(err)}`);
+      const status = (err as { status?: number }).status;
+      const unsure = status === undefined || status >= 500;
+      setError(`${unsure ? 'Could not confirm that the list was saved' : 'The list was not saved'}: ${problem(err)}`);
       setBusy(false);
       return;
     }

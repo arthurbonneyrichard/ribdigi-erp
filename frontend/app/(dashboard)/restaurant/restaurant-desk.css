@@ -600,6 +600,16 @@
 .main .rdesk.rd-dayclose .rd-head-actions{flex-wrap:nowrap}
 .main .rdesk .rd-date-pick{width:170px;flex:0 0 auto;min-height:44px;border-radius:12px;border:2px solid var(--rd-line);background:var(--rd-panel);color:var(--rd-ink);padding:0 10px}
 .main .rdesk .rd-sheet-list li{grid-template-columns:minmax(0,1fr) auto 0 110px}
+@media(max-width:600px){
+  /* Phones: the role name and its head count on one line, what the role can do underneath. */
+  .main .rdesk .rd-roles li{grid-template-columns:minmax(0,1fr) auto}
+  .main .rdesk .rd-roles li > span:nth-child(1){grid-row:1;grid-column:1}
+  .main .rdesk .rd-roles li > strong{grid-row:1;grid-column:2}
+  .main .rdesk .rd-roles li > span:nth-child(1) strong{text-align:left}
+  .main .rdesk .rd-roles li > span:nth-child(2){grid-row:2;grid-column:1 / -1}
+  /* Phones: Print drops to its own line instead of running off the screen. */
+  .main .rdesk.rd-dayclose .rd-head-actions{flex-wrap:wrap;margin-left:0}
+}
 @media print{
   .main .rdesk .rd-noprint{display:none !important}
   .main .rdesk.rd-dayclose{background:#fff;padding:0}
@@ -1111,3 +1121,6 @@
   .main .rdesk .rd-tabs{max-width:100%;overflow-x:auto}
   .main .rdesk .rd-tabs button{flex:0 0 auto;white-space:nowrap}
 }
+/* Tap targets at least 24px tall. */
+.main .rdesk .rd-panel-head a{display:inline-flex;align-items:center;min-height:24px}
+.main .rdesk .rd-howto > summary{min-height:24px;line-height:24px}

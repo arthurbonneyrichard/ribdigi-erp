@@ -5,7 +5,7 @@ import { api, lastApiWriteAt, tenantHeaderValue } from './api';
 type Body = Awaited<ReturnType<typeof api>>;
 
 const store = new Map<string, { at: number; body: Body; tenant: string }>();
-const inflight = new Map<string, { started: number; run: Promise<Body> }>();
+const inflight = new Map<string, { started: number; run: Promise<Body>; quiet: boolean }>();
 
 /** Long enough to cover hover → click and tab switches. Any write through api() makes older entries stale,
  * so a list reloaded right after saving shows the new row. */
@@ -73,7 +73,9 @@ export function peekPrefetch(path: string): Body | null {
   return hit.body;
 }
 
-export async function prefetchGet(path: string, options?: { force?: boolean }): Promise<Body> {
+/** `quiet`: loading ahead of a click, so a failure is not the person's problem yet. */
+export async function prefetchGet(path: string, options?: { force?: boolean; quiet?: boolean }): Promise<Body> {
+  const quiet = Boolean(options?.quiet);
   const force = Boolean(options?.force);
   const tenant = activeTenant();
   const key = cacheKey(path, tenant);
@@ -82,14 +84,15 @@ export async function prefetchGet(path: string, options?: { force?: boolean }): 
     if (existing) return existing;
     const pending = inflight.get(key);
     // A load started before the latest write may not include it.
-    if (pending && pending.started > lastApiWriteAt()) return pending.run;
+    // A page that really needs this must not ride on a quiet load, or a failure would never be shown.
+    if (pending && pending.started > lastApiWriteAt() && (quiet || !pending.quiet)) return pending.run;
   } else {
     store.delete(key);
     inflight.delete(key);
   }
 
   const started = Date.now();
-  const run = api(path)
+  const run = api(path, quiet ? { errorDialog: false } : {})
     .then((body) => {
       if (activeTenant() !== tenant) return body;
       // Stamp with the start time: a write that lands while this loads makes it stale.
@@ -99,7 +102,7 @@ export async function prefetchGet(path: string, options?: { force?: boolean }): 
     .finally(() => {
       if (inflight.get(key)?.run === run) inflight.delete(key);
     });
-  inflight.set(key, { started, run });
+  inflight.set(key, { started, run, quiet });
   return run;
 }
 

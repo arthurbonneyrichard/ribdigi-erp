@@ -1,14 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '../lib/api';
+import { getPrefetched } from '../lib/prefetchCache';
+import { isCustomerCompany } from './PlatformUi';
 
 type Hit = { id: string; title: string; subtitle?: string; href: string };
 type Group = { key: string; label: string; items: Hit[] };
 
-/** Ctrl/Cmd+K search over products, customers, suppliers and invoices the user may see. */
-export default function GlobalSearch() {
+type Company = { id: string; slug?: string; company_name?: string; status?: string };
+
+/** The software owner has no stock or invoices to look through: they look for a company. */
+async function companyHits(term: string): Promise<Group[]> {
+  const res = await getPrefetched('/tenants');
+  const needle = term.toLowerCase();
+  const items = ((res.data || []) as Company[])
+    .filter(isCustomerCompany)
+    .filter((row) => `${row.company_name || ''} ${row.slug || ''}`.toLowerCase().includes(needle))
+    .slice(0, 8)
+    .map((row) => ({
+      id: row.id,
+      title: row.company_name || row.slug || row.id,
+      subtitle: [row.slug, row.status].filter(Boolean).join(' · '),
+      href: `/platform/tenants?q=${encodeURIComponent(row.slug || '')}`,
+    }));
+  return items.length ? [{ key: 'companies', label: 'Companies', items }] : [];
+}
+
+/** Ctrl/Cmd+K search over what the user may see. `platform` is the software owner console. */
+export default function GlobalSearch({ platform = false }: { platform?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -32,27 +53,50 @@ export default function GlobalSearch() {
   }, []);
 
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 0);
-    else {
+    if (!open) {
       setQ('');
       setGroups([]);
       setError('');
+      return;
     }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const t = setTimeout(() => inputRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(t);
+      opener?.focus();
+    };
   }, [open]);
+
+  function keepTabInside(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab') return;
+    const list = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input,button:not([disabled]),a[href]'));
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   const run = useCallback(async (term: string) => {
     const my = ++seq.current;
     setBusy(true);
     setError('');
     try {
-      const res = await api(`/search?q=${encodeURIComponent(term)}`);
-      if (my === seq.current) setGroups(res.data?.groups || []);
+      const found: Group[] = platform
+        ? await companyHits(term)
+        : (await api(`/search?q=${encodeURIComponent(term)}`)).data?.groups || [];
+      if (my === seq.current) setGroups(found);
     } catch (err: unknown) {
       if (my === seq.current) setError(err instanceof Error ? err.message : 'Search failed');
     } finally {
       if (my === seq.current) setBusy(false);
     }
-  }, []);
+  }, [platform]);
 
   useEffect(() => {
     const term = q.trim();
@@ -66,21 +110,21 @@ export default function GlobalSearch() {
 
   return (
     <>
-      <button type="button" className="logout-btn" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
-        <span className="logout-label">Search</span>
-        {/* Phones hide the word, so the button needs a picture of its own. */}
-        <span className="logout-ico" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" style={{ display: 'block' }}>
+      <button type="button" className="bell" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
+        <span className="bell-ico" aria-hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.8-3.8" />
+            <path d="m20 20-3.5-3.5" />
           </svg>
         </span>
+        <span className="bell-label">Search</span>
       </button>
       {open ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Search"
+          onKeyDown={keepTabInside}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: '10vh' }}
           onClick={() => setOpen(false)}
         >
@@ -89,7 +133,7 @@ export default function GlobalSearch() {
               ref={inputRef}
               value={q}
               maxLength={80}
-              placeholder="Search products, customers, suppliers, invoices"
+              placeholder={platform ? 'Search companies by name or slug' : 'Search products, customers, suppliers, invoices'}
               aria-label="Search everything"
               style={{ width: '100%' }}
               onChange={(e) => setQ(e.target.value)}
@@ -110,6 +154,10 @@ export default function GlobalSearch() {
                         style={{ width: '100%', display: 'flex', gap: 6, justifyContent: 'flex-start', alignItems: 'baseline', textAlign: 'left' }}
                         onClick={() => {
                           setOpen(false);
+                          if (platform) {
+                            const slug = new URL(it.href, window.location.origin).searchParams.get('q');
+                            window.dispatchEvent(new CustomEvent('ribdigi:company-search', { detail: slug }));
+                          }
                           router.push(it.href);
                         }}
                       >

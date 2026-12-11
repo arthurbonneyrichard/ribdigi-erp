@@ -36,6 +36,7 @@ import {
   happyPercent,
 } from '../../../../lib/restaurantOffline';
 import { printPaymentReceipt, requestReceiptPrint } from '../../../../lib/receiptPrint';
+import { dialogKeys } from '../../../../lib/dialogKeys';
 import './restaurant-till.css';
 
 const dishPhotos = new Map<string, string>();
@@ -548,7 +549,7 @@ function RestaurantTill() {
   }
 
   /** Create the order, or add the new dishes to the open one. Returns the saved order. */
-  async function saveOrder(paymentMethod?: Method): Promise<Row | null> {
+  async function saveOrder(paymentMethod?: Method, errorDialog?: 'sells-offline'): Promise<Row | null> {
     if (!current) {
       const problem = headerProblem();
       if (problem) {
@@ -562,6 +563,7 @@ function RestaurantTill() {
       }
       const res = await api('/restaurant/orders', {
         method: 'POST',
+        errorDialog,
         body: JSON.stringify({
           service_mode: mode,
           payment_method: paymentMethod || 'cash',
@@ -737,7 +739,7 @@ function RestaurantTill() {
     setBusy(true);
     setError('');
     try {
-      const saved = await saveOrder();
+      const saved = await saveOrder(undefined, 'sells-offline');
       if (!saved) return;
       const fresh = (await refreshOrder(saved.id)) || saved;
       setCurrent(fresh);
@@ -1368,7 +1370,7 @@ function RestaurantTill() {
       ) : null}
 
       {tablePicker ? (
-        <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Pick a table">
+        <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Pick a table">
           <div className="rtill-sheet-card wide">
             <div className="rtill-sheet-head">
               <h2>Pick a table</h2>
@@ -1413,11 +1415,11 @@ function RestaurantTill() {
       ) : null}
 
       {billsOpen ? (
-        <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Open bills">
+        <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Open bills">
           <div className="rtill-sheet-card wide">
             <div className="rtill-sheet-head">
               <h2>Open bills</h2>
-              <button type="button" className="rtill-link" onClick={() => setBillsOpen(false)}>
+              <button data-dialog-close type="button" className="rtill-link" onClick={() => setBillsOpen(false)}>
                 Close
               </button>
             </div>
@@ -1458,11 +1460,11 @@ function RestaurantTill() {
       ) : null}
 
       {paying ? (
-        <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Take payment">
+        <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Take payment">
           <div className="rtill-sheet-card">
             <div className="rtill-sheet-head">
               <h2>Bill {paying.order_number}</h2>
-              <button type="button" className="rtill-link" onClick={() => setPaying(null)}>
+              <button data-dialog-close type="button" className="rtill-link" onClick={() => setPaying(null)}>
                 Change order
               </button>
             </div>
@@ -1742,7 +1744,7 @@ function RestaurantTill() {
       ) : null}
 
       {done ? (
-        <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Payment taken">
+        <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Payment taken">
           <div className="rtill-sheet-card rtill-done">
             <div className="rtill-done-tick" aria-hidden>
               ✓
@@ -1814,11 +1816,11 @@ function LineEditor({
   }
 
   return (
-    <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label={`Extras for ${line.name}`}>
+    <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label={`Extras for ${line.name}`}>
       <div className="rtill-sheet-card">
         <div className="rtill-sheet-head">
           <h2>{line.name}</h2>
-          <button type="button" className="rtill-link" onClick={onCancel}>
+          <button data-dialog-close type="button" className="rtill-link" onClick={onCancel}>
             Cancel
           </button>
         </div>
@@ -1946,7 +1948,7 @@ function ShiftSheet({
   if (closed) {
     const diff = Number(closed.variance || 0);
     return (
-      <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Shift closed">
+      <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Shift closed">
         <div className="rtill-sheet-card rtill-done">
           <div className="rtill-done-tick" aria-hidden>
             ✓
@@ -1975,7 +1977,7 @@ function ShiftSheet({
           <div className={`rtill-variance ${diff === 0 ? 'even' : diff > 0 ? 'over' : 'short'}`}>
             {diff === 0 ? 'The drawer is exact' : diff > 0 ? `Over by ${money(diff)}` : `Short by ${money(-diff)}`}
           </div>
-          <button type="button" className="rtill-pay big" onClick={onClose}>
+          <button data-dialog-close type="button" className="rtill-pay big" onClick={onClose}>
             Done
           </button>
         </div>
@@ -1984,11 +1986,11 @@ function ShiftSheet({
   }
 
   return (
-    <div className="rtill-sheet" role="dialog" aria-modal="true" aria-label="Till shift">
+    <div className="rtill-sheet" role="dialog" ref={dialogKeys} aria-modal="true" aria-label="Till shift">
       <div className="rtill-sheet-card">
         <div className="rtill-sheet-head">
           <h2>{shift ? `Shift ${shift.shift_number}` : 'Open your shift'}</h2>
-          <button type="button" className="rtill-link" onClick={onClose}>
+          <button data-dialog-close type="button" className="rtill-link" onClick={onClose}>
             Close
           </button>
         </div>

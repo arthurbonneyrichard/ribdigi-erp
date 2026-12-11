@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { reachable } from '../lib/dialogKeys';
 
 type FormModalProps = {
   title: string;
@@ -15,9 +16,6 @@ type FormModalProps = {
   closeLabel?: string;
   closeAriaLabel?: string;
 };
-
-const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 export default function FormModal({
   title,
@@ -61,26 +59,28 @@ export default function FormModal({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const panel = panelRef.current;
-    const nodes = panel ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)) : [];
+    const nodes = panel ? reachable(panel) : [];
     (nodes.find((el) => el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') || nodes[0])?.focus();
 
     function onKey(e: KeyboardEvent) {
+      const open = document.querySelectorAll('[data-form-modal]');
+      if (open.length && open[open.length - 1] !== panel) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         requestClose();
         return;
       }
       if (e.key !== 'Tab' || !panel) return;
-      const list = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => !el.hasAttribute('disabled') && el.tabIndex !== -1,
-      );
+      const list = reachable(panel);
       if (!list.length) return;
       const first = list[0];
       const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      // A click on blank space or a button that disables itself leaves focus on the page body.
+      const lost = document.activeElement === document.body;
+      if (e.shiftKey && (lost || document.activeElement === first)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (lost || document.activeElement === last)) {
         e.preventDefault();
         first.focus();
       }
@@ -109,6 +109,7 @@ export default function FormModal({
         ref={panelRef}
         className="erp-modal"
         role="dialog"
+        data-form-modal
         aria-modal="true"
         aria-labelledby={titleId}
       >

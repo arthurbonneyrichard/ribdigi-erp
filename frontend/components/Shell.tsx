@@ -49,6 +49,7 @@ import { dispatchDrawerKick, requestPosReturnPanel, requestPosShiftPanel, subscr
 import { PosOfflineTopSlot } from '../lib/posOfflineSlot';
 import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
+import { onLeanLink } from '../lib/slowLink';
 import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
 import ThemeMenu from './ThemeMenu';
 import GlobalSearch from './GlobalSearch';
@@ -82,6 +83,7 @@ import {
   navItemVisibleForRole,
   PEOPLE_NAV_ITEMS,
   platformNavItemsForRole,
+  platformNavSections,
   unauthorizedNavRedirect,
   type NavGroup,
   type NavItem,
@@ -1323,6 +1325,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [countDrawerOnSignOut, setCountDrawerOnSignOut] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
   const [navCompact, setNavCompact] = useState(false);
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -1476,7 +1487,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           return;
         }
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
           return;
         }
         const status = (err as { status?: number }).status;
@@ -1749,7 +1760,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* grant expires on its own; queued sales are never cleared on logout */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort; clear client session regardless */
     }
@@ -1875,9 +1886,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authReady) return;
     let active = true;
-    async function load() {
+    async function load(force: boolean) {
       try {
-        const meRes = await getMe({ force: true });
+        const meRes = await getMe({ force });
         let unreadCount = 0;
         try {
           const countRes = await api('/notifications/unread-count');
@@ -1916,12 +1927,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (enrollmentRequired(err)) return;
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
         }
       }
     }
-    load();
-    const id = setInterval(load, 30000);
+    // The sign-in check has only just read the account, so the first pass reuses that answer.
+    load(false);
+    const id = setInterval(() => load(true), 30000);
     return () => {
       active = false;
       clearInterval(id);
@@ -2011,7 +2023,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       setIdleWarn(false);
     } catch (err) {
       if (isConfirmedAuthExpiry(err)) {
-        clearSessionAndRedirect();
+        clearSessionAndRedirect('session_expired');
         return;
       }
       setIdleWarn(false);
@@ -2027,11 +2039,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* sign-out still proceeds */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort */
     }
-    clearSessionAndRedirect();
+    clearSessionAndRedirect('idle');
   }
 
   // BR-19.3: opening an already-idle session returns to login. Use does not reset that clock.
@@ -2221,8 +2233,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     : undefined;
 
   // Warm visible route JS as soon as the sidebar is up, then likely desk APIs.
+  // Not on data saver, 2G or 3G: there a screen is loaded when the person reaches for it.
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || onLeanLink()) return;
     try {
       router.prefetch('/dashboard');
     } catch {
@@ -2256,7 +2269,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* ignore */
     }
     if (locksForHref(href, lockedFeatures).length) return;
-    for (const path of prefetchPathsForHref(href)) void prefetchGet(path);
+    for (const path of prefetchPathsForHref(href)) void prefetchGet(path, { quiet: true }).catch(() => undefined);
   }
 
   if (!authReady) {
@@ -2270,6 +2283,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer' && !isCrmStaffRole(role)}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside
         id="app-sidebar"
         className="side"
@@ -2309,7 +2323,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           aria-label={isPlatformOwner ? 'Platform navigation' : 'Tenant navigation'}
           data-industry={isPlatformOwner ? 'platform' : normalizeIndustry(industry) || ''}
         >
-          {(isHouseStaff ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
+          {(isPlatformOwner ? platformNavSections(visible) : isHouseStaff ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
             const links = group.items.map(([n, h, module]) => {
               const active = isNavActive(pathname || '', h, visible, navSearch, navHash);
               const label =
@@ -2321,6 +2335,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={h}
                   href={h}
+                  prefetch={onLeanLink() ? false : undefined}
                   className={active ? 'active' : undefined}
                   aria-current={active ? 'page' : undefined}
                   title={label}
@@ -2365,6 +2380,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <span className="nav-group-title">{group.label}</span>
                   </div>
                   <div className="nav-group-items">{links}</div>
+                </div>
+              );
+            }
+            if (isPlatformOwner) {
+              return (
+                <div key={group.id} className="nav-section">
+                  <p className="nav-section-title">{group.label}</p>
+                  {links}
                 </div>
               );
             }
@@ -2419,6 +2442,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       />
       <div className="side-backdrop" onClick={() => setMenuOpen(false)} aria-hidden />
       <main
+        id="main-content"
+        tabIndex={-1}
         className="main"
         // Retail screens (not the till, which has its own design) get the modern card look.
         data-look={
@@ -2485,7 +2510,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            {!tillOnly && !kiosk && !isCrmStaffRole(role) ? <GlobalSearch /> : null}
+            {!tillOnly && !kiosk && !isCrmStaffRole(role) ? <GlobalSearch platform={isPlatformOwner} /> : null}
             <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">
