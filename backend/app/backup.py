@@ -21,6 +21,7 @@ from fastapi import HTTPException
 
 from app.honesty import money_json, optional_honest_narrative
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -629,8 +630,14 @@ async def get_or_create_settings(db: AsyncSession, tenant_id: str) -> m.BackupSe
         retention_count=settings.BACKUP_RETENTION_COUNT,
         hour_utc=2,
     )
-    db.add(row)
-    await db.flush()
+    # The backup screen asks more than once, so another request may have just saved the settings.
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        return (
+            await db.execute(select(m.BackupSettings).where(m.BackupSettings.tenant_id == tenant_id))
+        ).scalar_one()
     return row
 
 

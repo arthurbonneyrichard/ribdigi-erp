@@ -100,8 +100,15 @@ async def ensure_menu(db: AsyncSession, tenant: m.Tenant) -> m.RestaurantMenuSet
     if row is not None:
         return row
     row = m.RestaurantMenuSettings(tenant_id=tenant.id, public_token=_new_token(), updated_at=_now())
-    db.add(row)
-    await db.flush()
+    # The menu screen asks more than once, so another request may be making the menu right now.
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        existing = await _settings_row(db, tenant.id)
+        if existing is None:
+            raise
+        return existing
     sections: dict[str, m.RestaurantMenuCategory] = {}
     dishes = sorted(await _sellable_dishes(db, tenant), key=lambda p: (_section_for(p).casefold(), p.name.casefold()))
     for position, product in enumerate(dishes[:MAX_ITEMS]):
