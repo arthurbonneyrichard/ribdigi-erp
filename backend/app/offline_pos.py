@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -400,6 +401,7 @@ async def _upsert_device(
     label: str | None,
     app_version: str | None,
     pending_queue_count: int | None,
+    retried: bool = False,
 ) -> m.PosDevice:
     now = _utcnow()
     row = (
@@ -431,7 +433,25 @@ async def _upsert_device(
             created_at=now,
             updated_at=now,
         )
-        db.add(row)
+        # A till asks more than once when it first opens, so another request can register this
+        # device between the look above and this save. Then take the update path instead.
+        try:
+            async with db.begin_nested():
+                db.add(row)
+        except IntegrityError:
+            if retried:
+                raise
+            return await _upsert_device(
+                db,
+                tenant_id=tenant_id,
+                device_id=device_id,
+                user_id=user_id,
+                store_id=store_id,
+                label=label,
+                app_version=app_version,
+                pending_queue_count=pending_queue_count,
+                retried=True,
+            )
     else:
         if label is not None:
             row.label = label
