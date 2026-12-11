@@ -1,0 +1,32 @@
+/* Error pop-ups sit above every form dialog and drawer. */
+.errc-root{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:12px;background:#001A0Eb3}
+.errc-dialog{width:min(460px,100%);max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden;
+  background:var(--white,#fff);color:var(--ink,#10211B);border-radius:14px;box-shadow:0 18px 48px #001A0E66;border-top:6px solid var(--errc,#B42318)}
+.errc-dialog.is-critical,.errc-dialog.is-error{--errc:#B42318}
+.errc-dialog.is-warning{--errc:#B54708}
+.errc-dialog.is-info{--errc:#175CD3}
+.errc-dialog.is-success{--errc:#2F7A0C}
+.errc-head{display:flex;gap:12px;align-items:center;padding:14px 16px 4px}
+.errc-head h2{margin:0;font-size:17px;line-height:1.25}
+.errc-icon{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--errc);color:#fff;font-weight:800;font-size:18px}
+.errc-op{margin:2px 0 0;font-size:12px;opacity:.75}
+.errc-body{padding:4px 16px 8px;overflow-y:auto;font-size:14px;line-height:1.45}
+.errc-body p{margin:8px 0}
+.errc-saved{font-weight:700;color:var(--errc)}
+.errc-ref{font-size:12px;opacity:.7;overflow-wrap:anywhere}
+.errc-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 16px 14px}
+.errc-foot button{min-height:42px;padding:0 18px;border-radius:8px;border:1px solid var(--line,#D4E5C4);background:transparent;color:inherit;font-weight:700;cursor:pointer}
+.errc-foot button.errc-primary{background:#003D1F;border-color:#003D1F;color:#fff}
+.errc-banners{position:fixed;left:8px;right:8px;bottom:8px;z-index:190;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.errc-banner,.errc-toast{pointer-events:auto;display:flex;align-items:center;gap:10px;justify-content:space-between;
+  padding:10px 12px;border-radius:10px;font-size:13px;background:#FFF4E5;color:#10211B;border-left:5px solid #B54708;box-shadow:0 6px 20px #001A0E33}
+.errc-banner.is-critical,.errc-banner.is-error{background:#FEECEB;border-left-color:#B42318}
+.errc-banner button,.errc-toast button{flex:0 0 auto;min-height:34px;padding:0 12px;border-radius:7px;border:1px solid #10211B40;background:#fff;color:#10211B;font-weight:700;cursor:pointer}
+.errc-toasts{position:fixed;top:12px;right:12px;left:auto;z-index:195;width:min(380px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px}
+.errc-toast.is-success{background:#EDF7E6;border-left-color:#2F7A0C}
+.errc-toast.is-info{background:#EAF2FF;border-left-color:#175CD3}
+[data-theme="dark"] .errc-dialog{background:#0F1F17;color:#EAF3E4}
+[data-theme="dark"] .errc-saved{color:inherit}
+[data-theme="dark"] .errc-foot button.errc-primary{background:#4AB012;border-color:#4AB012;color:#10211B}
+@media print{.errc-root,.errc-banners,.errc-toasts{display:none}}

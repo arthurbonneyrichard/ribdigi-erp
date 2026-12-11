@@ -107,6 +107,7 @@ export default function PlatformPrivacyPage() {
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Privacy requests"
+        icon="check"
         subtitle="Requests to delete a person's account or a whole company. Check who is asking, refuse with a reason, or approve."
         subtitleClassName="plat-sub"
       />

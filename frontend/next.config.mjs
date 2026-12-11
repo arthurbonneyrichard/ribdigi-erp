@@ -37,6 +37,9 @@ const nextConfig = {
     ];
     return [
       { source: '/:path*', headers: base },
+      // Self-hosted fonts and brand art change only when the build does: cache hard in the browser/CDN.
+      { source: '/fonts/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      { source: '/brand/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
       { source: '/((?!book|order|stay|storefront|shop).*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
     ];
   },

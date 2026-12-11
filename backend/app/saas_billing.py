@@ -7,6 +7,7 @@ consent and the gateway has returned a reusable authorization reference.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 from dataclasses import dataclass
@@ -897,7 +898,9 @@ async def start_checkout(db: AsyncSession, tenant: m.Tenant, *, plan_code: str, 
     email = await _tenant_email(db, tenant)
     # A fresh suffix each time: Paystack refuses a reference it has already seen.
     reference = f"checkout:{account.id}:{plan.id}:{secrets.token_hex(4)}"
-    result = gateway.checkout(
+    # The gateway client is synchronous (up to 20 s on a slow provider): keep it off the event loop.
+    result = await asyncio.to_thread(
+        gateway.checkout,
         email=email,
         amount_minor=minor_units(charge.gross),
         currency=charge.currency,
@@ -1269,7 +1272,8 @@ async def charge_invoice(
     except IntegrityError:
         return "skipped"
     gateway = await current_gateway(db)
-    result = gateway.charge(
+    result = await asyncio.to_thread(
+        gateway.charge,
         authorization_ref=account.gateway_authorization_ref or "",
         amount_minor=minor_units(money(invoice.amount)),
         currency=invoice.currency,

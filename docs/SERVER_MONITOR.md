@@ -12,7 +12,7 @@ Platform → **Server health** (`/platform/monitor`) shows the VPS that runs Rib
 | Redis | reply time, memory, clients |
 | Workers | Celery workers answering a ping; when the scheduler last ran the monitor job |
 | Backups | last finished backup, failures in 24 h |
-| Public site | the `MONITOR_PUBLIC_URL` (or `FRONTEND_URL`) answers; TLS certificate days left |
+| Public site | the `MONITOR_PUBLIC_URL` (or `FRONTEND_URL`) and its `/api/v1/health` both answer 2xx or 3xx (a proxy 404 is down), tried twice; TLS certificate days left |
 
 Request speed is measured inside each API worker, so with several uvicorn workers the page shows the worker that answered.
 
@@ -22,7 +22,7 @@ The Celery job `sample_server_health` records one reading a minute (Redis list `
 
 ## Alerts
 
-A check that turns **critical** notifies platform staff (category `server_health`: in-app and email by default; each person can change it under Notifications). It repeats at most once per `MONITOR_ALERT_COOLDOWN_MINUTES` and sends a "recovered" note when it clears. **Send test alert** on the Alerts tab proves delivery.
+A check that turns **critical** notifies platform staff (category `server_health`: in-app and email by default; each person can change it under Notifications). It repeats at most once per `MONITOR_ALERT_COOLDOWN_MINUTES` and sends a "recovered" note when it clears. Background workers alert only when two readings in a row fail, because a single ping is often missed. **Send test alert** on the Alerts tab proves delivery.
 
 | Setting | Default |
 |---|---|

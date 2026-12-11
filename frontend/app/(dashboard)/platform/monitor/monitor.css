@@ -276,3 +276,5 @@
   .mon-seg{align-self:stretch}
   .mon-chart-stats{display:none}
 }
+/* White figures need a deeper red than the status mark to stay readable. */
+.mon-seg-count{background:#B4363B}

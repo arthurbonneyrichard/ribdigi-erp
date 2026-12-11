@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -181,6 +183,19 @@ async def apply_signed_webhook(
             detail="Webhook must include event_id, reference, amount, and currency",
         )
 
+    invoice_pay = (
+        await db.execute(
+            select(m.PortalInvoicePayment)
+            .where(m.PortalInvoicePayment.tenant_id == tenant.id, m.PortalInvoicePayment.reference == reference)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if invoice_pay is not None:
+        return await _apply_invoice_payment(
+            db, tenant=tenant, gateway=row, pay=invoice_pay, event_id=event_id, amount=amount,
+            currency=currency, body=body,
+        )
+
     existing = (
         await db.execute(
             select(m.EcommercePaymentEvent).where(
@@ -233,3 +248,118 @@ async def apply_signed_webhook(
         payment_reference=reference,
     )
     return {"idempotent": False, "paid": True, "order_id": order.id, "order_number": order.order_number}
+
+
+async def start_invoice_payment(
+    db: AsyncSession, *, tenant: m.Tenant, shopper: m.EcommerceShopper, invoice_id: str, frontend_url: str
+) -> dict[str, Any]:
+    """Begin paying the full balance of one invoice of the customer staff linked to this shopper."""
+    from app.sales import SALES_INVOICE_OPEN
+
+    if not shopper.portal_party_id:
+        raise HTTPException(status_code=403, detail="Your account is not linked to a customer account.")
+    invoice = (
+        await db.execute(
+            select(m.SalesInvoice).where(
+                m.SalesInvoice.id == invoice_id,
+                m.SalesInvoice.tenant_id == tenant.id,
+                m.SalesInvoice.customer_id == shopper.portal_party_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if invoice.status not in SALES_INVOICE_OPEN:
+        raise HTTPException(status_code=409, detail=f"This invoice cannot be paid (status {invoice.status}).")
+    due = round(money_json(invoice.total_amount) - money_json(invoice.paid_amount or 0), 2)
+    if due <= 0:
+        raise HTTPException(status_code=409, detail="This invoice has nothing left to pay.")
+    gateway = await get_gateway(db, tenant.id)
+    reference = f"inv_{uuid.uuid4().hex[:24]}"
+    db.add(
+        m.PortalInvoicePayment(
+            tenant_id=tenant.id, shopper_id=shopper.id, invoice_id=invoice.id, reference=reference,
+            amount=due, currency=(invoice.currency or tenant.currency or "GHS").upper(), status="pending",
+        )
+    )
+    await db.flush()
+    base = (frontend_url or "").rstrip("/")
+    return {
+        "provider": gateway.provider if gateway else "mock",
+        "mode": gateway.mode if gateway else "test",
+        "reference": reference,
+        "amount": due,
+        "currency": (invoice.currency or tenant.currency or "GHS").upper(),
+        "checkout_url": f"{base}/storefront/account?ref={reference}",
+        "paid": False,
+        "message": "Complete payment at the processor. The return page does not mark the invoice paid.",
+    }
+
+
+async def _apply_invoice_payment(
+    db: AsyncSession, *, tenant, gateway, pay: m.PortalInvoicePayment, event_id: str, amount, currency: str, body: bytes
+) -> dict[str, Any]:
+    from app import notifications as notifications_svc
+    from app.sales import record_customer_payment
+
+    # Two deliveries for one payment must queue here, or the loser would mark a paid row "void".
+    await db.refresh(pay, with_for_update=True)
+    seen = (
+        await db.execute(
+            select(m.EcommercePaymentEvent).where(
+                m.EcommercePaymentEvent.tenant_id == tenant.id,
+                m.EcommercePaymentEvent.provider == gateway.provider,
+                m.EcommercePaymentEvent.event_id == event_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if seen is not None or pay.status != "pending":
+        return {"idempotent": True, "paid": pay.status == "paid", "order_id": None, "invoice_id": pay.invoice_id}
+    if money_json(amount) + 1e-9 < money_json(pay.amount):
+        raise HTTPException(status_code=400, detail="Webhook amount does not cover the invoice payment")
+    if currency != (pay.currency or "").upper():
+        raise HTTPException(status_code=400, detail="Webhook currency does not match the invoice")
+    db.add(
+        m.EcommercePaymentEvent(
+            tenant_id=tenant.id, provider=gateway.provider, event_id=event_id, order_id=None,
+            payload_digest=hashlib.sha256(body).hexdigest(),
+        )
+    )
+    await db.flush()
+    invoice = await db.get(m.SalesInvoice, pay.invoice_id)
+    staff_id = (
+        await db.execute(
+            select(m.User.id).where(
+                m.User.tenant_id == tenant.id, m.User.role == "company_admin", m.User.is_active.is_(True)
+            )
+        )
+    ).scalars().first() or "system"
+    try:
+        await record_customer_payment(
+            db, tenant_id=tenant.id, user_id=staff_id, customer_id=invoice.customer_id, amount=money_json(pay.amount),
+            sales_invoice_id=invoice.id, payment_method="card" if gateway.provider != "flutterwave" else "mobile_money",
+            reference=pay.reference, notes="Customer portal online payment",
+        )
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        pay.status = "void"  # invoice was settled another way meanwhile; staff must refund the gateway charge
+        await db.flush()
+        await notifications_svc.create_notification(
+            db,
+            tenant_id=tenant.id,
+            category="system",
+            title="Refund needed: online invoice payment",
+            message=(
+                f"{pay.currency} {money_json(pay.amount):.2f} was taken online (reference {pay.reference}) for invoice "
+                f"{invoice.invoice_number}, which could not accept it. Refund it at your payment provider."
+            )[:500],
+            roles=["company_admin", "super_admin", "accountant"],
+            entity_type="sales_invoice",
+            entity_id=invoice.id,
+        )
+        return {"idempotent": False, "paid": False, "order_id": None, "invoice_id": pay.invoice_id, "needs_refund": True}
+    pay.status = "paid"
+    pay.paid_at = datetime.utcnow()
+    await db.flush()
+    return {"idempotent": False, "paid": True, "order_id": None, "invoice_id": pay.invoice_id}
