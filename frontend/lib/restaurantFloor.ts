@@ -113,3 +113,37 @@ export function defaultFloorSpot(index: number, count: number) {
   const y = rows <= 3 ? (cols === 3 ? 8 : 4) + row * 32 : 4 + Math.floor((row * 84) / (rows - 1));
   return { x, y: Math.min(88, y) };
 }
+
+export type FloorBox = { l: number; t: number; w: number; h: number };
+
+/** A table dropped on top of another moves to the nearest free spot. Positions are percentages of the floor; boxes are pixels. */
+export function clearFloorSpot(
+  want: { x: number; y: number },
+  size: { w: number; h: number },
+  floor: { w: number; h: number; maxX: number; maxY: number },
+  others: FloorBox[],
+): { x: number; y: number } {
+  const gap = 6;
+  const hits = (x: number, y: number) => {
+    const l = (x * floor.w) / 100;
+    const t = (y * floor.h) / 100;
+    return others.some((o) => l < o.l + o.w + gap && l + size.w + gap > o.l && t < o.t + o.h + gap && t + size.h + gap > o.t);
+  };
+  if (!hits(want.x, want.y)) return want;
+  for (let r = 1; r <= 100; r += 1) {
+    let best: { x: number; y: number } | null = null;
+    let bestDist = Infinity;
+    for (let dx = -r; dx <= r; dx += 1) {
+      for (let dy = -r; dy <= r; dy += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = want.x + dx;
+        const y = want.y + dy;
+        if (x < 0 || y < 0 || x > floor.maxX || y > floor.maxY || hits(x, y)) continue;
+        const dist = dx * dx + dy * dy;
+        if (dist < bestDist) { best = { x, y }; bestDist = dist; }
+      }
+    }
+    if (best) return best;
+  }
+  return want;
+}

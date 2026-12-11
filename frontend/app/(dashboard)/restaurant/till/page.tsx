@@ -1065,7 +1065,7 @@ function RestaurantTill() {
           ) : null}
           <button
             type="button"
-            className={`rtill-shift-btn${shift ? ' on' : ''}`}
+            className={`rtill-shift-btn${shift ? ' on' : ' off'}`}
             aria-label={shift ? 'Till shift and cash drawer' : 'Open till shift'}
             onClick={() => setShiftOpen(true)}
           >
