@@ -690,6 +690,15 @@ export default function Page() {
     }
   }
 
+  // On a phone the tabs are one swipeable row: bring the open one into sight.
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>('.company-tabs > .on');
+    const row = on?.parentElement;
+    if (on && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+    }
+  }, [tab, Boolean(tenant)]);
+
   if (!tenant) {
     return (
       <>

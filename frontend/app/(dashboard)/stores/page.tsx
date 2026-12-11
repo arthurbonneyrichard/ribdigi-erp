@@ -943,6 +943,15 @@ export default function Page() {
     Boolean(entitlement?.unlimited) ||
     ((entitlement?.stores_remaining ?? 0) > 0 && !entitlement?.over_entitlement);
 
+  // On a phone the tabs are one swipeable row: bring the open one into sight.
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>('.ms-tabs > .on');
+    const row = on?.parentElement;
+    if (on && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+    }
+  }, [msTab, hotelHome]);
+
   if (hotelHome !== false) {
     return <p className="muted">{hotelHome ? 'Opening dashboard…' : 'Checking account…'}</p>;
   }

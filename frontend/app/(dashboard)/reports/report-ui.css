@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.report-ui-page .reports-pick {
+  display: none;
+}
+
 .report-ui-page .list-table-wrap {
   overflow: auto;
   max-width: 100%;
@@ -14,6 +18,27 @@
   .report-ui-page .reports-layout {
     display: flex;
     flex-direction: column;
+  }
+
+  .report-ui-page .reports-pick {
+    display: grid;
+    gap: 4px;
+    order: -2;
+    font-weight: 700;
+  }
+
+  .report-ui-page .reports-pick select {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .report-ui-page .reports-layout > .reports-nav.reports-nav {
+    display: none !important;
+  }
+
+  .report-ui-page .reports-layout > * {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .report-ui-page .reports-main {
