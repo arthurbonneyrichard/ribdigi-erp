@@ -330,7 +330,6 @@ async def list_visits(db: AsyncSession, tenant_id: str, *, day: date, user_id: s
 
 async def coverage(db: AsyncSession, tenant_id: str, day: date) -> dict:
     """Per rep: visits, orders, strike rate, time in the market, flags; per route: planned outlets missed."""
-    zone = await _zone(db, tenant_id)
     visits = await list_visits(db, tenant_id, day=day, user_id=None)
     by_rep: dict[str, dict] = {}
     for v in visits:

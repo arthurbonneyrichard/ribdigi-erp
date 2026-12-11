@@ -20,7 +20,6 @@ from app.reports import (
     _amount_base,
     _tx_base,
     apply_store_scope,
-    apply_store_scope_or_unassigned,
     linked_sales_invoice_id,
     pos_counts_with_invoice,
 )

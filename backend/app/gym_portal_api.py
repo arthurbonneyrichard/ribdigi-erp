@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header
@@ -12,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import gym as base
 from app import gym_fitness_api as fit_api
 from app import gym_nutrition_api as nut_api
-from app import gym_fitness, gym_nutrition
+from app import gym_fitness
 from app import gym_facilities as fac_svc
 from app import gym_facilities_api as fac_api
 from app import gym_portal as svc

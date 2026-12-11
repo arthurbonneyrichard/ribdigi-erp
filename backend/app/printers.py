@@ -18,8 +18,6 @@ import socket
 from datetime import datetime, timedelta
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, or_, select
@@ -30,6 +28,8 @@ from sqlalchemy.orm.attributes import flag_modified
 from app import models as m
 from app.honesty import require_honest_narrative
 from app.security import hash_token
+
+logger = logging.getLogger(__name__)
 
 PURPOSES = frozenset({"customer_receipt", "invoice", "kitchen", "bar", "barcode"})
 GENERAL_PURPOSES = frozenset({"customer_receipt", "invoice", "barcode"})

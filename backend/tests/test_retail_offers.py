@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app import models as m
 from app.retail_offers import work_out
 from tests.conftest import auth_headers, set_tenant_industry
 

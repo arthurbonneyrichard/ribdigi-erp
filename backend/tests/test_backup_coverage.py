@@ -76,7 +76,7 @@ def test_a_required_stripped_column_has_a_way_back():
 async def test_lost_sales_records_come_back(client, seeded, db_session):
     ac, seed = client
     code = pyotp.TOTP(seed["super_totp_secret"]).now()
-    h = await auth_headers(ac, email="super@alpha.example.com", tenant_slug="alpha", totp_code=code)
+    await auth_headers(ac, email="super@alpha.example.com", tenant_slug="alpha", totp_code=code)
     tenant_id = seed["t1"].id
     group = m.CustomerGroup(tenant_id=tenant_id, name="Trade", code="TRD", discount_percent=5)
     branch = m.Branch(tenant_id=tenant_id, name="Tema", code="TMA")

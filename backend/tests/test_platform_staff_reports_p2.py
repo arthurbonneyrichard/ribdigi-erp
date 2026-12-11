@@ -61,7 +61,7 @@ async def test_platform_staff_create_and_reports(client, db_session):
     assert "super@alpha.example.com" in emails
 
     # Tenant /users cannot mint platform roles
-    mgr = await auth_headers(ac, email="mgr@alpha.example.com", tenant_slug="alpha")
+    await auth_headers(ac, email="mgr@alpha.example.com", tenant_slug="alpha")
     # mgr lacks users:write typically - use admin
     admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
     blocked = await ac.post(

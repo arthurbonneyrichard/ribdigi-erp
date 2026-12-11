@@ -92,8 +92,8 @@ async def _bom_lines(db, tenant_id: str, bom_id: str) -> list[m.FmcgBomLine]:
 async def _present_bom(db, bom: m.FmcgBom) -> dict:
     product = await db.get(m.Product, bom.product_id)
     lines = await _bom_lines(db, bom.tenant_id, bom.id)
-    comps = {p.id: p for p in (await db.execute(select(m.Product).where(m.Product.id.in_({l.component_id for l in lines} or {""})))).scalars().all()}
-    standard = sum(float(l.quantity) * (1 + float(l.wastage_pct or 0) / 100) * float(comps[l.component_id].cost_price or 0) for l in lines)
+    comps = {p.id: p for p in (await db.execute(select(m.Product).where(m.Product.id.in_({ln.component_id for ln in lines} or {""})))).scalars().all()}
+    standard = sum(float(ln.quantity) * (1 + float(ln.wastage_pct or 0) / 100) * float(comps[ln.component_id].cost_price or 0) for ln in lines)
     used = (await db.execute(select(m.FmcgProductionOrder.id).where(
         m.FmcgProductionOrder.bom_id == bom.id, m.FmcgProductionOrder.status != "cancelled").limit(1))).first() is not None
     return {
@@ -101,8 +101,8 @@ async def _present_bom(db, bom: m.FmcgBom) -> dict:
         "output_qty": _q(bom.output_qty), "shelf_life_days": bom.shelf_life_days, "is_active": bom.is_active, "in_use": used,
         "standard_material_cost": money_json(round(standard, 2)),
         "standard_unit_cost": round(standard / float(bom.output_qty), 4) if float(bom.output_qty) else None,
-        "lines": [{"id": l.id, "component_id": l.component_id, "component": comps[l.component_id].name, "quantity": money_json(l.quantity),
-                   "wastage_pct": money_json(l.wastage_pct), "unit_cost": money_json(comps[l.component_id].cost_price)} for l in lines],
+        "lines": [{"id": ln.id, "component_id": ln.component_id, "component": comps[ln.component_id].name, "quantity": money_json(ln.quantity),
+                   "wastage_pct": money_json(ln.wastage_pct), "unit_cost": money_json(comps[ln.component_id].cost_price)} for ln in lines],
     }
 
 
@@ -110,26 +110,26 @@ def _check_lines(product_id: str, lines: list[dict]) -> None:
     if not lines:
         raise HTTPException(status_code=422, detail="A recipe needs at least one material")
     seen = set()
-    for l in lines:
-        if l["component_id"] == product_id:
+    for ln in lines:
+        if ln["component_id"] == product_id:
             raise HTTPException(status_code=422, detail="A product cannot be a material of itself")
-        if l["component_id"] in seen:
+        if ln["component_id"] in seen:
             raise HTTPException(status_code=422, detail="Each material can be listed once")
-        seen.add(l["component_id"])
+        seen.add(ln["component_id"])
 
 
 async def create_bom(db, *, tenant_id: str, user_id, product_id: str, name: str, output_qty: float, shelf_life_days: int | None, lines: list[dict]) -> dict:
     await require_enabled(db, tenant_id)
     await _product(db, tenant_id, product_id)
     _check_lines(product_id, lines)
-    for l in lines:
-        await _product(db, tenant_id, l["component_id"])
+    for ln in lines:
+        await _product(db, tenant_id, ln["component_id"])
     bom = m.FmcgBom(tenant_id=tenant_id, product_id=product_id, name=require_honest_narrative(name, label="name", max_length=150),
                     output_qty=output_qty, shelf_life_days=shelf_life_days, created_by=user_id)
     db.add(bom)
     await db.flush()
-    for l in lines:
-        db.add(m.FmcgBomLine(tenant_id=tenant_id, bom_id=bom.id, component_id=l["component_id"], quantity=l["quantity"], wastage_pct=l["wastage_pct"]))
+    for ln in lines:
+        db.add(m.FmcgBomLine(tenant_id=tenant_id, bom_id=bom.id, component_id=ln["component_id"], quantity=ln["quantity"], wastage_pct=ln["wastage_pct"]))
     await _audit(db, tenant_id, user_id, "fmcg_bom_created", bom.id, {"product_id": product_id, "lines": len(lines)})
     await db.flush()
     return await _present_bom(db, bom)
@@ -141,14 +141,14 @@ async def update_bom(db, *, tenant_id: str, user_id, bom_id: str, name: str, out
     if (await _present_bom(db, bom))["in_use"]:
         raise HTTPException(status_code=409, detail={"code": "RECIPE_IN_USE", "message": "Production orders use this recipe. Make a new recipe instead"})
     _check_lines(bom.product_id, lines)
-    for l in lines:
-        await _product(db, tenant_id, l["component_id"])
+    for ln in lines:
+        await _product(db, tenant_id, ln["component_id"])
     bom.name, bom.output_qty, bom.shelf_life_days = require_honest_narrative(name, label="name", max_length=150), output_qty, shelf_life_days
     for old in await _bom_lines(db, tenant_id, bom.id):
         await db.delete(old)
     await db.flush()
-    for l in lines:
-        db.add(m.FmcgBomLine(tenant_id=tenant_id, bom_id=bom.id, component_id=l["component_id"], quantity=l["quantity"], wastage_pct=l["wastage_pct"]))
+    for ln in lines:
+        db.add(m.FmcgBomLine(tenant_id=tenant_id, bom_id=bom.id, component_id=ln["component_id"], quantity=ln["quantity"], wastage_pct=ln["wastage_pct"]))
     await _audit(db, tenant_id, user_id, "fmcg_bom_updated", bom.id, {"lines": len(lines)})
     await db.flush()
     return await _present_bom(db, bom)
@@ -206,9 +206,9 @@ async def check_materials(db, *, tenant_id: str, order_id: str) -> dict:
     order = await _order(db, tenant_id, order_id)
     bom = await _bom(db, tenant_id, order.bom_id)
     rows, ok = [], True
-    for l in await _bom_lines(db, tenant_id, bom.id):
-        p = await db.get(m.Product, l.component_id)
-        need, have = _standard(l, bom, float(order.planned_qty)), float(p.stock_qty or 0)
+    for ln in await _bom_lines(db, tenant_id, bom.id):
+        p = await db.get(m.Product, ln.component_id)
+        need, have = _standard(ln, bom, float(order.planned_qty)), float(p.stock_qty or 0)
         short = max(need - have, 0.0)
         ok = ok and short <= 0.0005
         rows.append({"component_id": p.id, "component": p.name, "needed": _q(need), "in_stock": _q(have), "short_by": _q(short)})
@@ -255,7 +255,7 @@ async def complete(
     bom = await _bom(db, tenant_id, order.bom_id)
     lines = await _bom_lines(db, tenant_id, bom.id)
     override = {x["component_id"]: x["actual_qty"] for x in materials}
-    unknown = set(override) - {l.component_id for l in lines}
+    unknown = set(override) - {ln.component_id for ln in lines}
     if unknown:
         raise HTTPException(status_code=422, detail="You gave a quantity for something that is not in the recipe")
     for o in overheads:
@@ -265,10 +265,10 @@ async def complete(
     stock_before, cost_before = max(float(product.stock_qty or 0), 0.0), float(product.cost_price or 0)
 
     material_cost = 0.0
-    for l in lines:
-        comp = await _product(db, tenant_id, l.component_id)
-        standard = _standard(l, bom, produced_qty)
-        actual = round(float(override.get(l.component_id, standard)), 3)
+    for ln in lines:
+        comp = await _product(db, tenant_id, ln.component_id)
+        standard = _standard(ln, bom, produced_qty)
+        actual = round(float(override.get(ln.component_id, standard)), 3)
         if actual < 0:
             raise HTTPException(status_code=422, detail="Material used cannot be negative")
         unit = float(comp.cost_price or 0)

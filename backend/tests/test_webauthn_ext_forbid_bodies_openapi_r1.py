@@ -256,7 +256,7 @@ async def test_webauthn_ext_forbid_api_422(client):
     assert resp.status_code == 422, resp.text
 
     resp = await ac.patch(
-        f"/api/v1/notifications/settings",
+        "/api/v1/notifications/settings",
         headers=headers,
         json={"preferences": {}, "evil": 1},
     )

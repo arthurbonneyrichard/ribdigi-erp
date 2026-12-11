@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import fmcg_orders as orders
 from app import fmcg_quality as svc
 from app.db import get_db
-from app.schemas import NonNegativeQtyValue, PositiveQtyValue, UuidIdValue
+from app.schemas import NonNegativeQtyValue, UuidIdValue
 from app.security import require_permission
 
 router = APIRouter(prefix="/fmcg", tags=["fmcg"])

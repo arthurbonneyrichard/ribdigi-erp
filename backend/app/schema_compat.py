@@ -595,7 +595,6 @@ def _restore_column_defaults() -> None:
         col.default = default
         col.server_default = server_default
         try:
-            from sqlalchemy.orm import class_mapper
 
             for mapper in Base.registry.mappers:
                 if mapper.local_table is not None and mapper.local_table.name == table_name:

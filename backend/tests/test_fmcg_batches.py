@@ -186,7 +186,7 @@ async def test_resaleable_return_goes_back_to_its_batch(client, seeded, db_sessi
 @pytest.mark.asyncio
 async def test_tenant_isolation(client, seeded, db_session):
     ac, seed = client
-    h = await _admin(ac, seed, db_session)
+    await _admin(ac, seed, db_session)
     p = await _product_with_batches(db_session, seed, [("ISO", 10, 50)])
     await set_tenant_industry(db_session, seed["t2"], "fmcg")
     db_session.add(

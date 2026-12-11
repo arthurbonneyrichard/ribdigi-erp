@@ -5,7 +5,6 @@ from __future__ import annotations
 import pyotp
 import pytest
 
-from app import models as m
 from app.inventory import apply_warehouse_stock_change
 from app.stores import create_store, warehouse_for_store
 from tests.conftest import auth_headers

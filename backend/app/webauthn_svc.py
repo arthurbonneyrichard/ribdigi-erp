@@ -299,7 +299,7 @@ async def verify_authentication(
     require_uv: bool = False,
 ) -> m.WebAuthnCredential:
     from webauthn import verify_authentication_response
-    from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
+    from webauthn.helpers import base64url_to_bytes
 
     expected_challenge = await _pop_challenge(db, user_id=user.id, purpose="authenticate")
     cred_id_raw = credential.get("id") or credential.get("rawId")

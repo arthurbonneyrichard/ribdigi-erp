@@ -86,7 +86,7 @@ async def test_staff_sign_in_hides_an_email_shared_by_two_companies(client, db_s
 
 
 @pytest.mark.asyncio
-async def test_unknown_company_tries_fill_the_ip_failure_bucket(client, ip_limits):
+async def test_unknown_company_tries_fill_the_ip_failure_bucket(client, ip_limits):  # noqa: F811
     ac, _ = client
     for i in range(5):
         r = await ac.post(LOGIN, json=_body(tenant=f"guess-{i}"), headers=_ip("41.66.6.1"))

@@ -6,9 +6,7 @@ from datetime import datetime, timedelta
 
 import pyotp
 import pytest
-from sqlalchemy import select
 
-from app import models as m
 from app import packages as packages_svc
 from app import tenants as tenants_svc
 from tests.conftest import auth_headers

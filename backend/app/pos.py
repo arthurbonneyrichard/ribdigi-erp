@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.doc_numbers import (  # re-exported for API callers
-    next_pos_sale_number,
+    next_pos_sale_number,  # noqa: F401 - used by api.py as pos_svc.next_pos_sale_number
     next_pos_session_number,
     resolve_pos_company_id,
 )

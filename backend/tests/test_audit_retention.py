@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 import pyotp
-from sqlalchemy import select
 
 from app import audit as audit_svc
 from app import models as m

@@ -36,7 +36,7 @@ async def test_manager_then_hr(client, db_session):
     ac, seed = client
     h = await _admin(ac, seed, db_session)
     boss = await _person(ac, h, email="boss@alpha.example.com")
-    worker = await _person(ac, h, email="worker@alpha.example.com", manager_id=boss["id"])
+    await _person(ac, h, email="worker@alpha.example.com", manager_id=boss["id"])
     other = await _person(ac, h, email="other@alpha.example.com")
     boss_h = await _login_staff(ac, h, "boss@alpha.example.com", "Ama Boss")
     worker_h = await _login_staff(ac, h, "worker@alpha.example.com", "Kojo Worker")

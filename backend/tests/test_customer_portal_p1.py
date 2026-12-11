@@ -106,9 +106,9 @@ async def test_staff_lists_shoppers_with_portal_link_company_only(client, db_ses
     assert other.status_code in (403, 404) or all(r["id"] != sid for r in other.json().get("data", []))
 
 
-import hashlib
-import hmac
-import json
+import hashlib  # noqa: E402
+import hmac  # noqa: E402
+import json  # noqa: E402
 
 
 async def _setup_paying_shopper(ac, db_session, seed, qty=3):

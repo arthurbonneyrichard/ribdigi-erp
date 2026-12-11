@@ -112,10 +112,10 @@ def _easter(year: int) -> date:
     g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    mm = (a + 11 * h + 22 * l) // 451
-    month = (h + l - 7 * mm + 114) // 31
-    day = ((h + l - 7 * mm + 114) % 31) + 1
+    ln = (32 + 2 * e + 2 * i - h - k) % 7
+    mm = (a + 11 * h + 22 * ln) // 451
+    month = (h + ln - 7 * mm + 114) // 31
+    day = ((h + ln - 7 * mm + 114) % 31) + 1
     return date(year, month, day)
 
 

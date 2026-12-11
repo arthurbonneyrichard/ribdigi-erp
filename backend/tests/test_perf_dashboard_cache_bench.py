@@ -4,7 +4,6 @@ Not a Postgres benchmark: it proves the cache removes the recompute and prints r
 """
 
 import os
-import time
 
 import pyotp
 from httpx import ASGITransport

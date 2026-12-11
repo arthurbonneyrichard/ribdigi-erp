@@ -14,7 +14,6 @@ from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import fmcg_orders as orders
 from app import models as m

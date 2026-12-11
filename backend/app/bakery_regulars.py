@@ -6,7 +6,7 @@ A person is only texted when they have said yes (`texts_ok`), and only once a ye
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import func, select

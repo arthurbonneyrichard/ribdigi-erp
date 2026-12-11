@@ -26,7 +26,6 @@ async def test_rapid_failed_logins_create_alert_and_notify(client, db_session):
     ac, seed = client
     uid = seed["mgr1"].id
     tid = seed["t1"].id
-    now = datetime.utcnow()
     for i in range(5):
         await audit_svc.record_event(
             db_session,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Path, Query, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, EmailStr, Field

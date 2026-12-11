@@ -202,7 +202,6 @@ def _kv_lines(payload: dict, prefix: str = "") -> list[str]:
 
 def flatten_report(report_type: str, payload: Any) -> tuple[list[dict], list[str], str]:
     """Return (csv_rows, pdf_lines, title)."""
-    title = report_type.replace("_", " ").title()
 
     if report_type == "summary":
         rows = [_flatten_dict(payload)]

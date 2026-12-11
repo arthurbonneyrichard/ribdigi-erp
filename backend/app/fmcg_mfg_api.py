@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,7 +131,7 @@ async def bom_create(payload: BomBody, claims=Depends(require_permission("fmcg",
     orders.job(claims, "manufacturing")
     data = await svc.create_bom(
         db, tenant_id=claims["tenant_id"], user_id=claims.get("sub"), product_id=payload.product_id, name=payload.name,
-        output_qty=float(payload.output_qty), shelf_life_days=payload.shelf_life_days, lines=[l.model_dump() for l in payload.lines],
+        output_qty=float(payload.output_qty), shelf_life_days=payload.shelf_life_days, lines=[ln.model_dump() for ln in payload.lines],
     )
     await db.commit()
     return _env(data, "Recipe saved")
@@ -142,7 +142,7 @@ async def bom_update(bom_id: UuidIdValue, payload: BomUpdate, claims=Depends(req
     orders.job(claims, "manufacturing")
     data = await svc.update_bom(
         db, tenant_id=claims["tenant_id"], user_id=claims.get("sub"), bom_id=bom_id, name=payload.name,
-        output_qty=float(payload.output_qty), shelf_life_days=payload.shelf_life_days, lines=[l.model_dump() for l in payload.lines],
+        output_qty=float(payload.output_qty), shelf_life_days=payload.shelf_life_days, lines=[ln.model_dump() for ln in payload.lines],
     )
     await db.commit()
     return _env(data, "Recipe saved")

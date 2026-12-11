@@ -51,7 +51,7 @@ async def _run(db, *, claims: dict, kind: str, payload: dict, at: datetime) -> s
         out = await merch_svc.create_audit(
             db, tenant_id=tenant_id, user_id=user_id, may_audit_any=str(claims.get("role") or "") in MANAGERS, outlet_id=b.outlet_id,
             visit_id=b.visit_id, display_ok=b.display_ok, notes=b.notes, photo=b.photo, at=at,
-            lines=[{"product_id": l.product_id, "present": l.present, "facings": l.facings, "shelf_price": float(l.shelf_price) if l.shelf_price is not None else None} for l in b.lines],
+            lines=[{"product_id": ln.product_id, "present": ln.present, "facings": ln.facings, "shelf_price": float(ln.shelf_price) if ln.shelf_price is not None else None} for ln in b.lines],
         )
     elif kind == "competitor_price":
         b = merch_api.PriceBody.model_validate(payload)

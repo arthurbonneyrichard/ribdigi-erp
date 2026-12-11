@@ -68,7 +68,7 @@ async def test_ai_report_generator_needs_reports_access(client, db_session):
                           permissions={**permissions_for_role("cashier"), "ai": ["read", "write"]}, totp_enabled=False))
     await db_session.commit()
     aiw = await auth_headers(ac, email="aiw@alpha.example.com", tenant_slug="alpha")
-    admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
+    await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
     assert (await ac.get("/api/v1/reports/export?report_type=expenses_summary&format=csv", headers=aiw)).status_code == 403
     for url in ("/api/v1/ai/reports/generate", "/api/v1/ai/reports/export"):
         r = await ac.post(url, headers=aiw, json={"report_type": "expenses_summary", "format": "csv"})
@@ -100,7 +100,10 @@ async def test_document_analysis_hides_matches_the_caller_cannot_read(client, db
     await db_session.commit()
     sample = "Vendor: ACME Supplies Ltd\nPurchase Order PO-ACME-99\nTotal: GHS 250.50\n"
     monkeypatch.setattr(ocr_svc, "extract_text", lambda media: (sample, "pdf"))
-    w = PdfWriter(); w.add_blank_page(width=200, height=200); buf = BytesIO(); w.write(buf)
+    w = PdfWriter()
+    w.add_blank_page(width=200, height=200)
+    buf = BytesIO()
+    w.write(buf)
 
     async def analyze(email):
         h = await auth_headers(ac, email=email, tenant_slug="alpha")

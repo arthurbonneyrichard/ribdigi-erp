@@ -1,6 +1,5 @@
 """Store-scoped stock deduction on sales invoice post / POS."""
 
-from datetime import datetime
 
 import pytest
 from sqlalchemy import select

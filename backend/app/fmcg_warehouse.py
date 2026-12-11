@@ -18,7 +18,6 @@ from datetime import date, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import models as m

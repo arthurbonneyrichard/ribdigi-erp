@@ -15,7 +15,6 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import accounting
 from app import catalog as catalog_svc
 from app import fmcg_orders as orders
 from app import inventory
@@ -230,21 +229,21 @@ async def summary(db, *, tenant_id: str, dispatch_id: str) -> dict:
     loads = await _loads(db, tenant_id, dispatch_id)
     names = {}
     if loads:
-        rows = (await db.execute(select(m.Product).where(m.Product.id.in_([l.product_id for l in loads])))).scalars().all()
+        rows = (await db.execute(select(m.Product).where(m.Product.id.in_([ln.product_id for ln in loads])))).scalars().all()
         names = {p.id: p.name for p in rows}
     lines = [
         {
-            "product_id": l.product_id,
-            "product_name": names.get(l.product_id),
-            "loaded": orders._qty(l.loaded_qty),
-            "sold": orders._qty(l.sold_qty),
-            "damaged": orders._qty(l.damaged_qty),
-            "samples": orders._qty(l.sample_qty),
-            "expected_back": _left(l),
-            "counted": orders._qty(l.counted_qty) if l.counted_qty is not None else None,
-            "variance": orders._qty(l.variance_qty) if l.variance_qty is not None else None,
+            "product_id": ln.product_id,
+            "product_name": names.get(ln.product_id),
+            "loaded": orders._qty(ln.loaded_qty),
+            "sold": orders._qty(ln.sold_qty),
+            "damaged": orders._qty(ln.damaged_qty),
+            "samples": orders._qty(ln.sample_qty),
+            "expected_back": _left(ln),
+            "counted": orders._qty(ln.counted_qty) if ln.counted_qty is not None else None,
+            "variance": orders._qty(ln.variance_qty) if ln.variance_qty is not None else None,
         }
-        for l in loads
+        for ln in loads
     ]
     pay = dict(
         (
@@ -298,12 +297,12 @@ async def close_van(
     db, *, tenant_id: str, dispatch_id: str, counted: dict[str, float], counted_cash: float, note: str | None,
     role: str, user_id,
 ) -> dict:
-    dispatch = await _open_dispatch(db, tenant_id, dispatch_id, lock=True)
+    await _open_dispatch(db, tenant_id, dispatch_id, lock=True)
     loads = await _loads(db, tenant_id, dispatch_id, lock=True)
-    missing = [l.product_id for l in loads if l.product_id not in counted]
+    missing = [ln.product_id for ln in loads if ln.product_id not in counted]
     if missing:
         raise HTTPException(status_code=422, detail="Count every product that was loaded, even if it is zero")
-    extra = [p for p in counted if p not in {l.product_id for l in loads}]
+    extra = [p for p in counted if p not in {ln.product_id for ln in loads}]
     if extra:
         raise HTTPException(status_code=422, detail="You counted a product that was never loaded on this van")
     stock_value = 0.0

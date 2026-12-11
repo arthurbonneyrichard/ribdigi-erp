@@ -76,7 +76,7 @@ async def test_tagged_journals_feed_centre_result_and_books_stay_balanced(client
 
     s = (await ac.get(f"{CC}/{cc}/summary", headers=h)).json()["data"]
     assert s["income"] == 500 and s["expense"] == 120 and s["result"] == 380
-    assert {l["code"] for l in s["lines"]} == {income["code"], expense["code"]}
+    assert {ln["code"] for ln in s["lines"]} == {income["code"], expense["code"]}
 
     # Switched-off centres cannot be tagged any more.
     await ac.patch(f"{CC}/{cc}", headers=h, json={"is_active": False})

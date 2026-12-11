@@ -62,7 +62,7 @@ async def _for_each_tenant(
                 outcome = await work(db, tenant_id)
                 await db.commit()
                 results.append({"tenant_id": tenant_id, "ok": True, "result": outcome})
-            except Exception as exc:  # noqa: BLE001 — isolate tenant failures in batch jobs
+            except Exception:  # noqa: BLE001 — isolate tenant failures in batch jobs
                 logger.exception("Scheduled job failed for tenant %s", tenant_id)
                 await db.rollback()
                 results.append({"tenant_id": tenant_id, "ok": False, "error": "job_failed"})
@@ -171,7 +171,7 @@ async def job_scan_trial_lifecycle() -> dict:
             outcome = await tenants_svc.process_trial_lifecycle(db)
             await db.commit()
             return {"ok": True, **outcome}
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             logger.exception("Trial lifecycle job failed")
             await db.rollback()
             return {"ok": False, "error": "job_failed"}

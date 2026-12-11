@@ -142,7 +142,7 @@ async def test_gift_card_and_loyalty_do_not_debit_cash(db_session, seeded):
 
     tenant_id = seeded["t1"].id
     user_id = seeded["admin1"].id
-    card = await loyalty_gift_svc.issue_gift_card(
+    await loyalty_gift_svc.issue_gift_card(
         db_session, tenant_id=tenant_id, user_id=user_id, amount=40
     )
     cash = await accounting_svc.get_account_by_code(db_session, tenant_id, "1000")

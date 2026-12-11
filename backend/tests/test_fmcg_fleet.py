@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -132,7 +131,7 @@ async def test_van_fuel_expense_lands_in_vehicle_history_without_double_booking(
     assert len(logs) == 1 and logs[0]["kind"] == "fuel" and logs[0]["amount"] == 80 and logs[0]["dispatch_id"] == d
     tb = (await ac.get("/api/v1/accounting/trial-balance", headers=h)).json()["data"]
     assert round(tb["total_debit"], 2) == round(tb["total_credit"], 2)
-    spent = sum(l["debit"] for a in tb.get("accounts", []) if a.get("code") == "6000" for l in [a]) if tb.get("accounts") else None
+    spent = sum(ln["debit"] for a in tb.get("accounts", []) if a.get("code") == "6000" for ln in [a]) if tb.get("accounts") else None
     del spent  # exact account shape varies; balance and single log row are what matter
 
 

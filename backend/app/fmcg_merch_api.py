@@ -98,7 +98,7 @@ async def audit_create(payload: AuditBody, claims=Depends(require_permission("fm
     data = await svc.create_audit(
         db, tenant_id=claims["tenant_id"], user_id=claims.get("sub"), may_audit_any=_is_manager(claims), outlet_id=payload.outlet_id,
         visit_id=payload.visit_id, display_ok=payload.display_ok, notes=payload.notes, photo=payload.photo,
-        lines=[{"product_id": l.product_id, "present": l.present, "facings": l.facings, "shelf_price": float(l.shelf_price) if l.shelf_price is not None else None} for l in payload.lines],
+        lines=[{"product_id": ln.product_id, "present": ln.present, "facings": ln.facings, "shelf_price": float(ln.shelf_price) if ln.shelf_price is not None else None} for ln in payload.lines],
     )
     await db.commit()
     return _env(data, "Shelf audit saved")

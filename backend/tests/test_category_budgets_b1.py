@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 
 import pyotp
 import pytest
-from sqlalchemy import select
 
 from app import expenses as expenses_svc
 from app import models as m

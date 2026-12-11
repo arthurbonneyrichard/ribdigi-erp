@@ -128,17 +128,17 @@ async def _build(db, tenant_id: str, rid: str, start: date, end: date, f: dict |
     if rid in ("sales_by_product", "sales_by_category", "sales_by_outlet", "sales_by_rep", "sales_by_route"):
         rows = await _delivered_lines(db, tenant_id, start, end, f)
         if rid == "sales_by_product":
-            return _sales_cols("name", "Product"), _group(rows, lambda l, o, p: p.name, "name"), "Cost uses current cost prices."
+            return _sales_cols("name", "Product"), _group(rows, lambda ln, o, p: p.name, "name"), "Cost uses current cost prices."
         if rid == "sales_by_category":
             cats = {c.id: c.name for c in (await db.execute(select(m.ProductCategory).where(m.ProductCategory.tenant_id == tenant_id))).scalars().all()}
-            return _sales_cols("name", "Category"), _group(rows, lambda l, o, p: cats.get(p.category_id, "No category"), "name"), ""
+            return _sales_cols("name", "Category"), _group(rows, lambda ln, o, p: cats.get(p.category_id, "No category"), "name"), ""
         if rid == "sales_by_outlet":
             names = {p.id: p.name for p in (await db.execute(select(m.Party).where(m.Party.tenant_id == tenant_id))).scalars().all()}
-            return _sales_cols("name", "Outlet"), _group(rows, lambda l, o, p: names.get(o.customer_id, "?"), "name"), ""
+            return _sales_cols("name", "Outlet"), _group(rows, lambda ln, o, p: names.get(o.customer_id, "?"), "name"), ""
         if rid == "sales_by_rep":
-            return _sales_cols("name", "Sales rep"), _group(rows, lambda l, o, p: o.rep_name or "No rep", "name"), ""
+            return _sales_cols("name", "Sales rep"), _group(rows, lambda ln, o, p: o.rep_name or "No rep", "name"), ""
         routes = {r.id: r.name for r in (await db.execute(select(m.FmcgRoute).where(m.FmcgRoute.tenant_id == tenant_id))).scalars().all()}
-        return _sales_cols("name", "Route"), _group(rows, lambda l, o, p: routes.get(o.route_id, "No route"), "name"), ""
+        return _sales_cols("name", "Route"), _group(rows, lambda ln, o, p: routes.get(o.route_id, "No route"), "name"), ""
     if rid == "receivables_aging":
         data = await orders.aging(db, tenant_id)
         names = {p.id: p.name for p in (await db.execute(select(m.Party).where(m.Party.tenant_id == tenant_id))).scalars().all()}

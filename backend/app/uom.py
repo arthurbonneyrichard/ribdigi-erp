@@ -7,7 +7,6 @@ alternate UoM are converted at transaction boundaries via ``to_stock_qty``.
 from __future__ import annotations
 
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m

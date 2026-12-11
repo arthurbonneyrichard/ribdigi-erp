@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 from pathlib import Path
 
 SHA_RE = re.compile(r"^[0-9a-f]{12}$")

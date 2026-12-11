@@ -1,6 +1,5 @@
 """Multi-currency credit: exchange rates, invoice FX, settlement gain/loss."""
 
-from datetime import datetime
 
 import pytest
 from sqlalchemy import select

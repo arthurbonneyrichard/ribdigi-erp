@@ -125,8 +125,9 @@ async def test_company_warning_days_decide_what_is_alerted(client, seeded, db_se
 async def test_vehicle_documents_alert_by_band(client, seeded, db_session, sent):
     ac, seed = client
     h = await _admin(ac, seed, db_session)
-    d = lambda n: (date.today() + timedelta(days=n)).isoformat()
-    soon = (await ac.post(f"{API}/fleet/vehicles", headers=h, json={"plate": "GR 1-26", "name": "Van A", "insurance_expiry": d(20), "roadworthy_expiry": d(200), "licence_expiry": d(-1)})).json()["data"]
+    def d(n):
+        return (date.today() + timedelta(days=n)).isoformat()
+    await ac.post(f"{API}/fleet/vehicles", headers=h, json={"plate": "GR 1-26", "name": "Van A", "insurance_expiry": d(20), "roadworthy_expiry": d(200), "licence_expiry": d(-1)})
     await ac.post(f"{API}/fleet/vehicles", headers=h, json={"plate": "GR 2-26", "name": "Van B"})  # nothing recorded: nothing to say
     retired = (await ac.post(f"{API}/fleet/vehicles", headers=h, json={"plate": "GR 3-26", "name": "Van C", "insurance_expiry": d(-5)})).json()["data"]
     await ac.patch(f"{API}/fleet/vehicles/{retired['id']}", headers=h, json={"status": "retired"})
@@ -142,11 +143,11 @@ async def test_vehicle_documents_alert_by_band(client, seeded, db_session, sent)
 async def test_right_people_get_email_and_only_opted_in_people_get_sms(client, seeded, db_session, sent):
     ac, seed = client
     h = await _admin(ac, seed, db_session)
-    store = await _staff(db_session, seed, "fmcg_storekeeper", phone="+233201111111")
-    qc = await _staff(db_session, seed, "fmcg_quality", phone="+233202222222")
-    fleet = await _staff(db_session, seed, "fmcg_fleet", phone="+233203333333")
-    rep = await _staff(db_session, seed, "fmcg_rep", phone="+233204444444")
-    driver = await _staff(db_session, seed, "fmcg_driver", phone="+233205555555")
+    await _staff(db_session, seed, "fmcg_storekeeper", phone="+233201111111")
+    await _staff(db_session, seed, "fmcg_quality", phone="+233202222222")
+    await _staff(db_session, seed, "fmcg_fleet", phone="+233203333333")
+    await _staff(db_session, seed, "fmcg_rep", phone="+233204444444")
+    await _staff(db_session, seed, "fmcg_driver", phone="+233205555555")
     # The storekeeper switches SMS on for expiry; the fleet manager for vehicle papers; nobody else does.
     sk = await auth_headers(ac, email="fmcg_storekeeper@alpha.example.com", tenant_slug="alpha")
     fl = await auth_headers(ac, email="fmcg_fleet@alpha.example.com", tenant_slug="alpha")

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pyotp
 import pytest
-from sqlalchemy import select
 
 from app import models as m
 from app.rbac import permissions_for_role

@@ -100,7 +100,7 @@ async def test_update_expense_applies_ocr_fields(db_session, seeded):
     tenant.expense_approval_threshold = 1000
     await db_session.flush()
 
-    expense = await expenses_svc.create_expense(
+    await expenses_svc.create_expense(
         db_session,
         tenant_id=tenant_id,
         user_id=seeded["u1"].id,

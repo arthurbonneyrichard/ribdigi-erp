@@ -8,8 +8,8 @@ import pyotp
 import pytest
 from PIL import Image
 
-from app.invoice_print import render_invoice_thermal_text, to_invoice_a4_pdf
-from app.print_branding import build_text_pdf, load_logo_jpeg, print_branding_settings
+from app.invoice_print import render_invoice_thermal_text
+from app.print_branding import build_text_pdf
 from tests.conftest import auth_headers
 
 

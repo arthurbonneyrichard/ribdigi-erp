@@ -49,7 +49,7 @@ def test_roles_exist_with_labels():
 @pytest.mark.asyncio
 async def test_storekeeper_runs_the_warehouse_and_sees_batches_only(client, seeded, db_session):
     ac, seed = client
-    h = await _admin(ac, seed, db_session)
+    await _admin(ac, seed, db_session)
     pid, bid = await _batch(db_session, seed)
     sk = await _staff(ac, db_session, seed, "fmcg_storekeeper")
     wh = m.Warehouse(tenant_id=seed["t1"].id, name="Main", code=f"W{uuid4().hex[:4]}")

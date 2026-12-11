@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path as FsPath
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, ValidationError as PydanticValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -25,7 +25,6 @@ from app.rbac import (
     apply_created_by_scope,
     assert_record_access,
     has_explicit_permission,
-    list_role_catalog,
     normalize_record_scope,
     permissions_for_role,
     record_scope_from_permissions,
@@ -126,7 +125,6 @@ from app.schemas import (
     AuditModuleValue,
     AuditActionValue,
     TenantRefValue,
-    RoleKeyValue,
     RoleRefValue,
     BankStatementNotesValue,
     AuditEntityValue,
@@ -148,7 +146,6 @@ from app.schemas import (
     CreditLimitUpdate,
     CustomerPaymentCreate,
     EarlyPaySettingsUpdate,
-    SalesInvoiceNumberingUpdate,
     SalesSettingsUpdate,
     PurchasingNumberingUpdate,
     AccountingSettingsUpdate,
@@ -432,10 +429,10 @@ def require_pos_permission(action: str = "read"):
 
 
 api.include_router(printers_api_mod.router)
-from app import commerce_extras_api as commerce_extras_api_mod
-from app import retail_offers_api as retail_offers_api_mod
-from app import billing_api as billing_api_mod
-from app import restaurant_api as restaurant_api_mod
+from app import commerce_extras_api as commerce_extras_api_mod  # noqa: E402
+from app import retail_offers_api as retail_offers_api_mod  # noqa: E402
+from app import billing_api as billing_api_mod  # noqa: E402
+from app import restaurant_api as restaurant_api_mod  # noqa: E402
 
 from app import restaurant_plan as restaurant_plan_mod  # noqa: E402
 
@@ -452,7 +449,7 @@ from app import restaurant_menu_api as restaurant_menu_api_mod  # noqa: E402
 api.include_router(pos_lock_api_mod.router)
 api.include_router(restaurant_menu_api_mod.router)
 api.include_router(restaurant_menu_api_mod.public_router)
-from app import hotel_shop_api as hotel_shop_api_mod
+from app import hotel_shop_api as hotel_shop_api_mod  # noqa: E402
 
 api.include_router(hotel_shop_api_mod.router)
 from app import hotel_invoices_api as hotel_invoices_api_mod  # noqa: E402
@@ -583,17 +580,17 @@ from app import hrm_rfid_api as hrm_rfid_api_mod  # noqa: E402
 
 api.include_router(hrm_rfid_api_mod.router)
 api.include_router(hrm_rfid_api_mod.reader_router)
-from app import hotel_booking_api as hotel_booking_api_mod
+from app import hotel_booking_api as hotel_booking_api_mod  # noqa: E402
 
 api.include_router(hotel_booking_api_mod.router)
 api.include_router(hotel_booking_api_mod.public_router)
-from app import online_alerts_api as online_alerts_api_mod
+from app import online_alerts_api as online_alerts_api_mod  # noqa: E402
 
 api.include_router(online_alerts_api_mod.router, dependencies=_plan_gate)
-from app import support_api as support_api_mod
+from app import support_api as support_api_mod  # noqa: E402
 
 api.include_router(support_api_mod.router)
-from app import platform_email_api as platform_email_api_mod
+from app import platform_email_api as platform_email_api_mod  # noqa: E402
 
 api.include_router(platform_email_api_mod.router)
 from app import platform_monitor_api as platform_monitor_api_mod  # noqa: E402
@@ -605,7 +602,7 @@ api.include_router(privacy_api_mod.router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)
-from app import ecommerce_api as ecommerce_api_mod
+from app import ecommerce_api as ecommerce_api_mod  # noqa: E402
 
 api.include_router(ecommerce_api_mod.staff)
 api.include_router(ecommerce_api_mod.storefront)
@@ -3707,11 +3704,8 @@ async def me(claims=Depends(current_claims), db: AsyncSession = Depends(get_db))
             "role": user.role,
             "job_role": job_role or user.role,
             "tenant_id": user.tenant_id,
-            "branch_id": getattr(user, "branch_id", None),
             "department_id": getattr(user, "department_id", None),
             "store_id": assigned[0] if assigned else None,
-            "store_ids": assigned,
-            "store_scope": loc.get("store_scope"),
             "email_verified": user.email_verified,
             "till_only": bool(claims.get("till_only")),
             "permissions": perms,
@@ -5078,7 +5072,7 @@ async def add_product(
                 tenant_id=claims["tenant_id"],
                 barcode_value=data["barcode"],
             )
-    from app.tax import normalize_supply_class, sync_product_tax_flags
+    from app.tax import normalize_supply_class
 
     supply = normalize_supply_class(
         data.get("tax_supply_class"),
@@ -12876,37 +12870,6 @@ async def add_other_income(
     return env(income_svc.serialize_income(row), "Income posted")
 
 
-@api.get("/incomes")
-async def list_other_incomes(
-    claims=Depends(require_permission("expenses", "read")),
-    db: AsyncSession = Depends(get_db),
-):
-    from app import other_income as income_svc
-
-    rows = await income_svc.list_incomes(db, claims["tenant_id"])
-    return env([income_svc.serialize_income(r) for r in rows])
-
-
-@api.post("/incomes")
-async def add_other_income(
-    payload: OtherIncomeCreate,
-    claims=Depends(require_permission("expenses", "write")),
-    db: AsyncSession = Depends(get_db),
-):
-    from app import other_income as income_svc
-    from app.accounting import ensure_default_accounts
-
-    await ensure_default_accounts(db, claims["tenant_id"])
-    row = await income_svc.create_income(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        payload=payload.model_dump(),
-    )
-    await db.commit()
-    return env(income_svc.serialize_income(row), "Income posted")
-
-
 @api.get("/expenses")
 async def expenses(
     status: Annotated[ExpenseStatusFilterValue | None, Query()] = None,
@@ -20661,7 +20624,7 @@ async def hotel_folios_list(
 
 
 @api.post("/hotel/folios/{folio_id}/service-charges")
-async def hotel_folio_service_charge(
+async def hotel_folio_add_service(
     folio_id: UuidIdValue,
     payload: HotelFolioServiceChargeCreate,
     claims=Depends(require_permission("hotel", "write")),

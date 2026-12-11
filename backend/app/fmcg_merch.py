@@ -13,7 +13,6 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import fmcg_field as field_svc
@@ -99,7 +98,7 @@ async def create_audit(
             raise HTTPException(status_code=404, detail="Visit not found")
         if visit.outlet_id != outlet.id or (not may_audit_any and visit.user_id != user_id):
             raise HTTPException(status_code=422, detail="That visit is not yours, or not at this outlet")
-    ids = [l["product_id"] for l in lines]
+    ids = [ln["product_id"] for ln in lines]
     if len(set(ids)) != len(ids):
         raise HTTPException(status_code=422, detail="Each product can be answered once")
     products = await _products(db, tenant_id, ids) if ids else {}
@@ -110,20 +109,20 @@ async def create_audit(
             status_code=422,
             detail={"code": "MUST_STOCK_INCOMPLETE", "message": f"Answer every must-stock product. Missing: {', '.join(missing[:8])}"},
         )
-    for l in lines:
-        if l["present"] and l["facings"] < 1:
+    for ln in lines:
+        if ln["present"] and ln["facings"] < 1:
             raise HTTPException(status_code=422, detail="A product on the shelf needs at least 1 facing")
-        if not l["present"] and l["facings"] > 0:
+        if not ln["present"] and ln["facings"] > 0:
             raise HTTPException(status_code=422, detail="A product that is not on the shelf has no facings")
     pic = quality_svc._image(photo, limit=PHOTO_MAX, label="photo")
     required = available = compliant = 0
-    for l in lines:
-        spec = must.get(l["product_id"])
+    for ln in lines:
+        spec = must.get(ln["product_id"])
         if spec:
             required += 1
-            if l["present"]:
+            if ln["present"]:
                 available += 1
-                if l["facings"] >= spec["min_facings"]:
+                if ln["facings"] >= spec["min_facings"]:
                     compliant += 1
     row = m.FmcgShelfAudit(
         tenant_id=tenant_id, outlet_id=outlet.id, visit_id=visit_id, auditor_id=user_id, display_ok=display_ok,
@@ -134,12 +133,12 @@ async def create_audit(
     )
     db.add(row)
     await db.flush()
-    for l in lines:
-        spec = must.get(l["product_id"])
+    for ln in lines:
+        spec = must.get(ln["product_id"])
         db.add(
             m.FmcgShelfAuditLine(
-                tenant_id=tenant_id, audit_id=row.id, product_id=l["product_id"], present=l["present"], facings=l["facings"],
-                shelf_price=l.get("shelf_price"), must_stock=bool(spec), min_facings=spec["min_facings"] if spec else 0,
+                tenant_id=tenant_id, audit_id=row.id, product_id=ln["product_id"], present=ln["present"], facings=ln["facings"],
+                shelf_price=ln.get("shelf_price"), must_stock=bool(spec), min_facings=spec["min_facings"] if spec else 0,
             )
         )
     await _audit(db, tenant_id, user_id, "fmcg_shelf_audit", row.id, {"outlet_id": outlet.id, "score_pct": float(row.score_pct) if row.score_pct is not None else None})
@@ -166,10 +165,10 @@ async def _present(db, row: m.FmcgShelfAudit, *, products: dict | None = None, l
             )
         ).all()
         data["lines"] = [
-            {"product_id": p.id, "product": p.name, "present": l.present, "facings": l.facings, "must_stock": l.must_stock,
-             "min_facings": l.min_facings, "shelf_price": money_json(l.shelf_price) if l.shelf_price is not None else None,
+            {"product_id": p.id, "product": p.name, "present": ln.present, "facings": ln.facings, "must_stock": ln.must_stock,
+             "min_facings": ln.min_facings, "shelf_price": money_json(ln.shelf_price) if ln.shelf_price is not None else None,
              "our_price": money_json(p.selling_price)}
-            for l, p in rows
+            for ln, p in rows
         ]
     return data
 
@@ -273,13 +272,13 @@ async def report(db, *, tenant_id: str, start: date, end: date) -> dict:
             )
         ).all()
         per: dict = defaultdict(lambda: {"name": "", "audits": 0, "present": 0, "must": False})
-        for l, p in line_rows:
+        for ln, p in line_rows:
             g = per[p.id]
-            g["name"], g["must"] = p.name, g["must"] or l.must_stock
+            g["name"], g["must"] = p.name, g["must"] or ln.must_stock
             g["audits"] += 1
-            g["present"] += 1 if l.present else 0
-            if l.shelf_price is not None:
-                shelf_prices[p.id].append(float(l.shelf_price))
+            g["present"] += 1 if ln.present else 0
+            if ln.shelf_price is not None:
+                shelf_prices[p.id].append(float(ln.shelf_price))
         products = sorted(
             ({"product_id": pid, "product": g["name"], "must_stock": g["must"], "audited_at_outlets": g["audits"], "out_of_stock_at": g["audits"] - g["present"],
               "availability_pct": round(100 * g["present"] / g["audits"], 1)} for pid, g in per.items()),

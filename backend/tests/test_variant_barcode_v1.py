@@ -5,7 +5,6 @@ from __future__ import annotations
 import pyotp
 import pytest
 
-from app import models as m
 from tests.conftest import auth_headers
 
 

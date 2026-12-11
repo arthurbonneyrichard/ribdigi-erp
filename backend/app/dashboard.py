@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app import tenants as tenants_svc
-from app.config import settings
 from app.honesty import money_json
 
 
@@ -308,7 +307,7 @@ async def _sum_sales(
     that need per-row currency conversion are still converted one by one in Python, so the result
     is identical to the row-by-row version (proved on 1.2M rows in tests/perf notes).
     """
-    from sqlalchemy import and_, exists, or_
+    from sqlalchemy import exists, or_
 
     from app import schema_compat
     from app.fx import to_base

@@ -91,7 +91,7 @@ async def test_audit_must_be_complete_and_is_scored(client, seeded, db_session):
     assert d["required"] == 2 and d["available"] == 2 and d["compliant"] == 1 and d["score_pct"] == 50.0
     full = (await ac.get(f"{M}/audits/{d['id']}", headers=h)).json()["data"]
     assert full["photo"] == PNG and len(full["lines"]) == 3
-    soap = [l for l in full["lines"] if l["product_id"] == a][0]
+    soap = [ln for ln in full["lines"] if ln["product_id"] == a][0]
     assert soap["must_stock"] is True and soap["shelf_price"] == 11 and soap["min_facings"] == 2
     fake = "data:image/png;base64," + base64.b64encode(b"nope").decode()
     assert (await ac.post(f"{M}/audits", headers=h, json={**base, "photo": fake, "lines": [
@@ -134,7 +134,7 @@ async def test_competitor_prices_and_report(client, seeded, db_session):
     ac, seed = client
     h = await _admin(ac, seed, db_session)
     a, b, c = await _setup(ac, h, db_session, seed)
-    o1, o2, never = await _outlet(ac, h), await _outlet(ac, h), await _outlet(ac, h)
+    o1, o2, _ = await _outlet(ac, h), await _outlet(ac, h), await _outlet(ac, h)
     ok = [{"product_id": a, "present": True, "facings": 2, "shelf_price": 12}, {"product_id": b, "present": True, "facings": 1}]
     gap = [{"product_id": a, "present": False, "facings": 0}, {"product_id": b, "present": True, "facings": 1}]
     await ac.post(f"{M}/audits", headers=h, json={"outlet_id": o1, "lines": ok})

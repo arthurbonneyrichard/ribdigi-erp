@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pyotp
 import pytest
 
 from tests.conftest import auth_headers

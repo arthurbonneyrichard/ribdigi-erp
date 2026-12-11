@@ -6,7 +6,6 @@ from datetime import datetime
 
 import pyotp
 import pytest
-from sqlalchemy import select
 
 from app import models as m
 from app.inventory import apply_warehouse_stock_change

@@ -15,7 +15,6 @@ from datetime import date, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import fmcg_orders as orders
@@ -167,21 +166,21 @@ def spread(total_cents: int, weights: list[float]) -> list[int]:
 
 async def _plan(db, tenant_id: str, row: m.FmcgShipment, lines: list[m.FmcgShipmentLine], costs: list[m.FmcgShipmentCost]) -> list[dict]:
     total = sum(_c(c.amount) for c in costs)
-    if row.basis == "quantity" or sum(float(l.goods_value) for l in lines) <= 0:
-        weights = [float(l.quantity) for l in lines]
+    if row.basis == "quantity" or sum(float(ln.goods_value) for ln in lines) <= 0:
+        weights = [float(ln.quantity) for ln in lines]
     else:
-        weights = [float(l.goods_value) for l in lines]
+        weights = [float(ln.goods_value) for ln in lines]
     alloc = spread(total, weights)
-    products = {p.id: p for p in (await db.execute(select(m.Product).where(m.Product.tenant_id == tenant_id, m.Product.id.in_({l.product_id for l in lines} or {""})))).scalars().all()}
+    products = {p.id: p for p in (await db.execute(select(m.Product).where(m.Product.tenant_id == tenant_id, m.Product.id.in_({ln.product_id for ln in lines} or {""})))).scalars().all()}
     qty_by_product: dict[str, float] = {}
-    for l in lines:
-        qty_by_product[l.product_id] = qty_by_product.get(l.product_id, 0.0) + float(l.quantity)
+    for ln in lines:
+        qty_by_product[ln.product_id] = qty_by_product.get(ln.product_id, 0.0) + float(ln.quantity)
     plan = []
-    for l, a in zip(lines, alloc):
-        p = products[l.product_id]
-        stock, q = max(float(p.stock_qty or 0), 0.0), qty_by_product[l.product_id]
+    for ln, a in zip(lines, alloc):
+        p = products[ln.product_id]
+        stock, q = max(float(p.stock_qty or 0), 0.0), qty_by_product[ln.product_id]
         cap = int(round(a * min(stock, q) / q)) if q > 0 else 0
-        plan.append({"line": l, "product": p, "alloc": a, "cap": cap, "exp": a - cap, "stock": stock})
+        plan.append({"line": ln, "product": p, "alloc": a, "cap": cap, "exp": a - cap, "stock": stock})
     return plan
 
 
@@ -194,25 +193,25 @@ async def _costs_lines(db, tenant_id: str, shipment_id: str):
 async def detail(db, *, tenant_id: str, shipment_id: str) -> dict:
     row = await _shipment(db, tenant_id, shipment_id)
     lines, costs = await _costs_lines(db, tenant_id, shipment_id)
-    names = {p.id: p.name for p in (await db.execute(select(m.Product).where(m.Product.tenant_id == tenant_id, m.Product.id.in_({l.product_id for l in lines} or {""})))).scalars().all()}
+    names = {p.id: p.name for p in (await db.execute(select(m.Product).where(m.Product.tenant_id == tenant_id, m.Product.id.in_({ln.product_id for ln in lines} or {""})))).scalars().all()}
     supplier = await db.get(m.Party, row.supplier_id) if row.supplier_id else None
-    goods = sum(_c(l.goods_value) for l in lines)
+    goods = sum(_c(ln.goods_value) for ln in lines)
     total = sum(_c(c.amount) for c in costs)
     out_lines = []
     if row.status == "open" and lines and costs:
         for item in await _plan(db, tenant_id, row, lines, costs):
-            l = item["line"]
-            out_lines.append({"id": l.id, "product_id": l.product_id, "product": names.get(l.product_id), "quantity": money_json(l.quantity), "goods_value": money_json(l.goods_value),
-                              "allocated": _money(item["alloc"]), "landed_unit_cost": round((_c(l.goods_value) + item["alloc"]) / 100 / float(l.quantity), 4),
+            ln = item["line"]
+            out_lines.append({"id": ln.id, "product_id": ln.product_id, "product": names.get(ln.product_id), "quantity": money_json(ln.quantity), "goods_value": money_json(ln.goods_value),
+                              "allocated": _money(item["alloc"]), "landed_unit_cost": round((_c(ln.goods_value) + item["alloc"]) / 100 / float(ln.quantity), 4),
                               "to_stock": _money(item["cap"]), "to_cost_of_goods": _money(item["exp"])})
     else:
-        for l in lines:
-            out_lines.append({"id": l.id, "product_id": l.product_id, "product": names.get(l.product_id), "quantity": money_json(l.quantity), "goods_value": money_json(l.goods_value),
-                              "allocated": money_json(l.allocated) if l.allocated is not None else None,
-                              "landed_unit_cost": round((float(l.goods_value) + float(l.allocated or 0)) / float(l.quantity), 4),
-                              "to_stock": money_json(l.capitalised) if l.capitalised is not None else None,
-                              "to_cost_of_goods": money_json(float(l.allocated) - float(l.capitalised)) if l.allocated is not None and l.capitalised is not None else None,
-                              "cost_before": money_json(l.cost_before) if l.cost_before is not None else None, "cost_after": money_json(l.cost_after) if l.cost_after is not None else None})
+        for ln in lines:
+            out_lines.append({"id": ln.id, "product_id": ln.product_id, "product": names.get(ln.product_id), "quantity": money_json(ln.quantity), "goods_value": money_json(ln.goods_value),
+                              "allocated": money_json(ln.allocated) if ln.allocated is not None else None,
+                              "landed_unit_cost": round((float(ln.goods_value) + float(ln.allocated or 0)) / float(ln.quantity), 4),
+                              "to_stock": money_json(ln.capitalised) if ln.capitalised is not None else None,
+                              "to_cost_of_goods": money_json(float(ln.allocated) - float(ln.capitalised)) if ln.allocated is not None and ln.capitalised is not None else None,
+                              "cost_before": money_json(ln.cost_before) if ln.cost_before is not None else None, "cost_after": money_json(ln.cost_after) if ln.cost_after is not None else None})
     return {
         "id": row.id, "shipment_number": row.shipment_number, "reference": row.reference, "container_no": row.container_no,
         "supplier_id": row.supplier_id, "supplier": supplier.name if supplier else None, "grn_id": row.grn_id,
@@ -270,9 +269,9 @@ async def allocate(db, *, tenant_id: str, shipment_id: str, user_id) -> dict:
         reference=row.shipment_number, source="fmcg_landed_cost", source_id=row.id,
     )
     for i in plan:
-        l, p = i["line"], i["product"]
+        ln, p = i["line"], i["product"]
         before, after = new_cost[p.id]
-        l.allocated, l.capitalised, l.cost_before, l.cost_after = _money(i["alloc"]), _money(i["cap"]), before, after
+        ln.allocated, ln.capitalised, ln.cost_before, ln.cost_after = _money(i["alloc"]), _money(i["cap"]), before, after
     for pid, (before, after) in new_cost.items():
         if after != before:
             (await db.get(m.Product, pid)).cost_price = after

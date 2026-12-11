@@ -66,8 +66,8 @@ async def test_journal_create_three_lines_balanced(client):
     assert data.get("description") == "Multi-line adjusting entry demo"
     lines = data.get("lines") or []
     assert len(lines) >= 3
-    debit = sum(float(l.get("debit") or 0) for l in lines)
-    credit = sum(float(l.get("credit") or 0) for l in lines)
+    debit = sum(float(ln.get("debit") or 0) for ln in lines)
+    credit = sum(float(ln.get("credit") or 0) for ln in lines)
     assert abs(debit - credit) <= 0.01
     assert abs(debit - 100) <= 0.01
 

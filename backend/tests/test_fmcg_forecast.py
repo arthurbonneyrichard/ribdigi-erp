@@ -169,7 +169,7 @@ def test_method_helpers():
 @pytest.mark.asyncio
 async def test_forecast_roles_and_tenant_isolation(client, seeded, db_session):
     ac, seed = client
-    h = await _admin(ac, seed, db_session)
+    await _admin(ac, seed, db_session)
     pid = await _product(db_session, seed, stock=10)
     await _history(db_session, seed, pid, {d: 3 for d in range(1, 61)})
     for email, role, tenant, slug in (("rep@alpha.example.com", "fmcg_rep", "t1", "alpha"), ("admin@beta.example.com", "company_admin", "t2", "beta")):

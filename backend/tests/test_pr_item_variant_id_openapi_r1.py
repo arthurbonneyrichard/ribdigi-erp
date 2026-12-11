@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.schemas import PurchaseRequestCreate, PurchaseRequestItemCreate, UuidIdValue
+from app.schemas import PurchaseRequestItemCreate, UuidIdValue
 from tests.conftest import auth_headers
 
 ROOT = Path(__file__).resolve().parents[2]

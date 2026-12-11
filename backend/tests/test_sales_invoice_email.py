@@ -6,8 +6,6 @@ import pyotp
 import pytest
 
 from app.emailer import clear_dev_outbox, get_dev_outbox, render_sales_invoice_bodies
-from app.rbac import permissions_for_role
-from app.security import hash_password
 from app import models as m
 from tests.conftest import auth_headers
 

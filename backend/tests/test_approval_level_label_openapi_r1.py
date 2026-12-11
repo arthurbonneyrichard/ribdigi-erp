@@ -114,4 +114,4 @@ async def test_approval_level_label_api_blank_invalid_422(client):
     )
     assert pr_ok.status_code == 200, pr_ok.text
     pr_levels = (pr_ok.json().get("data") or {}).get("levels") or []
-    assert any(l.get("label") == f"PR {tag}" for l in pr_levels)
+    assert any(ln.get("label") == f"PR {tag}" for ln in pr_levels)

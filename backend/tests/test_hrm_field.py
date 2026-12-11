@@ -8,7 +8,6 @@ import pytest
 
 from app import models as m
 from tests.test_hrm_commission import _setup
-from tests.test_hrm_desk import _admin, _person
 
 pytestmark = pytest.mark.asyncio
 B = "/api/v1/hrm"

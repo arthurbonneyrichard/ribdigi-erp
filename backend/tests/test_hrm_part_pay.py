@@ -38,5 +38,5 @@ async def test_weekly_part_payments_come_off_the_month(client, db_session):
     assert late.status_code == 409
     assert (await ac.post(f"/api/v1/hrm/payroll/{run['id']}/approve", headers=h)).status_code == 200
     loans = (await ac.get("/api/v1/hrm/loans", headers=h)).json()["data"]
-    assert {l["status"] for l in loans if l["kind"] == "part_pay"} == {"settled"}
+    assert {ln["status"] for ln in loans if ln["kind"] == "part_pay"} == {"settled"}
     await _even(ac, h)

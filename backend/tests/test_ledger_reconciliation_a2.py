@@ -237,7 +237,7 @@ async def test_closed_period_blocks_backdated_posting(client, db_session):
     await _assert_books_reconcile(db_session, tenant_id)
 
 
-import os
+import os  # noqa: E402
 
 _needs_pg = pytest.mark.skipif(
     not os.environ.get("TEST_DATABASE_URL"),

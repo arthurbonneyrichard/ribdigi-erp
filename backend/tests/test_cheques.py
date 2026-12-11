@@ -1,7 +1,6 @@
 """Cheque lifecycle: clearing GL + deposit/clear/bounce."""
 
 import pytest
-from sqlalchemy import select
 
 from app import accounting as accounting_svc
 from app import cheques as cheques_svc
@@ -43,7 +42,7 @@ async def test_received_cheque_deposit_and_bounce(db_session, seeded):
     db_session.add(inv)
     await db_session.flush()
 
-    payment = await sales_svc.record_customer_payment(
+    await sales_svc.record_customer_payment(
         db_session,
         tenant_id=tenant_id,
         user_id=seeded["admin1"].id,

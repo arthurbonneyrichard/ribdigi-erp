@@ -81,7 +81,7 @@ async def test_costs_are_spread_by_value_and_lift_product_cost(client, seeded, d
     await _cost(ac, h, ship["id"], "freight", 150, "cash")
     d = await _cost(ac, h, ship["id"], "customs_duty", 150, "payable")
     assert d["total_costs"] == 300 and d["uplift_pct"] == 20.0
-    preview = {l["product_id"]: l for l in d["lines"]}
+    preview = {ln["product_id"]: ln for ln in d["lines"]}
     assert preview[a]["allocated"] == 200 and preview[b]["allocated"] == 100 and preview[a]["landed_unit_cost"] == 12.0
     assert await _cost_of(db_session, a) == 10  # a preview changes nothing
     r = await ac.post(f"{S}/{ship['id']}/allocate", headers=h)
@@ -89,7 +89,7 @@ async def test_costs_are_spread_by_value_and_lift_product_cost(client, seeded, d
     done = r.json()["data"]
     assert done["status"] == "allocated" and done["allocated_at"]
     assert await _cost_of(db_session, a) == 12.0 and await _cost_of(db_session, b) == 12.0
-    line_a = [l for l in done["lines"] if l["product_id"] == a][0]
+    line_a = [ln for ln in done["lines"] if ln["product_id"] == a][0]
     assert line_a["to_stock"] == 200 and line_a["to_cost_of_goods"] == 0 and line_a["cost_before"] == 10 and line_a["cost_after"] == 12
     tb = (await ac.get("/api/v1/accounting/trial-balance", headers=h)).json()["data"]
     assert round(tb["total_debit"], 2) == round(tb["total_credit"], 2) and tb["total_debit"] >= 300
@@ -127,7 +127,7 @@ async def test_quantity_basis_and_validation(client, seeded, db_session):
     d = await _line(ac, h, ship["id"], b, 30, 100)
     assert (await ac.post(f"{S}/{ship['id']}/allocate", headers=h)).status_code == 409  # still no costs
     d = await _cost(ac, h, ship["id"], "other", 40, "cash")
-    split = {l["product_id"]: l["allocated"] for l in d["lines"]}
+    split = {ln["product_id"]: ln["allocated"] for ln in d["lines"]}
     assert split == {a: 10.0, b: 30.0}  # by units, not by value
     for bad in ({"kind": "gold", "amount": 5, "pay_method": "cash"}, {"kind": "port", "amount": 0, "pay_method": "cash"},
                 {"kind": "port", "amount": 5, "pay_method": "barter"}):

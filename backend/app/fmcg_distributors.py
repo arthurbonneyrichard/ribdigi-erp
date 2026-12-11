@@ -12,7 +12,6 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import fmcg_orders as orders
@@ -159,7 +158,7 @@ async def statement(db, *, tenant_id: str, distributor_id: str, start: date, end
     return {
         "distributor": outlet.name if outlet else None, "period": {"start": start.isoformat(), "end": end.isoformat()},
         "opening_balance": _m(opening), "lines": lines, "closing_balance": _m(closing),
-        "total_debits": _m(sum(l["debit"] for l in lines)), "total_credits": _m(sum(l["credit"] for l in lines)),
+        "total_debits": _m(sum(ln["debit"] for ln in lines)), "total_credits": _m(sum(ln["credit"] for ln in lines)),
         "note": "Debits are delivered orders; credits are payments and returns. Balances are worked back from the outlet's current balance.",
     }
 

@@ -7,7 +7,6 @@ from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
 
 from app import models as m
 from app.security import hash_password, permissions_for_role

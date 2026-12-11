@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -73,7 +73,8 @@ async def test_price_tier_applies_before_promotions(client, seeded, db_session):
     pid = await _product(db_session, seed, price=100)
     dist, plain = await _outlet(ac, h), await _outlet(ac, h)
     prof = (await ac.post(D, headers=h, json={"customer_id": dist, "price_discount_pct": 10})).json()["data"]
-    mk = lambda c: ac.post(f"{API}/orders", headers=h, json={"customer_id": c, "terms": "credit", "lines": [{"product_id": pid, "quantity": 10}]})
+    def mk(c):
+        return ac.post(f"{API}/orders", headers=h, json={"customer_id": c, "terms": "credit", "lines": [{"product_id": pid, "quantity": 10}]})
     tier, normal = (await mk(dist)).json()["data"], (await mk(plain)).json()["data"]
     assert tier["lines"][0]["unit_price"] == 90 and normal["lines"][0]["unit_price"] == 100
     assert tier["subtotal"] < normal["subtotal"] and tier["discount"] == 0
@@ -91,14 +92,14 @@ async def test_statement_balances_work_back_correctly(client, seeded, db_session
     pid = await _product(db_session, seed, price=100)
     o = await _outlet(ac, h)
     d = (await ac.post(D, headers=h, json={"customer_id": o})).json()["data"]
-    first = await _deliver(ac, h, o, pid, 10)
+    await _deliver(ac, h, o, pid, 10)
     pay = await ac.post(f"{API}/collections", headers=h, json={"customer_id": o, "amount": 300, "method": "cash"})
     assert pay.status_code == 200, pay.text
     await _deliver(ac, h, o, pid, 5)
     st = (await ac.get(f"{D}/{d['id']}/statement", headers=h)).json()["data"]
     total = st["total_debits"]
     assert st["opening_balance"] == 0 and len(st["lines"]) == 3
-    assert [l["kind"].split(" ")[0] for l in st["lines"]].count("Delivery") == 2
+    assert [ln["kind"].split(" ")[0] for ln in st["lines"]].count("Delivery") == 2
     assert st["closing_balance"] == round(total - 300, 2) == st["lines"][-1]["balance"]
     assert st["total_credits"] == 300
     # A period that ended yesterday still reconciles to today's balance.

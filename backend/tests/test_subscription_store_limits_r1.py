@@ -187,7 +187,7 @@ async def test_tenant_isolation_store_get(client):
 async def test_tenant_admin_store_limit_allocation(client, db_session):
     ac, seed = client
     admin = await _admin(ac, seed)
-    tenant = await tenants_svc.get_tenant(db_session, seed["t1"].id)
+    await tenants_svc.get_tenant(db_session, seed["t1"].id)
     # professional entitlement 10; allocate 1
     r = await ac.patch(
         "/api/v1/tenants/me/store-limit",

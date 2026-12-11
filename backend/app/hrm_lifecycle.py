@@ -11,7 +11,6 @@ from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative

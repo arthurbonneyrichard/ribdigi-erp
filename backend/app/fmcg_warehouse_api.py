@@ -138,7 +138,7 @@ async def location_count(
     orders.job(claims, "warehouse")
     data = await svc.count_bin(
         db, tenant_id=claims["tenant_id"], bin_id=bin_id,
-        lines=[{"product_id": l.product_id, "batch_id": l.batch_id, "counted": l.counted} for l in payload.lines],
+        lines=[{"product_id": ln.product_id, "batch_id": ln.batch_id, "counted": ln.counted} for ln in payload.lines],
         note=payload.note, user_id=claims.get("sub"),
     )
     await db.commit()

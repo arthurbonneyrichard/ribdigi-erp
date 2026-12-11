@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 
 # Status transition helpers mirrored for unit clarity
 TRANSFER_SHIPPABLE = {"requested"}

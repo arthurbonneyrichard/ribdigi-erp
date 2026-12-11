@@ -1,6 +1,5 @@
 """Bank CSV / OFX feed import tests."""
 
-from datetime import datetime
 
 import pytest
 

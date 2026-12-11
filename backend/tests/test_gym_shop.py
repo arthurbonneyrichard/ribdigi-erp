@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app import models as m
 from tests.conftest import auth_headers, set_tenant_industry
-from tests.test_gym_desk import _admin, _even, _member, _open
+from tests.test_gym_desk import _admin, _even, _open
 
 S = "/api/v1/gym/shop"
 

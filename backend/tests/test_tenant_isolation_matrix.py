@@ -487,5 +487,5 @@ async def test_media_key_tenant_mismatch_rejected():
     from app.storage import validate_key
 
     with pytest.raises(HTTPException) as exc:
-        validate_key(f"other-tenant/expenses/file.pdf", tenant_id="alpha-tenant")
+        validate_key("other-tenant/expenses/file.pdf", tenant_id="alpha-tenant")
     assert exc.value.status_code == 403

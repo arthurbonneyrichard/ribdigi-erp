@@ -16,7 +16,7 @@ with no SSNIT. A month already on a payroll cannot be approved again.
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException

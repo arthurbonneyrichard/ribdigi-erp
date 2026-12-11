@@ -232,7 +232,7 @@ class PaystackGateway(BillingGateway):
                 timeout=20.0,
             )
             body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError):
             return ChargeResult(False, None, "paystack_unreachable")
         data = body.get("data") if isinstance(body, dict) else None
         if not isinstance(data, dict):

@@ -10,11 +10,10 @@ the van expense and are only copied into the vehicle's history, never booked twi
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit as audit_svc
 from app import fmcg_orders as orders

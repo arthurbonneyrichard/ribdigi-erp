@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 
 from app import models as m
 from tests.conftest import auth_headers, set_tenant_industry
 from tests.test_gym_desk import _admin, _door, _member, _open, _plan, _sell
-from tests.test_gym_fitness import _exercise
 
 U = "/api/v1/gym/insights"
 

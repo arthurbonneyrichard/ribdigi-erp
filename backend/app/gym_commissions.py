@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.gym import _audit, _money
-from app.honesty import optional_honest_narrative, require_honest_narrative
+from app.honesty import require_honest_narrative
 
 
 def _amount(price, pct) -> float:
