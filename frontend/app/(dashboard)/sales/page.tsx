@@ -113,6 +113,14 @@ const INVOICE_PAGE = 2000;
 export default function Page() {
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>('invoices');
+  // On a phone the tabs are one swipeable row: bring the open one into sight.
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>('.sales-tabrow > .is-on');
+    const row = on?.parentElement;
+    if (on && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+    }
+  }, [tab]);
   const [madeSales, setMadeSales] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   // The API returns the newest INVOICE_PAGE rows; a full page means older ones may exist.
@@ -1432,6 +1440,7 @@ export default function Page() {
       </PageHeader>
 
       <nav className="sales-toolbar sales-ui-nav" aria-label="Sales workflow">
+        <div className="sales-tabrow">
         {(
           (hotelOps
             ? [
@@ -1472,6 +1481,7 @@ export default function Page() {
             {label}
           </button>
         ))}
+        </div>
         <input
           className="sales-search"
           value={listSearch}

@@ -5,6 +5,7 @@ import ErrorCenter from '../../components/ErrorCenter';
 import ReceiptPrinterHost from '../../components/ReceiptPrinter';
 import Shell from '../../components/Shell';
 import './workspace.css';
+import './ease.css';
 
 /**
  * Shared chrome for every signed-in dashboard page.

@@ -857,7 +857,7 @@ function canReadModule(permissions: Record<string, string[]> | null | undefined,
 
 const DEFAULT_NAV_TABS: Record<string, string> = {
   '/inventory': 'products',
-  '/purchasing': 'orders',
+  '/purchasing': 'suppliers',
   '/reports': 'summary',
 };
 

@@ -1,0 +1,60 @@
+/* Ease-of-use pass: less to scroll past before the work starts.
+   Loaded after workspace.css; the :not(#_) chains are there to outrank it. */
+
+/* ---------- Getting started: one slim row ---------- */
+.main .onboard{display:grid;gap:8px;margin-bottom:12px}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .onboard.card:not(#_){padding:10px 16px!important;min-height:0!important;border-radius:16px!important}
+.main .onboard-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.main .onboard-count{font-size:13px}
+.main .onboard-next{flex:1 1 auto;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main .onboard-head button{margin-left:auto}
+.main .onboard-head button ~ button{margin-left:0}
+.main .onboard-track{height:4px}
+.main .onboard.is-open .onboard-track{height:8px}
+@media (max-width:640px){
+  .main .onboard-next{order:5;flex-basis:100%}
+}
+
+/* ---------- Page title: a heading, not a billboard ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk):not(.is-plat-console) > .main .page-head-card:not(.plat-hero):not(:has(.kds-tools-slot)):not(#_){padding:14px 18px!important;min-height:0!important;margin-bottom:14px!important;border-radius:18px!important;align-items:center!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk):not(.is-plat-console) > .main .page-head-card:not(.plat-hero) .page-head-ico:not(#_):not(#_){width:42px!important;height:42px!important;flex:0 0 42px!important;margin:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk):not(.is-plat-console) > .main .page-head-card:not(.plat-hero) h1:not(#_):not(#_){font-size:22px!important;line-height:1.2!important;margin:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk):not(.is-plat-console) > .main .page-head-card:not(.plat-hero) .page-head-text p:not(#_):not(#_){font-size:13.5px!important;line-height:1.4!important;margin:2px 0 0!important;max-width:75ch}
+
+/* ---------- Greeting: shorter, so today's numbers are on the first screen ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_):not(#_){padding:14px 20px!important;min-height:0!important;margin-bottom:16px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet:not(#_):not(#_){font-size:clamp(22px,2.2vw,28px)!important;margin:4px 0 0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-sub:not(#_):not(#_){display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-date:not(#_):not(#_){margin:6px 0 0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-chip.is-desk:not(#_):not(#_){display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-clock:not(#_):not(#_){padding:6px 10px!important;min-width:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-clock-kicker:not(#_):not(#_):not(#_){display:none!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-digit:not(#_):not(#_){font-size:24px!important;min-width:0!important;padding:2px 6px!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero .greet-colon:not(#_):not(#_){font-size:22px!important}
+
+/* ---------- Till: the stock count is read in full, never "25 ..." ---------- */
+.main .tpos.pos-ui .tpos-tile .tpos-tile-foot:not(#_){gap:3px}
+.main .tpos.pos-ui .tpos-tile .tpos-price-selling .tpos-price-value:not(#_){font-size:14px}
+.main .tpos.pos-ui .tpos-tile .tpos-stock:not(#_){max-width:none;padding:1px 5px;font-size:10px}
+
+/* ---------- Phones: tabs in one swipeable row, so the list starts sooner ---------- */
+.main .sales-tabrow{display:contents}
+@media (max-width:640px){
+  .main .sales-tabrow{display:flex;flex:1 1 100%;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none}
+  .main .sales-tabrow > button{flex:0 0 auto;white-space:nowrap}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .inv-ui-tabs:not(#_):not(#_){display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .inv-ui-tabs:not(#_):not(#_) > button{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
+}
+
+/* ---------- Saved filters: the list and its button side by side ---------- */
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .saved-filters > :is(select,input):not(#_){width:180px!important;max-width:100%;flex:0 0 auto!important;height:auto!important;margin:0!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .saved-filters > button:not(#_){width:auto!important;flex:0 0 auto;margin:0!important}
+.main .saved-filters{flex:0 0 auto;max-width:100%}
+@media (min-width:641px){.main .saved-filters{flex-wrap:nowrap!important}}
+
+/* ---------- Phones: product filters two to a row, so products show without scrolling ---------- */
+@media (max-width:640px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select):not(#_){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select) > :not(select):not(#_){grid-column:1 / -1}
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .list-toolbar:has(> select ~ select ~ select) > select:not(#_){width:100%!important;min-width:0!important;margin:0!important}
+}

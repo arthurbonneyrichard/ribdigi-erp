@@ -420,6 +420,14 @@ export default function Page() {
     const next = searchParams.get('tab');
     if (isPurchasingTab(next) && next !== tab) setTab(next);
   }, [searchParams, tab]);
+  // On a phone the tabs are one swipeable row: bring the open one into sight.
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>('.sales-tabrow > .is-on');
+    const row = on?.parentElement;
+    if (on && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+    }
+  }, [tab]);
   function selectTab(id: Tab) {
     setTab(id);
     if (id !== 'suppliers') setSupplierDrawer(false);
@@ -1817,6 +1825,7 @@ export default function Page() {
       ) : null}
 
       <nav className="sales-toolbar" aria-label="Purchasing workflow">
+        <div className="sales-tabrow">
         {(
           [
             ['suppliers', 'Suppliers'],
@@ -1840,6 +1849,7 @@ export default function Page() {
             {id === 'grn' && hotelOps ? 'Receive supplies' : id === 'grn' && restaurantOps ? 'Receive stock' : label}
           </button>
         ))}
+        </div>
       </nav>
 
       {tab === 'requests' && (
