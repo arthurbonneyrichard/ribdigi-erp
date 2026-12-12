@@ -1415,6 +1415,7 @@ async def replace_sold_out(db: AsyncSession, tenant_id: str, product_ids: list[s
 
 
 OPEN_STATUSES = {"open", "sent", "preparing", "ready"}
+ONLINE_WAIT_DETAIL = "This order is waiting for the guest to pay online. It can be cancelled, but not sent or completed yet."
 PAYMENT_METHODS = {"cash", "card", "wallet", "mobile_money"}
 # Paid out of a gift card or a guest's loyalty points. Only accepted as a part of a split payment.
 STORED_VALUE_METHODS = {"gift_card", "loyalty"}
@@ -3799,6 +3800,8 @@ async def send_to_kitchen(db: AsyncSession, tenant_id: str, order_id: str, *, us
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status in {"completed", "cancelled", "voided", "refunded"}:
         raise HTTPException(status_code=409, detail="Order cannot be sent to the kitchen")
+    if (order.payment_method or "") == "online":
+        raise HTTPException(status_code=409, detail=ONLINE_WAIT_DETAIL)
     existing = (
         await db.execute(
             select(m.RestaurantKitchenTicket).where(m.RestaurantKitchenTicket.order_id == order.id)
@@ -4226,7 +4229,23 @@ async def complete_order(
         raise HTTPException(status_code=409, detail="Order cannot be completed")
     if (order.payment_method or "").strip().lower() == "credit":
         raise HTTPException(status_code=409, detail=BILL_CREDIT_DETAIL)
+    if (order.payment_method or "") == "online":
+        raise HTTPException(status_code=409, detail=ONLINE_WAIT_DETAIL)
     await _refresh_order_totals(db, order)
+    from app import restaurant_site_pay as site_pay
+
+    online = await site_pay.paid_intent(db, order)
+    if online is not None:
+        if money_json(order.total_amount) > money_json(online.amount) + 0.009:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"The guest paid {money_json(online.amount):.2f} online but the bill is now "
+                    f"{money_json(order.total_amount):.2f}. Take the difference as a separate bill first."
+                ),
+            )
+        payments = None  # already paid online: nothing to take at the till
+        order.payment_method = site_pay.PAID_AS
     if payments:
         await _record_split_tenders(db, order, payments)
     await _deduct_or_restore(db, tenant_id, order, user_id=user_id, sign=-1)
@@ -4837,6 +4856,9 @@ async def present_orders(
         )
     ticket_by = {(row.order_id, row.station or "kitchen"): row for row in tickets}
     servers = await _server_names(db, tenant_id, {order.created_by for order in orders if order.created_by})
+    from app import restaurant_site_pay as site_pay
+
+    paid_online = await site_pay.paid_order_ids(db, order_ids)
     out = []
     for order in orders:
         items = []
@@ -4873,6 +4895,8 @@ async def present_orders(
             "items": items,
             "tax_amount": tax,
             "service_amount": service,
+            "awaiting_online_payment": (order.payment_method or "") == "online",
+            "paid_online": order.id in paid_online,
         })
     return out
 

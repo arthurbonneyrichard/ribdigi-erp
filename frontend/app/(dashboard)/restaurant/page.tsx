@@ -21,6 +21,7 @@ import RestaurantHappyHours from '../../../components/RestaurantHappyHours';
 import RestaurantTableCodes from '../../../components/RestaurantTableCodes';
 import RestaurantTicketDelivery from '../../../components/RestaurantTicketDelivery';
 import './restaurant-desk.css';
+import OnlinePaymentSettings from './OnlinePaymentSettings';
 
 type Row = Record<string, any>;
 
@@ -2653,7 +2654,7 @@ export default function RestaurantPage() {
                   <h3>Your restaurant website</h3>
                   <p>
                     Guests see your menu, order food and drinks for pickup or delivery, follow their order, and book a
-                    table. Nothing is charged online: they pay when they collect, on delivery, or at the table.
+                    table. They can pay when they collect, on delivery or at the table, or pay online once you turn on Online payment below.
                   </p>
                   {live && siteUrl ? (
                     <div className="rd-site-link">
@@ -2701,6 +2702,8 @@ export default function RestaurantPage() {
               </div>
             );
           })()}
+
+          <OnlinePaymentSettings />
 
           <details className="rd-panel rd-domain" open={!bookingLink?.open}>
             <summary>

@@ -7086,6 +7086,8 @@ class TillPaymentIntent(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     message: Mapped[str | None] = mapped_column(String(255), nullable=True)
     used_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # A restaurant website order paid online (desk "restaurant", reference "site_...").
+    order_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

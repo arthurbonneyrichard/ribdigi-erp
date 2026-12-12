@@ -58,8 +58,10 @@ async def upsert_gateway(
     secret: str | None,
     webhook_secret: str | None,
     public_key: str | None,
+    online_shop: bool = True,
 ) -> m.EcommerceGateway:
-    ecom.assert_ecommerce_entitled(tenant)
+    if online_shop:  # a restaurant keeps its own Paystack key without the retail online shop
+        ecom.assert_ecommerce_entitled(tenant)
     name = (provider or "mock").strip().lower()
     if name not in PROVIDERS:
         raise HTTPException(status_code=400, detail="Unsupported storefront payment provider")
