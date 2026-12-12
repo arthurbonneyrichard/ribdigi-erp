@@ -274,6 +274,7 @@ export default function RestaurantOrdersPage() {
         <OrderDrawer
           order={selected}
           tables={tables}
+          otherBills={orders.filter((o) => o.id !== selected.id && LIVE_STATUSES.has(String(o.status)))}
           onClose={() => setOpenId('')}
           onChanged={async (message) => {
             setNotice(message);
@@ -288,26 +289,33 @@ export default function RestaurantOrdersPage() {
 function OrderDrawer({
   order,
   tables,
+  otherBills,
   onClose,
   onChanged,
 }: {
   order: Row;
   tables: Row[];
+  otherBills: Row[];
   onClose: () => void;
   onChanged: (message: string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [moveTo, setMoveTo] = useState('');
+  const [mergeInto, setMergeInto] = useState('');
+  const freeTables = tables.filter(
+    (t) => t.is_active !== false && t.id !== order.table_id && (t.status === 'available' || t.status === 'held'),
+  );
   const status = String(order.status);
   const live = LIVE_STATUSES.has(status);
   const unsent = (order.items || []).some((i: Row) => i.prep_status === 'queued') && status === 'open';
 
-  async function act(path: string, message: string | ((res: any) => string), close = false) {
+  async function act(path: string, message: string | ((res: any) => string), close = false, body?: Row) {
     setBusy(true);
     setError('');
     try {
-      const res = await api(path, { method: 'POST' });
+      const res = await api(path, { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) });
       await onChanged(typeof message === 'function' ? message(res) : message);
       if (close) onClose();
     } catch (err) {
@@ -410,6 +418,50 @@ function OrderDrawer({
             <dd>{money(order.total_amount)}</dd>
           </div>
         </dl>
+
+        {live ? (
+          <section className="rd-section" aria-label="Move or merge">
+            <h3>Move or merge</h3>
+            <div className="rd-move">
+              <select aria-label="Move to table" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                <option value="">{freeTables.length ? 'Move to a free table…' : 'No free table'}</option>
+                {freeTables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Table {t.code}{t.seats ? ` · ${t.seats} seats` : ''}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Move this bill"
+                disabled={busy || !moveTo}
+                onClick={() =>
+                  void act(`/restaurant/orders/${order.id}/move-table`, (res) => res?.message || 'Bill moved', false, { table_id: moveTo }).then(() => setMoveTo(''))
+                }
+              >
+                Move
+              </button>
+              <select aria-label="Merge into bill" value={mergeInto} onChange={(e) => setMergeInto(e.target.value)}>
+                <option value="">{otherBills.length ? 'Merge into another bill…' : 'No other open bill'}</option>
+                {otherBills.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {whereWords(o, tables)} · {o.order_number} · {money(o.total_amount)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Merge this bill"
+                disabled={busy || !mergeInto}
+                onClick={() =>
+                  void act(`/restaurant/orders/${order.id}/merge`, (res) => res?.message || 'Bills merged', true, { into_order_id: mergeInto })
+                }
+              >
+                Merge
+              </button>
+            </div>
+          </section>
+        ) : null}
 
         {error ? (
           <div className="rd-error" role="alert">

@@ -289,8 +289,9 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
     if not booking_open:
         raise HTTPException(status_code=404, detail="Restaurant booking is not open")
     note = optional_honest_narrative(payload.notes, label="booking note", max_length=300)
+    picked = []
     if payload.pre_order:
-        # Dishes to have ready: kept on the booking for staff, rung on the till when the party sits.
+        # Dishes to have ready: kept on the booking, and put on a bill when staff seat the party.
         picked = await _public_lines(db, tenant, payload.pre_order)
         words = ", ".join(f"{int(qty) if qty == int(qty) else qty}× {product.name}" for product, qty in picked)
         pre = f"Pre-order: {words}"
@@ -305,6 +306,7 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
         party_size=payload.party_size,
         booked_for=payload.booked_for,
         notes=note,
+        pre_order=[(product.id, qty) for product, qty in picked],
     )
 
 
@@ -315,9 +317,17 @@ async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
         raise HTTPException(status_code=404, detail="Order not found")
     from app import restaurant_extras as extras
 
+    asked = order
+    # A bill that staff merged into another is followed on the joined bill.
+    for _ in range(10):
+        joined = rs.MERGED_RE.search(order.notes or "") if order.status == "cancelled" else None
+        target = await db.get(m.RestaurantOrder, joined.group(1)) if joined else None
+        if target is None or target.tenant_id != tenant.id:
+            break
+        order = target
     presented = (await rs.present_orders(db, tenant.id, [order]))[0]
     return {
-        "id": order.id,
+        "id": asked.id,
         "order_number": order.order_number,
         "status": order.status,
         "status_words": TRACK_WORDS.get(order.status, order.status),
@@ -327,7 +337,7 @@ async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
         "delivery_words": DELIVERY_WORDS.get(order.delivery_status or "", ""),
         "rider_name": order.rider_name if order.delivery_status in {"assigned", "out"} else None,
         "rider_phone": order.rider_phone if order.delivery_status in {"assigned", "out"} else None,
-        "can_rate": order.status == "completed" and not await extras.feedback_given(db, tenant.id, order.id),
+        "can_rate": order is asked and order.status == "completed" and not await extras.feedback_given(db, tenant.id, order.id),
         "items": [
             {"name": item["name"], "quantity": item["quantity"], "line_total": item["line_total"]}
             for item in presented["items"]

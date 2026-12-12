@@ -62,11 +62,13 @@ def order_info(order: m.RestaurantOrder, tracked: dict, *, name: str, phone: str
 
 
 def booking_info(row: m.RestaurantBooking) -> dict:
+    from app.restaurant import booking_note_text
+
     return {
         "id": row.id,
         "name": row.guest_name,
         "phone": row.phone,
         "party": row.party_size,
         "when": row.booked_for.strftime("%a %d %b, %H:%M") if getattr(row, "booked_for", None) else "",
-        "notes": row.notes,
+        "notes": booking_note_text(row.notes),
     }

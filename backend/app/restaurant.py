@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from types import SimpleNamespace
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -44,6 +45,7 @@ DONENESS_LEVELS = {"rare", "medium", "well"}
 ZONE_RE = re.compile(r"\[\[zone:([^\]\n]{1,40})\]\]")
 ZONES_KEY = "restaurant_delivery_zones"
 CHANNEL_RE = re.compile(r"\[\[channel:online\]\]")
+MERGED_RE = re.compile(r"\[\[merged:([0-9a-fA-F-]{36})\]\]")
 COVERS_RE = re.compile(r"\[\[covers:([1-9]|[1-3][0-9]|40)\]\]")
 ALLERGY_RE = re.compile(r"\[\[allergy:([^\]\n]{2,80})\]\]")
 OCCASION_RE = re.compile(r"\[\[occasion:([^\]\n]{2,80})\]\]")
@@ -349,7 +351,7 @@ def drop_line_doneness(raw: str | None, line_id: str) -> str | None:
 
 
 def _strip_packed_tokens(raw: str | None) -> str:
-    raw = combos.COMBO_RE.sub("", raw or "")
+    raw = MERGED_RE.sub("", combos.COMBO_RE.sub("", raw or ""))
     return ARRIVED_RE.sub("", WAIT_RE.sub("", RECEIPT_RE.sub("", BILL_RE.sub("", HANDOFF_RE.sub("", ALLERGEN_RE.sub("", DONENESS_RE.sub("", BAY_RE.sub("", VEHICLE_RE.sub("", SOURCE_RE.sub("", DIET_RE.sub("", HIGHCHAIR_RE.sub("", PACK_RE.sub("", FIRE_RE.sub("", SPICE_RE.sub("", OCCASION_RE.sub("", EMAIL_RE.sub("", CUTLERY_RE.sub("", PAGER_RE.sub("", SEAT_RE.sub("", HOLD_RE.sub("", ITEM_NOTE_RE.sub("", RUSH_RE.sub("", READY_RE.sub("", PHONE_RE.sub("", ALLERGY_RE.sub("", COVERS_RE.sub("", CHANNEL_RE.sub("", ZONE_RE.sub("", _strip_course_tokens(raw)))))))))))))))))))))))))))))).strip()
 
 
@@ -4205,6 +4207,70 @@ async def _release_table_if_clear(db: AsyncSession, tenant_id: str, table_id: st
         table.status = "available"
 
 
+async def _move_seated_party(db: AsyncSession, tenant_id: str, from_table_id: str | None, to_table_id: str | None) -> None:
+    """A booked party that changes table takes its booking along, so the old table can be used again."""
+    if not from_table_id or not to_table_id or from_table_id == to_table_id:
+        return
+    still_there = (
+        await db.execute(
+            select(m.RestaurantOrder.id).where(
+                m.RestaurantOrder.tenant_id == tenant_id,
+                m.RestaurantOrder.table_id == from_table_id,
+                m.RestaurantOrder.status.in_(tuple(OPEN_STATUSES)),
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if still_there is not None:
+        return
+    seated = (
+        await db.execute(
+            select(m.RestaurantBooking).where(
+                m.RestaurantBooking.tenant_id == tenant_id,
+                m.RestaurantBooking.table_id == from_table_id,
+                m.RestaurantBooking.status == "seated",
+            )
+        )
+    ).scalars()
+    for booking in seated:
+        booking.table_id = to_table_id
+    await db.flush()
+
+
+def _join_bill_details(target: str | None, source: str | None) -> str | None:
+    """The notes of a joined bill: allergies, guest count and requests from both bills."""
+    notes = target or ""
+    source = source or ""
+    allergies = [a for a in (allergy_for_order(notes), allergy_for_order(source)) if a]
+    ours, theirs = ALLERGEN_RE.search(notes), ALLERGEN_RE.search(source)
+    if theirs and not ours:
+        notes = f"{notes}\n{theirs.group(0)}"
+    elif theirs and ours and theirs.group(1) != ours.group(1):
+        allergies.append(f"also {theirs.group(1)}")
+    wanted = "; ".join(dict.fromkeys(allergies))
+    if wanted and wanted != (allergy_for_order(notes) or ""):
+        if len(wanted) > 80:
+            raise HTTPException(
+                status_code=409,
+                detail="The two allergy notes are too long to put together. Shorten one, then merge.",
+            )
+        notes = write_order_allergy(notes, wanted)
+    guests = [int(found.group(1)) for found in (COVERS_RE.search(target or ""), COVERS_RE.search(source)) if found]
+    if guests:
+        notes = write_order_covers(notes, min(40, sum(guests)))
+    extra = []
+    diet, other_diet = DIET_RE.search(notes), DIET_RE.search(source)
+    if diet and other_diet and diet.group(1) != other_diet.group(1):
+        extra.append(f"Also a {other_diet.group(1)} meal")
+    for pattern in (OCCASION_RE, PHONE_RE, EMAIL_RE, PAGER_RE, RUSH_RE, CUTLERY_RE, HIGHCHAIR_RE, DIET_RE):
+        found = pattern.search(source)
+        if found and not pattern.search(notes):
+            extra.append(found.group(0))
+    words = _strip_packed_tokens(re.sub(r"\[\[deliver-to:[^\n]*?\]\]", "", source))
+    if words and words not in notes:
+        extra.insert(0, words)
+    return "\n".join(part for part in [notes.strip(), *extra] if part) or None
+
+
 async def complete_order(
     db: AsyncSession,
     tenant_id: str,
@@ -4389,15 +4455,19 @@ async def move_order_table(
     db: AsyncSession, tenant_id: str, order_id: str, *, table_id: str, user_id: str | None
 ) -> m.RestaurantOrder:
     """Move an open bill (and its guests) to another free table, e.g. when a party changes seats."""
+    await lock_row(db, m.RestaurantOrder, order_id, tenant_id)
     order = await _order(db, tenant_id, order_id, user_id=user_id)
     if order.status not in OPEN_STATUSES:
         raise HTTPException(status_code=409, detail="Only an open bill can be moved")
     if order.table_id == table_id:
         raise HTTPException(status_code=409, detail="The bill is already on that table")
+    # Locked, so two bills cannot be moved onto the same free table at once.
+    await lock_row(db, m.RestaurantTable, table_id, tenant_id)
     target = await _table(db, tenant_id, table_id, user_id=user_id)
     if not target.is_active:
         raise HTTPException(status_code=409, detail="That table is retired")
-    if target.store_id != order.store_id:
+    # A bill or table with no store set belongs to any store; only two different stores clash.
+    if order.store_id and target.store_id and target.store_id != order.store_id:
         raise HTTPException(status_code=409, detail="That table is in another store")
     if target.status not in ("available", "held"):
         raise HTTPException(status_code=409, detail="That table has guests. Merge the bills instead")
@@ -4407,8 +4477,10 @@ async def move_order_table(
         old = await db.get(m.RestaurantTable, old_table_id)
         old_code = old.code if old is not None else None
     order.table_id = target.id
+    order.store_id = order.store_id or target.store_id
     target.status = "occupied"
     await db.flush()
+    await _move_seated_party(db, tenant_id, old_table_id, target.id)
     await _release_table_if_clear(db, tenant_id, old_table_id)
     await audit_svc.record_event(
         db, tenant_id=tenant_id, user_id=user_id, module="restaurant",
@@ -4424,13 +4496,25 @@ async def merge_orders(
     """Fold one open bill into another (two tables joined, or a late add-on) so they are paid together."""
     if order_id == into_order_id:
         raise HTTPException(status_code=422, detail="Pick a different bill to merge into")
+    # Both bills locked (always in the same order), so neither can be paid or merged away meanwhile.
+    for bill_id in sorted((order_id, into_order_id)):
+        await lock_row(db, m.RestaurantOrder, bill_id, tenant_id)
     source = await _order(db, tenant_id, order_id, user_id=user_id)
     target = await _order(db, tenant_id, into_order_id, user_id=user_id)
     for row in (source, target):
         if row.status not in OPEN_STATUSES:
             raise HTTPException(status_code=409, detail="Only open bills can be merged")
-    if source.store_id != target.store_id:
+    if source.store_id and target.store_id and source.store_id != target.store_id:
         raise HTTPException(status_code=409, detail="The bills are in different stores")
+    target.store_id = target.store_id or source.store_id
+    # A discount was approved for one bill's dishes: never drop it, or stretch it over the other's, silently.
+    discounted = source if source.discount_kind else target if target.discount_kind == "percent" else None
+    if discounted is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Remove the discount on {discounted.order_number} first, merge, then add it to the joined bill.",
+        )
+    joined_notes = _join_bill_details(target.notes, source.notes)
     lines = (
         await db.execute(select(m.RestaurantOrderLine).where(m.RestaurantOrderLine.order_id == source.id))
     ).scalars().all()
@@ -4442,16 +4526,21 @@ async def merge_orders(
     for ticket in tickets:
         ticket.order_id = target.id
     carried = line_tags(source.notes, [ln.id for ln in lines])
-    if carried:
-        target.notes = "\n".join(part for part in [target.notes, *carried] if part)
+    target.notes = "\n".join(part for part in [joined_notes, *carried] if part) or None
+    if not target.party_id:
+        target.party_id = source.party_id
     source_table_id = source.table_id
     source_number = source.order_number
     source.status = "cancelled"
-    source.notes = f"Merged into {target.order_number}"
+    trail = [f"Merged into {target.order_number}", f"[[merged:{target.id}]]"]
+    if channel_for_order(source.notes):
+        trail.append(CHANNEL_TOKEN)
+    source.notes = "\n".join(trail)
     await db.flush()
     await _refresh_order_totals(db, source)
     await _refresh_order_totals(db, target)
     if source_table_id and source_table_id != target.table_id:
+        await _move_seated_party(db, tenant_id, source_table_id, target.table_id)
         await _release_table_if_clear(db, tenant_id, source_table_id)
     await audit_svc.record_event(
         db, tenant_id=tenant_id, user_id=user_id, module="restaurant",
@@ -5485,8 +5574,12 @@ def turn_for_booking(raw: str | None) -> int | None:
     return int(match.group(1))
 
 
+# Food ordered ahead with an online booking: one tag per dish, turned into a bill when the party sits.
+PRE_RE = re.compile(r"\[\[pre:([0-9a-fA-F-]{36}):(\d{1,4}(?:\.\d{1,3})?)\]\]")
+
+
 def booking_note_text(raw: str | None) -> str | None:
-    text = TURN_RE.sub("", raw or "").strip()
+    text = PRE_RE.sub("", TURN_RE.sub("", raw or "")).strip()
     return text or None
 
 
@@ -5541,6 +5634,7 @@ async def _new_booking(
     booked_for: str,
     notes: str | None,
     turn: int | None = None,
+    pre_order: list[tuple[str, float]] | None = None,
 ) -> m.RestaurantBooking:
     name = require_honest_narrative(guest_name, label="guest name", min_length=1, max_length=180)
     when = _parse_booked_for(booked_for)
@@ -5560,11 +5654,14 @@ async def _new_booking(
         phone=phone,
         party_size=size,
         booked_for=when,
-        notes=optional_honest_narrative(TURN_RE.sub("", notes or ""), label="booking note", max_length=500),
+        notes=optional_honest_narrative(PRE_RE.sub("", TURN_RE.sub("", notes or "")), label="booking note", max_length=500),
         status="requested",
     )
     if turn:
         row.notes = write_booking_turn(row.notes, turn)
+    if pre_order:
+        tags = [f"[[pre:{product_id}:{quantity:g}]]" for product_id, quantity in pre_order]
+        row.notes = "\n".join(part for part in [row.notes, *tags] if part)
     db.add(row)
     await db.flush()
     return row
@@ -5604,8 +5701,18 @@ async def update_booking(
         changed = True
     if payload.notes is not None:
         kept = turn_for_booking(row.notes)
-        plain = optional_honest_narrative(TURN_RE.sub("", payload.notes), label="booking note", max_length=500)
+        plain = optional_honest_narrative(
+            PRE_RE.sub("", TURN_RE.sub("", payload.notes)), label="booking note", max_length=500
+        )
+        ahead = [found.group(0) for found in PRE_RE.finditer(row.notes or "")]
+        if ahead:
+            # Changing the note must not lose the food ordered ahead.
+            said = re.search(r"Pre-order:[^\n]*", booking_note_text(row.notes) or "")
+            if said and "Pre-order:" not in (plain or ""):
+                plain = f"{plain}. {said.group(0)}" if plain else said.group(0)
         row.notes = write_booking_turn(plain, kept) if kept is not None else plain
+        if ahead:
+            row.notes = "\n".join(part for part in [row.notes, *ahead] if part)
         changed = True
     if "turn" in getattr(payload, "model_fields_set", set()):
         if payload.turn is None:
@@ -5688,8 +5795,11 @@ async def set_booking_status(
     status: str,
     *,
     table_id: str | None = None,
+    user_id: str | None = None,
 ) -> m.RestaurantBooking:
     await _restaurant_tenant(db, tenant_id=tenant_id)
+    # Locked, so a double tap on Seat cannot open two bills.
+    await lock_row(db, m.RestaurantBooking, booking_id, tenant_id)
     if status not in {"seated", "cancelled"}:
         raise HTTPException(status_code=422, detail="Booking can be seated or cancelled")
     row = (
@@ -5705,6 +5815,7 @@ async def set_booking_status(
     if row.status != "requested":
         raise HTTPException(status_code=409, detail="This booking is already closed")
     if status == "seated" and table_id:
+        await lock_row(db, m.RestaurantTable, table_id, tenant_id)
         table = await db.get(m.RestaurantTable, table_id)
         if table is None or table.tenant_id != tenant_id or not table.is_active:
             raise HTTPException(status_code=404, detail="Table not found")
@@ -5716,7 +5827,53 @@ async def set_booking_status(
         row.table_id = table.id
     row.status = status
     await db.flush()
+    if status == "seated" and table_id:
+        await _open_pre_order_bill(db, tenant_id, row, table, user_id=user_id)
     return row
+
+
+async def _open_pre_order_bill(
+    db: AsyncSession, tenant_id: str, booking: m.RestaurantBooking, table: m.RestaurantTable, *, user_id: str | None
+) -> None:
+    """Put the food ordered ahead on a bill for the table. Staff still press Send to start cooking.
+
+    Sets ``booking.opened_bill`` and ``booking.not_added`` (not saved) for the reply to staff.
+    """
+    wanted = [(found.group(1), float(found.group(2))) for found in PRE_RE.finditer(booking.notes or "")]
+    if not wanted:
+        return
+    tenant = await db.get(m.Tenant, tenant_id)
+    sold_out = set(_stored_sold_out(tenant))
+    lines, missing = [], []
+    for product_id, quantity in wanted:
+        product = await db.get(m.Product, product_id)
+        if product is None or product.tenant_id != tenant_id:
+            continue
+        if product.id in sold_out or not await _is_public_menu_item(db, tenant_id, product):
+            missing.append(product.name)
+        else:
+            lines.append(_GuestLine(product.id, quantity))
+    booking.not_added = missing
+    if not lines:
+        return
+    order = await create_order(
+        db,
+        tenant_id,
+        SimpleNamespace(
+            store_id=table.store_id,
+            table_id=table.id,
+            service_mode="dine_in",
+            payment_method="cash",
+            customer_name=booking.guest_name,
+            notes=None,
+            covers=min(40, int(booking.party_size or 1)),
+            lines=lines,
+        ),
+        user_id=user_id,
+    )
+    order.notes = write_order_guest_source(order.notes, "booking")
+    await db.flush()
+    booking.opened_bill = order.order_number
 
 
 async def finish_booking(db: AsyncSession, tenant_id: str, booking_id: str) -> m.RestaurantBooking:

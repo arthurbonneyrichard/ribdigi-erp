@@ -1958,7 +1958,7 @@ async def restaurant_update_booking(
 
 
 class SeatBookingBody(BaseModel):
-    """Name the table when the party is seated. This does not open an order."""
+    """Name the table when the party is seated. Food ordered ahead is put on a bill for that table."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1978,9 +1978,19 @@ async def restaurant_seat_booking(
         booking_id,
         "seated",
         table_id=payload.table_id if payload else None,
+        user_id=claims.get("sub"),
     )
     await db.commit()
-    return _env(restaurant_svc.serialize_booking(row), "Guest seated")
+    message = "Guest seated"
+    bill = getattr(row, "opened_bill", None)
+    if bill:
+        message += f". Bill {bill} opened with the food ordered ahead: check it and press Send"
+    if not row.table_id and restaurant_svc.PRE_RE.search(row.notes or ""):
+        message += ". No table picked, so the food ordered ahead is not on a bill yet: add it on the till"
+    missing = getattr(row, "not_added", None)
+    if missing:
+        message += f". Not on the bill (sold out or off the menu): {', '.join(missing)}"
+    return _env(restaurant_svc.serialize_booking(row), message)
 
 
 class FinishBookingBody(BaseModel):

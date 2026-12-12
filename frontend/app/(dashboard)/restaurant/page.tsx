@@ -2801,7 +2801,7 @@ export default function RestaurantPage() {
                     <h2 className="rd-h2">Bookings</h2>
                     <p className="rd-hint-line">
                       Seat names a table when you pick one. Finish frees that table when no open order is using it.
-                      Neither one takes a payment.
+                      Neither one takes a payment. If the guest ordered food ahead, seating them at a table opens their bill.
                     </p>
                   </div>
                   <div className="rd-head-actions">
@@ -3051,10 +3051,11 @@ export default function RestaurantPage() {
                                       setError('');
                                       const tableId = (seatTables[row.id] || '').trim();
                                       try {
-                                        await api(`/restaurant/bookings/${row.id}/seat`, {
+                                        const res = await api(`/restaurant/bookings/${row.id}/seat`, {
                                           method: 'POST',
                                           body: JSON.stringify(tableId ? { table_id: tableId } : {}),
                                         });
+                                        setMessage(res?.message || 'Guest seated');
                                         await refresh();
                                       } catch (err: any) {
                                         setError(err.message || 'Could not seat the booking');
