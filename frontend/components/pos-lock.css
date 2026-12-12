@@ -70,3 +70,16 @@
   .plock-split .plock-company{font-size:20px;text-align:left}
   .plock-pad{padding:14px 16px}
 }
+
+/* The restaurant's own website colours (set as --pl-* only when it chose them) */
+.plock-split .plock-brand{background:radial-gradient(900px 620px at 50% 0,var(--pl-brand-top,#006B2E) 0,var(--pl-brand-mid,var(--forest,#003D1F)) 52%,var(--pl-brand-bot,var(--forest-deep,#001A0E)) 100%);color:var(--pl-brand-fg,#fff)}
+.plock-split .plock-company{color:var(--pl-brand-fg,#fff)}
+.plock-split .plock-pad{background:var(--pl-pad-bg,#fff);color:var(--pl-pad-fg,var(--ink,#10211B))}
+.plock-split .plock-title{color:var(--pl-pad-fg,var(--forest,#003D1F))}
+.plock-split .plock-hint{color:var(--pl-pad-fg,var(--muted,#4D5D56))}
+.plock-split .plock-dots span{border-color:var(--pl-tint,var(--brand,#4AB012))}
+.plock-split .plock-dots span.is-filled{background:var(--pl-tint,var(--brand,#4AB012))}
+.plock.plock-split .plock-keys button{background:var(--pl-key-bg,var(--mist,#F5FAF0));color:var(--pl-key-fg,var(--ink,#10211B))}
+.plock.plock-split .plock-keys .plock-key-soft{background:var(--pl-key-bg,#fff);color:var(--pl-key-fg,var(--muted,#4D5D56))}
+.plock.plock-split .plock-unlock,.plock.plock-split .plock-unlock:disabled{background:var(--pl-tint,var(--brand,#4AB012));color:var(--pl-tint-fg,#10211B)}
+.plock.plock-split .plock-unlock:hover:not(:disabled){filter:brightness(.92)}

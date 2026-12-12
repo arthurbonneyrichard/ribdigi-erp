@@ -706,6 +706,14 @@ async def till_state(db: AsyncSession, *, claims: dict, device_id: str, surface:
     from app import logo_media as logo_media_svc
 
     logo_key = getattr(tenant, "logo_url", None)
+    site_colors = None
+    if surface == "restaurant":
+        # The lock wears the colours the restaurant chose for its website (only what it chose).
+        from app import restaurant_menu as menu_svc
+
+        design = menu_svc.site_design_of(await menu_svc._settings_row(db, tenant_id))
+        picked = {k: design.get(k) for k in ("primary", "accent", "background") if design.get(k)}
+        site_colors = picked or None
     return {
         "enforced": enforced,
         "locked": locked,
@@ -719,6 +727,7 @@ async def till_state(db: AsyncSession, *, claims: dict, device_id: str, surface:
             "name": tenant.company_name if tenant else "",
             "has_logo": bool(logo_key),
             "logo_version": logo_media_svc.logo_version(tenant_id, logo_key) if logo_key else None,
+            "site_colors": site_colors,
         },
     }
 
