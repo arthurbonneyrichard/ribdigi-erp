@@ -19,13 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app import restaurant as rs
+from app import restaurant_site_pay as site_pay
 from app import site_favicon as _site_favicon
 from app.barcodes import render_qr_png
 from app.config import settings
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 
 MAX_LINES = 30
-SITE_PAY_METHODS = {"cash", "mobile_money", "card"}
+SITE_PAY_METHODS = {"cash", "mobile_money", "card", "online"}
 DELIVERY_WORDS = {
     "assigned": "A rider has been assigned",
     "out": "On the way to you",
@@ -62,6 +63,18 @@ async def _site_tenant(db: AsyncSession, slug: str, *, selling: bool = True) -> 
     if not booking_open and not ordering_open:
         raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
     return tenant, booking_open, ordering_open
+
+
+async def _active_stores(db: AsyncSession, tenant_id: str) -> list[m.Store]:
+    return list(
+        (
+            await db.execute(
+                select(m.Store)
+                .where(m.Store.tenant_id == tenant_id, m.Store.is_active.is_(True))
+                .order_by(m.Store.name.asc())
+            )
+        ).scalars()
+    )
 
 
 async def _menu(db: AsyncSession, tenant: m.Tenant) -> list[dict]:
@@ -114,6 +127,12 @@ async def site_banner_key(db: AsyncSession, slug: str) -> tuple[m.Tenant, str]:
     return tenant, key
 
 
+async def _branch_choices(db: AsyncSession, tenant_id: str) -> list[dict]:
+    """Only a company with more than one branch asks the guest which one."""
+    stores = await _active_stores(db, tenant_id)
+    return [{"id": row.id, "name": row.name} for row in stores] if len(stores) > 1 else []
+
+
 async def site_page(db: AsyncSession, slug: str) -> dict:
     tenant, booking_open, ordering_open = await _site_tenant(db, slug)
     return {
@@ -126,6 +145,8 @@ async def site_page(db: AsyncSession, slug: str) -> dict:
         "has_logo": bool(getattr(tenant, "logo_url", None)),
         "booking_open": booking_open,
         "ordering_open": ordering_open,
+        "online_payment": bool(ordering_open and await site_pay.available(db, tenant.id)),
+        "branches": await _branch_choices(db, tenant.id) if ordering_open else [],
         "delivery_zones": await rs.list_delivery_zones(db, tenant.id) if ordering_open else [],
         "service_percent": await rs.service_percent(db, tenant.id),
         "menu": await _menu(db, tenant),
@@ -258,12 +279,28 @@ async def create_site_order(db: AsyncSession, slug: str, payload) -> m.Restauran
         address = optional_honest_narrative(payload.delivery_address, label="delivery address")
         if not address:
             raise HTTPException(status_code=422, detail="Add the delivery address.")
+    store_id = table.store_id if table is not None else None
+    if table is None:
+        stores = await _active_stores(db, tenant.id)
+        if payload.store_id:
+            if payload.store_id not in {row.id for row in stores}:
+                raise HTTPException(status_code=422, detail="Choose one of the restaurant's branches.")
+            store_id = payload.store_id
+        elif len(stores) == 1:
+            store_id = stores[0].id
+        elif len(stores) > 1:
+            raise HTTPException(status_code=422, detail="Choose which branch should make your order.")
     method = payload.pay_with if payload.pay_with in SITE_PAY_METHODS else "cash"
+    online = method == "online"
+    if online:
+        if not await site_pay.available(db, tenant.id):
+            raise HTTPException(status_code=409, detail="Online payment is not set up for this restaurant. Please pay at the restaurant.")
+        method = "card"  # held as "online" until Paystack says it is paid
     order = await rs.create_order(
         db,
         tenant.id,
         _SiteOrder(
-            store_id=table.store_id if table is not None else None,
+            store_id=store_id,
             table_id=table.id if table is not None else None,
             service_mode=service,
             payment_method=method,
@@ -280,6 +317,8 @@ async def create_site_order(db: AsyncSession, slug: str, payload) -> m.Restauran
         user_id=None,
     )
     order.notes = rs.write_order_channel(order.notes)
+    if online:
+        order.payment_method = site_pay.AWAITING
     await db.flush()
     return order
 
@@ -308,15 +347,19 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
     )
 
 
-async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
+async def track_order(db: AsyncSession, slug: str, order_id: str, *, verify: bool = True) -> dict:
     tenant, _booking, _ordering = await _site_tenant(db, slug, selling=False)
     order = await db.get(m.RestaurantOrder, order_id)
     if order is None or order.tenant_id != tenant.id or not rs.channel_for_order(order.notes):
         raise HTTPException(status_code=404, detail="Order not found")
     from app import restaurant_extras as extras
 
+    if verify:
+        await site_pay.refresh(db, tenant, order)
     presented = (await rs.present_orders(db, tenant.id, [order]))[0]
     return {
+        "awaiting_payment": order.payment_method == site_pay.AWAITING and order.status not in {"cancelled", "voided"},
+        "paid_online": presented.get("paid_online", False),
         "id": order.id,
         "order_number": order.order_number,
         "status": order.status,

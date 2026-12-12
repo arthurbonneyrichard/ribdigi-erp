@@ -33,6 +33,8 @@ type Site = {
   has_logo?: boolean;
   booking_open: boolean;
   ordering_open: boolean;
+  online_payment?: boolean;
+  branches?: { id: string; name: string }[];
   delivery_zones: string[];
   service_percent?: number;
   menu: MenuItem[];
@@ -134,6 +136,9 @@ type Tracked = {
   rider_name?: string | null;
   rider_phone?: string | null;
   can_rate?: boolean;
+  awaiting_payment?: boolean;
+  paid_online?: boolean;
+  pay_url?: string;
   items: { name: string; quantity: number; line_total: number }[];
 };
 
@@ -150,6 +155,7 @@ const PAY = [
   { id: 'cash', label: 'Cash' },
   { id: 'mobile_money', label: 'Mobile Money' },
   { id: 'card', label: 'Card' },
+  { id: 'online', label: 'Pay now (card or Mobile Money)' },
 ] as const;
 
 async function call(path: string, opts: RequestInit = {}) {
@@ -323,9 +329,15 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
       call(`/public/restaurant-site/${encodeURIComponent(slug)}/order/${encodeURIComponent(tracked.id)}`)
         .then((data) => data && setTracked(data))
         .catch(() => undefined);
-    }, 15000);
+    }, tracked.awaiting_payment ? 4000 : 15000);
     return () => window.clearInterval(timer);
   }, [tracked, slug]);
+
+  // Back from the payment page: show the order straight away.
+  useEffect(() => {
+    if (tracked && new URLSearchParams(window.location.search).get('paid')) setPanel('tracking');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracked?.id]);
 
   const menu = site?.menu || [];
   const categories = useMemo(() => {
@@ -509,7 +521,7 @@ export default function RestaurantSite({ slug, focus }: { slug: string; focus: '
       {tracked ? (
         <button type="button" className="rs-track-strip" onClick={() => setPanel('tracking')}>
           <span className="rs-pulse" aria-hidden />
-          Order {tracked.order_number}: <strong>{tracked.status_words}</strong>
+          Order {tracked.order_number}: <strong>{tracked.awaiting_payment ? 'Waiting for your payment' : tracked.status_words}</strong>
           <span className="rs-track-link">Follow your order →</span>
         </button>
       ) : null}
@@ -746,7 +758,8 @@ function CheckoutPanel({
   const [address, setAddress] = useState('');
   const [zone, setZone] = useState('');
   const [readyBy, setReadyBy] = useState('');
-  const [payWith, setPayWith] = useState<'cash' | 'mobile_money' | 'card'>('cash');
+  const [payWith, setPayWith] = useState<'cash' | 'mobile_money' | 'card' | 'online'>('cash');
+  const [branch, setBranch] = useState('');
   const [allergy, setAllergy] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -759,6 +772,7 @@ function CheckoutPanel({
     const tel = cleanPhone(phone, site.currency);
     if (!table && !/^\+\d{8,15}$/.test(tel)) return setError('Add a phone number the restaurant can call, like 024 123 4567.');
     if (!table && service === 'delivery' && address.trim().length < 3) return setError('Add the delivery address.');
+    if (!table && (site.branches?.length || 0) > 1 && !branch) return setError('Choose which branch should make your order.');
     if (allergy.trim() && allergy.trim().length < 2) return setError('Describe the allergy in a few words.');
     setBusy(true);
     try {
@@ -770,6 +784,7 @@ function CheckoutPanel({
           customer_name: name.trim() || null,
           phone: table ? null : tel,
           pay_with: payWith,
+          store_id: !table && branch ? branch : null,
           ready_by: !table && service === 'pickup' && readyBy ? readyBy : null,
           delivery_address: !table && service === 'delivery' ? address.trim() : null,
           delivery_zone: !table && service === 'delivery' && zone ? zone : null,
@@ -779,6 +794,7 @@ function CheckoutPanel({
         }),
       });
       onPlaced(order);
+      if (order?.pay_url) window.location.assign(order.pay_url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Your order did not go through. Try again.');
     } finally {
@@ -849,10 +865,23 @@ function CheckoutPanel({
           </select>
         </label>
       )}
+      {!table && (site.branches?.length || 0) > 1 ? (
+        <label>
+          <span>Branch</span>
+          <select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)}>
+            <option value="">Choose a branch</option>
+            {site.branches!.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <div className="rs-field">
         <span>You will pay with</span>
         <div className="rs-pay" role="radiogroup" aria-label="Payment">
-          {PAY.map((p) => (
+          {PAY.filter((p) => p.id !== 'online' || site.online_payment).map((p) => (
             <button key={p.id} type="button" role="radio" aria-checked={payWith === p.id} className={payWith === p.id ? 'on' : ''} onClick={() => setPayWith(p.id)}>
               {p.label}
             </button>
@@ -879,9 +908,9 @@ function CheckoutPanel({
         </p>
       ) : null}
       <button type="submit" className="rs-btn rs-btn-main rs-wide" aria-label="Place order" disabled={busy}>
-        {busy ? 'Sending your order…' : 'Place order'}
+        {busy ? 'Sending your order…' : payWith === 'online' ? 'Place order and pay' : 'Place order'}
       </button>
-      <p className="rs-small">Nothing is charged now. {table ? 'Pay at your table.' : service === 'pickup' ? 'Pay when you collect.' : 'Pay when it arrives.'}</p>
+      <p className="rs-small">{payWith === 'online' ? 'You will be taken to a secure Paystack page to pay by card or Mobile Money.' : null}{payWith === 'online' ? null : 'Nothing is charged now. '}{payWith === 'online' ? null : table ? 'Pay at your table.' : service === 'pickup' ? 'Pay when you collect.' : 'Pay when it arrives.'}</p>
     </form>
   );
 }
@@ -944,9 +973,33 @@ function TrackingPanel({
                 : order.service === 'pickup'
                 ? 'Your food is ready. Come and collect it.'
                 : 'Your food is ready and on its way.'
-              : 'Thank you! The restaurant has your order.'}
+              : order.awaiting_payment
+                ? 'Your order is saved. Finish paying so the kitchen can start.'
+                : order.paid_online
+                  ? 'Paid. Thank you! The restaurant has your order.'
+                  : 'Thank you! The restaurant has your order.'}
         </p>
       </div>
+      {order.awaiting_payment ? (
+        <div className="rs-pay-wait" role="status">
+          <button
+            type="button"
+            className="rs-btn rs-btn-main rs-wide"
+            aria-label="Pay for this order now"
+            onClick={async () => {
+              try {
+                const data = await call(`/public/restaurant-site/${encodeURIComponent(slug)}/order/${encodeURIComponent(order.id)}/pay`, { method: 'POST' });
+                if (data?.pay_url) window.location.assign(data.pay_url);
+              } catch (err) {
+                setRateError((err as Error).message);
+              }
+            }}
+          >
+            Pay {money(order.total_amount)} now
+          </button>
+          {rateError ? <p className="rs-error">{rateError}</p> : null}
+        </div>
+      ) : null}
       {order.service === 'delivery' && order.delivery_words ? (
         <p className="rs-small" role="status" aria-label="Delivery status">
           <strong>{order.delivery_words}</strong>

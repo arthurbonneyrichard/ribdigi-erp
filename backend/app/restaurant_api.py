@@ -7,7 +7,7 @@ from decimal import Decimal
 import re
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -2089,6 +2089,67 @@ async def restaurant_save_online_orders(
     return _env(body, "Online food orders saved")
 
 
+class OnlinePaymentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["test", "live"] = "test"
+    secret: Annotated[str, Field(min_length=8, max_length=200, pattern=r"^[A-Za-z0-9_\-]+$")] | None = None
+    remove: bool = False
+
+
+async def _online_payment_view(db, tenant_id: str, slug: str) -> dict:
+    from app import ecommerce_payments as pay
+    from app.config import settings as cfg
+
+    row = await pay.get_gateway(db, tenant_id)
+    base = (cfg.FRONTEND_URL or "").rstrip("/")
+    api = base  # the site proxies /api/v1 to this server
+    return {
+        **pay.serialize_gateway(row if row is not None and row.provider == "paystack" else None),
+        "webhook_url": f"{api}/api/v1/public/restaurant-site/{slug}/paystack-webhook",
+    }
+
+
+@router.get("/online-payment")
+async def restaurant_online_payment(
+    claims=Depends(require_permission("restaurant", "read")), db: AsyncSession = Depends(get_db)
+):
+    from app import models as m
+
+    tenant = await db.get(m.Tenant, claims["tenant_id"])
+    return _env(await _online_payment_view(db, tenant.id, tenant.slug))
+
+
+@router.put("/online-payment")
+async def restaurant_save_online_payment(
+    payload: OnlinePaymentBody,
+    claims=Depends(require_permission("restaurant", "write")),
+    db: AsyncSession = Depends(get_db),
+):
+    """The restaurant's own Paystack secret key: used for website payments and Mobile Money prompts at the till."""
+    from app import ecommerce_payments as pay
+    from app import models as m
+
+    if claims.get("role") not in {"company_admin", "super_admin", "restaurant_manager"}:
+        raise HTTPException(status_code=403, detail="Only the owner or a manager can change payment keys")
+    tenant = await db.get(m.Tenant, claims["tenant_id"])
+    row = await pay.get_gateway(db, tenant.id)
+    if payload.remove:
+        if row is not None:
+            row.secret_enc = None
+            row.webhook_secret_enc = None
+            row.last_test_ok = False
+    else:
+        if payload.secret is None and (row is None or not row.secret_enc):
+            raise HTTPException(status_code=422, detail="Paste your Paystack secret key")
+        await pay.upsert_gateway(
+            db, tenant=tenant, provider="paystack", mode=payload.mode, secret=payload.secret,
+            webhook_secret=None, public_key=None, online_shop=False,
+        )
+    await db.commit()
+    return _env(await _online_payment_view(db, tenant.id, tenant.slug), "Online payment saved")
+
+
 class FloorPlaceBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2300,7 +2361,8 @@ class SiteOrderBody(BaseModel):
     # The code from the QR on a guest's table. With it, name and phone are not needed.
     table: Annotated[str, Field(min_length=10, max_length=80)] | None = None
     email: EmailStr | None = None
-    pay_with: Literal["cash", "mobile_money", "card"] = "cash"
+    pay_with: Literal["cash", "mobile_money", "card", "online"] = "cash"
+    store_id: UuidIdValue | None = None
     ready_by: ReadyByValue | None = None
     delivery_address: AddressValue | None = None
     delivery_zone: Annotated[str, Field(max_length=80)] | None = None
@@ -2392,8 +2454,17 @@ async def public_restaurant_site_order(
     from app import restaurant_site as site_svc
 
     row = await site_svc.create_site_order(db, slug, payload)
+    pay = None
+    if row.payment_method == "online":
+        from app import restaurant_site_pay as site_pay
+
+        tenant0, _b0, _o0 = await site_svc._site_tenant(db, slug)
+        pay = await site_pay.start(db, tenant=tenant0, order=row, email=payload.email)
     await db.commit()
-    tracked = await site_svc.track_order(db, slug, row.id)
+    tracked = await site_svc.track_order(db, slug, row.id, verify=pay is None)
+    if pay is not None:
+        await db.commit()
+        tracked = {**tracked, "pay_url": pay["pay_url"]}
     from app import restaurant_alerts as alerts
 
     tenant, _b, _o = await site_svc._site_tenant(db, slug)
@@ -2402,6 +2473,35 @@ async def public_restaurant_site_order(
         alerts.order_info(row, tracked, name=row.customer_name, phone=payload.phone, payload=payload),
     )
     return _env(tracked, "Order received")
+
+
+@site_public_router.post("/{slug}/order/{order_id}/pay")
+async def public_restaurant_site_pay(slug: str, order_id: UuidIdValue, db: AsyncSession = Depends(get_db)):
+    """Try the online payment again for an order still waiting for it."""
+    from app import models as m
+    from app import restaurant_site_pay as site_pay
+    from app import restaurant_site as site_svc
+
+    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug)
+    order = await db.get(m.RestaurantOrder, order_id)
+    if order is None or order.tenant_id != tenant.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    pay = await site_pay.start(db, tenant=tenant, order=order, email=None)
+    await db.commit()
+    return _env({"pay_url": pay["pay_url"]})
+
+
+@site_public_router.post("/{slug}/paystack-webhook")
+async def public_restaurant_site_paystack_webhook(
+    slug: str, request: Request, db: AsyncSession = Depends(get_db), x_paystack_signature: str | None = Header(default=None)
+):
+    from app import restaurant_site as site_svc
+    from app import restaurant_site_pay as site_pay
+
+    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug, selling=False)
+    result = await site_pay.handle_webhook(db, tenant, await request.body(), x_paystack_signature)
+    await db.commit()
+    return result
 
 
 @site_public_router.get("/{slug}/table/{token}")
@@ -2415,7 +2515,9 @@ async def public_restaurant_site_table(slug: str, token: str, db: AsyncSession =
 async def public_restaurant_site_track(slug: str, order_id: UuidIdValue, db: AsyncSession = Depends(get_db)):
     from app import restaurant_site as site_svc
 
-    return _env(await site_svc.track_order(db, slug, order_id))
+    tracked = await site_svc.track_order(db, slug, order_id)
+    await db.commit()  # asking Paystack may have recorded a payment
+    return _env(tracked)
 
 
 @site_public_router.post("/{slug}/order/{order_id}/feedback")
