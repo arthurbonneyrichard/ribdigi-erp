@@ -51,7 +51,7 @@
   border: 1px solid var(--ws-line, var(--line));
   border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 61, 31, 0.1);
+  box-shadow: none;
 }
 
 .ai-chat-head {
@@ -76,7 +76,7 @@
 
 html[data-theme='dark'] .ai-chat .ai-avatar {
   background: #c8e86a;
-  color: #10211b;
+  color: #161816;
 }
 
 .ai-chat .ai-chat-clear {
