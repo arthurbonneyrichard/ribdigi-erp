@@ -1,7 +1,7 @@
 /* Field marketer app. Phone first; a centred column on larger screens. */
 .fm{--fm-ink:var(--ink,#10211B);--fm-muted:var(--muted,#4D5D56);--fm-line:var(--line,#D4E5C4);--fm-card:var(--white,#fff);--fm-bg:var(--sand,#F5F7EC);
   min-height:100dvh;background:var(--fm-bg);color:var(--fm-ink);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-[data-theme="dark"] .fm{--fm-ink:#F2F8EE;--fm-muted:#A9BFB1;--fm-line:#174233;--fm-card:#06271A;--fm-bg:#001A0E}
+[data-theme="dark"] .fm{--fm-ink:#F2F8EE;--fm-muted:#C4C7C0;--fm-line:#222421;--fm-card:#161816;--fm-bg:#0B0C0B}
 .fm *{box-sizing:border-box}
 .fm-top{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,#003D1F,#0A813B);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
 .fm-top-in,.fm-main,.fm-tabs-in{max-width:720px;margin:0 auto}

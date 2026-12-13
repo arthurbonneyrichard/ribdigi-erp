@@ -96,7 +96,7 @@
 
 /* Selected options stand out: solid colour, tick, bolder text. */
 .dmenu-choice .opts{padding:4px;background:rgba(127,127,127,.16)}
-.dmenu-choice .opts button.on{background:#4AB012;color:#10211B;font-weight:900;box-shadow:0 3px 10px rgba(74,176,18,.5)}
+.dmenu-choice .opts button.on{background:#4AB012;color:#10211B;font-weight:900;box-shadow:none}
 .dmenu-choice .opts button.on::before{content:"\2713\00a0"}
 .dmenu-choice .opts button:not(.on):hover{background:rgba(127,127,127,.2)}
 .dmenu-preset{position:relative}
