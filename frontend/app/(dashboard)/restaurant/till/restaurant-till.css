@@ -85,7 +85,8 @@
 }
 .main .rtill button.rtill-dish:active{transform:scale(.97)}
 .main .rtill button.rtill-dish:hover{outline:2px solid var(--rt-accent)}
-.main .rtill button.rtill-dish img,.main .rtill .rtill-dish-initial{width:100%;height:auto;aspect-ratio:1/1;border-radius:12px;object-fit:cover}
+.main .rtill button.rtill-dish img{width:100%;height:auto;aspect-ratio:1/1;border-radius:12px;object-fit:cover}
+.main .rtill .rtill-dish-initial{width:100%;height:auto;aspect-ratio:16/7;border-radius:12px}
 .main .rtill .rtill-dish-initial{
   display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;
   font-family:var(--app-font);color:var(--rt-accent);background:#E4F2D6
@@ -231,7 +232,7 @@
 .main .rtill .rtill-done .rtill-change{width:100%}
 
 /* Tablet / phone */
-@media (max-width:1100px){
+@media (max-width:1400px){
   .main .rtill .rtill-body{grid-template-columns:minmax(0,1fr) minmax(300px,340px)}
   .main .rtill .rtill-cats{grid-column:1 / -1;flex-direction:row;overflow-x:auto}
   .main .rtill .rtill-cats button{min-height:48px;white-space:nowrap}
@@ -262,11 +263,12 @@
 /* Till shift (cash drawer) */
 .main .rtill button.rtill-shift-btn{
   min-height:48px;padding:6px 14px;border-radius:14px;cursor:pointer;display:flex;align-items:center;gap:10px;
-  border:2px dashed var(--rt-wait);background:var(--rt-panel);color:var(--rt-ink);font-weight:800;font-size:14px;text-align:left
+  border:2px solid var(--rt-line);background:var(--rt-panel);color:var(--rt-ink);font-weight:800;font-size:14px;text-align:left
 }
+/* Dashed amber only when the till has no open shift: that is the one that needs attention. */
+.main .rtill button.rtill-shift-btn.off{border:2px dashed var(--rt-wait)}
 .main .rtill button.rtill-shift-btn span{display:flex;flex-direction:column;line-height:1.15}
 .main .rtill button.rtill-shift-btn small{font-weight:600;font-size:12px;color:var(--rt-muted)}
-.main .rtill button.rtill-shift-btn.on{border:2px solid var(--rt-line)}
 .main .rtill .rtill-shift-dot{width:12px;height:12px;border-radius:50%;background:var(--rt-wait);flex:0 0 auto}
 .main .rtill button.rtill-shift-btn.on .rtill-shift-dot{background:var(--rt-amber);box-shadow:0 0 0 4px #E4F2D6}
 [data-theme="dark"] .main .rtill button.rtill-shift-btn.on .rtill-shift-dot{box-shadow:0 0 0 4px var(--ws-panel,#1F3A26)}
