@@ -1035,7 +1035,7 @@
 [data-theme="dark"] .panel-ico{color:#C4C7C0}
 [data-theme="dark"] .dash-pair .health .pill,
 [data-theme="dark"] .dash-pair .legend .li{
-  background:#0B0C0B;color:#E8F5D8
+  background:#001A0E;color:#E8F5D8
 }
 [data-theme="dark"] .dash-pair .health .pill b,
 [data-theme="dark"] .dash-pair .legend .li b{color:var(--mist)}
