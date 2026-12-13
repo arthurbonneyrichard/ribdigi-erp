@@ -484,6 +484,10 @@ export default function Login() {
 
   return (
     <div className="login-stage">
+      {/* Opening animation: CSS only, never takes a tap, and leaves by itself. */}
+      <div className="open-splash" aria-hidden="true">
+        <img className="open-splash-mark" src="/icon.png" alt="" width={160} height={160} />
+      </div>
       <div className="login-stage-bg" aria-hidden>
         <span className="login-orb login-orb-a" />
         <span className="login-orb login-orb-b" />
