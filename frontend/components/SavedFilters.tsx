@@ -21,10 +21,13 @@ export default function SavedFilters({
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // On a phone the filter tools start folded away so the main action stays near the top.
+  const [folded, setFolded] = useState(false);
   const key = () => storageKey(typeof window !== 'undefined' ? localStorage.getItem('tenant') || '' : '', scope);
 
   useEffect(() => {
     setList(parseSaved(localStorage.getItem(key())));
+    setFolded(window.matchMedia('(max-width: 600px)').matches);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
@@ -44,6 +47,14 @@ export default function SavedFilters({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save');
     }
+  }
+
+  if (folded) {
+    return (
+      <button type="button" className="saved-filters-toggle" aria-label="Show saved filters" onClick={() => setFolded(false)}>
+        Saved filters{list.length ? ` (${list.length})` : ''} ▾
+      </button>
+    );
   }
 
   return (

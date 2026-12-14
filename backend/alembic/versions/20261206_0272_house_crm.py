@@ -194,10 +194,16 @@ def _create_tables() -> None:
 
 def upgrade() -> None:
     _create_tables()
+    insp = sa.inspect(op.get_bind())
+    have = {c["name"] for c in insp.get_columns("support_tickets")}
     for column in TICKET_COLUMNS:
-        op.add_column("support_tickets", column.copy())
-    op.create_index("ix_support_tickets_contact_id", "support_tickets", ["contact_id"])
-    op.create_index("ix_support_tickets_conversation_id", "support_tickets", ["conversation_id"])
+        if column.name not in have:
+            op.add_column("support_tickets", column.copy())
+    idx = {i["name"] for i in insp.get_indexes("support_tickets")}
+    if "ix_support_tickets_contact_id" not in idx:
+        op.create_index("ix_support_tickets_contact_id", "support_tickets", ["contact_id"])
+    if "ix_support_tickets_conversation_id" not in idx:
+        op.create_index("ix_support_tickets_conversation_id", "support_tickets", ["conversation_id"])
 
 
 def downgrade() -> None:
