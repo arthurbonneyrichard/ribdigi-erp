@@ -8,7 +8,7 @@
   --p-muted:#55695E;
   --p-track:#EAF0E4;
   --p-accent:var(--deep-green);
-  --p-shadow:0 1px 2px #10211B0a,0 4px 14px #10211B08;
+  --p-shadow:0 1px 2px #10211B0a;
   /* Status marks: validated for colour-blind separation on this surface. */
   --st-ok:#2E8B37;
   --st-info:#3B82D6;
@@ -33,19 +33,19 @@
   font-variant-numeric:tabular-nums;
 }
 [data-theme="dark"] .plat{
-  --p-card:#0B2A1C;
-  --p-soft:#0F3323;
-  --p-line:#1C4633;
+  --p-card:#161816;
+  --p-soft:#161816;
+  --p-line:#30332E;
   --p-ink:#EEF6E8;
-  --p-muted:#A9C4B3;
-  --p-track:#173D2B;
+  --p-muted:#C4C7C0;
+  --p-track:#222421;
   --p-accent:var(--brand-light);
   --p-shadow:none;
   --st-ok:#3F9E46;
   --st-info:#5A8FE0;
   --st-warn:#B8891E;
   --st-bad:#D34C50;
-  --st-ok-bg:#123F24;
+  --st-ok-bg:#222421;
   --st-ok-ink:#B9EFB0;
   --st-info-bg:#14314F;
   --st-info-ink:#BBD8FA;
@@ -53,8 +53,8 @@
   --st-warn-ink:#F6DC9C;
   --st-bad-bg:#47191A;
   --st-bad-ink:#FBC6C1;
-  --st-none-bg:#173D2B;
-  --st-none-ink:#CFE2D5;
+  --st-none-bg:#222421;
+  --st-none-ink:#C4C7C0;
 }
 .plat .muted{color:var(--p-muted)}
 .plat .plat-panel p.muted,.plat-drawer p.muted{font-size:13.5px;line-height:1.5}
@@ -298,7 +298,7 @@ a.plat-metric:hover{border-color:var(--brand)}
 .plat .plat-row-actions select{min-height:34px}
 .plat .erp-row-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
 .main .plat .erp-row-actions .erp-row-menu-trigger:not(.menu-btn){width:36px;padding:0;font-size:16px;border-radius:9px}
-.main .plat .erp-row-menu-pop{min-width:230px;padding:6px;background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;box-shadow:0 12px 32px #10211B2e;z-index:40}
+.main .plat .erp-row-menu-pop{min-width:230px;padding:6px;background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;box-shadow:none;z-index:40}
 .main .plat .erp-row-menu-pop button:not(.menu-btn),
 .main .plat .table td .erp-row-menu-pop button:not(.menu-btn){
   display:flex;width:100%;justify-content:flex-start;min-height:34px;border:0;background:none;text-align:left;font-weight:500
@@ -316,7 +316,7 @@ a.plat-metric:hover{border-color:var(--brand)}
   border-radius:9px;background:var(--p-card);font-size:13px;font-weight:600;color:var(--p-ink)
 }
 .plat-menu summary::-webkit-details-marker{display:none}
-.plat-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:220px;padding:6px;display:grid;gap:2px;background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;box-shadow:0 12px 32px #10211B2e}
+.plat-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:220px;padding:6px;display:grid;gap:2px;background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;box-shadow:none}
 .main .plat .plat-menu-pop button:not(.menu-btn),
 .main .plat .plat-menu-pop button.btn-primary:not(.menu-btn){justify-content:flex-start;border:0;background:none;color:var(--p-ink);font-weight:500}
 .main .plat .plat-menu-pop button:not(.menu-btn):hover,
@@ -354,7 +354,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
 .plat-drawer-back{position:fixed;inset:0;background:#001A0E80;animation:plat-fade .16s ease}
 .plat-drawer{
   position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);display:flex;flex-direction:column;outline:none;
-  background:var(--p-card);border-left:1px solid var(--p-line);box-shadow:-18px 0 44px #001A0E33;animation:plat-slide .2s cubic-bezier(.22,1,.36,1)
+  background:var(--p-card);border-left:1px solid var(--p-line);box-shadow:none;animation:plat-slide .2s cubic-bezier(.22,1,.36,1)
 }
 @keyframes plat-fade{from{opacity:0}to{opacity:1}}
 @keyframes plat-slide{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
@@ -488,8 +488,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
   position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:space-between;gap:18px 28px;flex-wrap:wrap;
   padding:26px 28px;border-radius:22px;color:#fff;
   background:radial-gradient(120% 140% at 100% 0%,#4AB01255 0%,transparent 55%),linear-gradient(135deg,#003D1F 0%,#0B5A2E 60%,#167A33 100%);
-  box-shadow:0 18px 40px -26px #003D1F
-}
+  box-shadow:none}
 .main .plat .plat-hero.plat-welcome::after{
   content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
   border:28px solid #C8E86A14;pointer-events:none
@@ -506,7 +505,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
   backdrop-filter:blur(4px);transition:background .15s,border-color .15s
 }
 .plat-welcome-links a:hover{background:#FFFFFF2E;border-color:#C8E86A80}
-[data-theme="dark"] .main .plat .plat-hero.plat-welcome{background:radial-gradient(120% 140% at 100% 0%,#4AB01233 0%,transparent 55%),linear-gradient(135deg,#0B2A1C 0%,#0F3D26 100%);border:1px solid #1C4633}
+[data-theme="dark"] .main .plat .plat-hero.plat-welcome{background:radial-gradient(120% 140% at 100% 0%,#4AB01233 0%,transparent 55%),linear-gradient(135deg,#161816 0%,#222421 100%);border:1px solid #30332E}
 
 /* Page header: a touch more weight */
 .main .plat .plat-hero h1{font-size:28px;letter-spacing:-.03em}
@@ -519,7 +518,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
   background:linear-gradient(180deg,var(--p-card) 0%,var(--p-card) 60%,var(--p-soft) 100%);
   transition:border-color .15s,transform .15s,box-shadow .15s
 }
-a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003D1F80}
+a.plat-metric:hover{transform:translateY(-2px);box-shadow:none}
 .plat-metric-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .plat-metric-ico{
   display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;
@@ -542,14 +541,14 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 }
 .main .plat .plat-tabs button:not(.menu-btn):hover{background:var(--p-soft);color:var(--p-ink)}
 .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand-dark);color:#fff;border-bottom-color:transparent}
-[data-theme="dark"] .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand);color:#06210F}
+[data-theme="dark"] .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand);color:#0B0C0B}
 .main .plat .plat-tabs button.is-on .plat-tab-count{background:#8883;color:inherit}
 .plat .plat-filters{border:1px solid var(--p-line);background:var(--p-card);border-radius:13px}
 .main .plat button.plat-chip:not(.menu-btn){border-radius:9px;font-weight:700}
 .main .plat button.plat-chip:not(.menu-btn):hover{background:var(--p-soft)}
 .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand-dark);color:#fff;box-shadow:none}
 .main .plat button.plat-chip.active:not(.menu-btn) .plat-chip-count{color:inherit}
-[data-theme="dark"] .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand);color:#06210F}
+[data-theme="dark"] .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand);color:#0B0C0B}
 
 /* Tables (also the support desk's plain table) */
 .plat .table th,.main .plat .support-table-wrap th{
@@ -582,7 +581,7 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 .main .plat button:not(.menu-btn){border-radius:10px}
 .main .plat button.btn-primary:not(.menu-btn),
 .main .plat button.list-btn-primary:not(.menu-btn),
-.main .plat button.plat-cta:not(.menu-btn){box-shadow:0 8px 18px -12px #2F7A0C}
+.main .plat button.plat-cta:not(.menu-btn){box-shadow:none}
 
 /* Status chips: slightly bolder */
 .plat-status{padding:3px 10px;font-size:12px}
@@ -611,15 +610,21 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
    "Export CSV") can open below the banner; the glow is a background.
    =================================================================== */
 .main .plat .page-head-card.plat-hero,
-.main .plat .page-head-card.plat-hero.plat-welcome,
+.main .plat .page-head-card.plat-hero.plat-welcome{
+  position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;
+  padding:26px 28px;border-radius:22px;border:0;color:#EEF6E8;
+  background:
+    radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
+    radial-gradient(120% 140% at 0% 0%,#0B5A2E 0%,#003D1F 45%,#001A0E 100%);
+  box-shadow:none}
 [data-theme="dark"] .main .plat .page-head-card.plat-hero,
 [data-theme="dark"] .main .plat .page-head-card.plat-hero.plat-welcome{
   position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;
   padding:26px 28px;border-radius:22px;border:0;color:#EEF6E8;
   background:
     radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
-    radial-gradient(120% 140% at 0% 0%,#0B5A2E 0%,#003D1F 45%,#001A0E 100%);
-  box-shadow:0 10px 30px #001A0E33
+    radial-gradient(120% 140% at 0% 0%,#30332E 0%,#161816 45%,#0B0C0B 100%);
+  box-shadow:0 10px 30px #0B0C0B33
 }
 .main .plat .plat-hero.plat-welcome::after{display:none}
 .main .plat .plat-hero .page-head-text{position:relative;z-index:1;min-width:0}
@@ -667,12 +672,16 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px #003
 /* The frosted-glass layer in globals.css forces every .page-head-card to
    background:transparent!important and lays a white blur sheet on ::before.
    Owner banners keep their own green box (the :not(#_) lifts specificity). */
-.shell .main .plat .page-head-card.plat-hero:not(#_),
-[data-theme="dark"] .shell .main .plat .page-head-card.plat-hero:not(#_){
+.shell .main .plat .page-head-card.plat-hero:not(#_){
   background:
     radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
     radial-gradient(120% 140% at 0% 0%,#0B5A2E 0%,#003D1F 45%,#001A0E 100%)!important;
-  border:0!important;box-shadow:0 10px 30px #001A0E33
+  border:0!important;box-shadow:none}
+[data-theme="dark"] .shell .main .plat .page-head-card.plat-hero:not(#_){
+  background:
+    radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
+    radial-gradient(120% 140% at 0% 0%,#30332E 0%,#161816 45%,#0B0C0B 100%)!important;
+  border:0!important;box-shadow:0 10px 30px #0B0C0B33
 }
 .shell .main .plat .page-head-card.plat-hero:not(#_)::before{display:none}
 

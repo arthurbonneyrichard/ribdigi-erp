@@ -13,7 +13,7 @@ import { formatDateTime, formatMoney } from '../../../lib/format';
 import { getMe } from '../../../lib/meCache';
 import { moduleEnabledForTenant } from '../../../lib/industryModules';
 import { whereWords as deskWhere } from '../../../lib/restaurantDesk';
-import { defaultFloorSpot, fitSpotScale, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, FLOOR_STEP, SCALE_MAX, SCALE_MIN, SCALE_STEP, useFloorView } from '../../../lib/restaurantFloor';
+import { clearFloorSpot, defaultFloorSpot, fitSpotScale, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, FLOOR_STEP, SCALE_MAX, SCALE_MIN, SCALE_STEP, useFloorView } from '../../../lib/restaurantFloor';
 import { sentWhere } from '../../../lib/restaurantStations';
 import KitchenPrintTool from './KitchenPrintTool';
 import RestaurantCombos from '../../../components/RestaurantCombos';
@@ -1119,6 +1119,11 @@ export default function RestaurantPage() {
     function up() {
       stop();
       if (!moved) return;
+      const others = Array.from(map!.querySelectorAll<HTMLElement>('.rest-floor-spot'))
+        .filter((el) => el !== target)
+        .map((el) => ({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
+      latest = clearFloorSpot(latest, { w: target.offsetWidth, h: target.offsetHeight }, { w: width, h: height, maxX, maxY }, others);
+      setFloorDraft((current) => ({ ...current, [row.id]: latest }));
       const places = tables.map((item, itemIndex) => {
         const place = item.id === row.id ? latest : floorSpot(item, itemIndex);
         return { table_id: item.id, x: place.x, y: place.y };

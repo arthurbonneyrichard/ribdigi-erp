@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, formatApiError } from '../lib/api';
 import { loadCompanyLogo } from '../lib/companyLogo';
+import { lockColorVars, type SiteColors } from '../lib/lockColors';
 import { invalidateMeCache } from '../lib/meCache';
 import { getOrCreateDeviceId, hydrateDeviceId } from '../lib/posOffline';
 import {
@@ -56,7 +57,7 @@ type LockState = {
   passcode_length: number;
   operator: TillOperator | null;
   last_operator: TillOperator | null;
-  company: { id: string; name: string; has_logo: boolean; logo_version: string | null };
+  company: { id: string; name: string; has_logo: boolean; logo_version: string | null; site_colors?: SiteColors | null };
 };
 
 type Phase = 'checking' | 'locked-first' | 'open';
@@ -209,7 +210,7 @@ function LockScreen({
   const last = state?.last_operator?.name;
 
   return (
-    <div className="plock plock-split" role="dialog" aria-modal="true" aria-label="POS Locked">
+    <div className="plock plock-split" role="dialog" aria-modal="true" aria-label="POS Locked" style={lockColorVars(state?.company?.site_colors)}>
       <section className="plock-brand">
         <div className={`plock-logo${logo ? ' has-company-logo' : ''}`}>
           <img src={logo || FALLBACK_LOGO} alt={logo ? `${name} logo` : 'Ribdigi ERP'} />

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clampFloorHeight, clampSpotScale, defaultFloorSpot, fitSpotScale, FLOOR_DEFAULT, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, SCALE_DEFAULT, SCALE_MAX, SCALE_MIN } from './restaurantFloor';
+import { clampFloorHeight, clearFloorSpot, clampSpotScale, defaultFloorSpot, fitSpotScale, FLOOR_DEFAULT, FLOOR_MAX, FLOOR_MIN, FLOOR_PLACES_MAX, SCALE_DEFAULT, SCALE_MAX, SCALE_MIN } from './restaurantFloor';
 
 test('floor height stays inside its limits', () => {
   assert.equal(clampFloorHeight(null), FLOOR_DEFAULT);
@@ -42,4 +42,16 @@ test('unplaced tables stay on the floor and apart, up to what the server saves',
 test('nine or fewer tables sit where they did before', () => {
   assert.deepEqual(defaultFloorSpot(0, 4), { x: 4, y: 8 });
   assert.deepEqual(defaultFloorSpot(8, 9), { x: 60, y: 72 });
+});
+
+test('a table dropped on another moves to a free spot, and a free drop stays put', () => {
+  const floor = { w: 1000, h: 600, maxX: 90, maxY: 85 };
+  const size = { w: 80, h: 80 };
+  const others = [{ l: 500, t: 300, w: 80, h: 80 }];
+  assert.deepEqual(clearFloorSpot({ x: 10, y: 10 }, size, floor, others), { x: 10, y: 10 });
+  const moved = clearFloorSpot({ x: 50, y: 50 }, size, floor, others);
+  const l = (moved.x * floor.w) / 100;
+  const t = (moved.y * floor.h) / 100;
+  assert.ok(l >= 580 || l + 80 <= 500 || t >= 380 || t + 80 <= 300, 'clear of the other table');
+  assert.ok(moved.x >= 0 && moved.x <= floor.maxX && moved.y >= 0 && moved.y <= floor.maxY);
 });

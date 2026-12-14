@@ -511,23 +511,29 @@ async def ensure_default_plans(db: AsyncSession) -> None:
 
     rows = [(code, package_code, None, name, interval, amount) for code, package_code, name, interval, amount in catalog]
     rows += industry_plan_seeds()
-    for code, package_code, industry, name, interval, amount in rows:
-        db.add(
-            m.PlatformBillingPlan(
-                id=uid(),
-                code=code,
-                package_code=package_code,
-                industry=industry,
-                name=name,
-                interval=interval,
-                amount=money(amount),
-                currency="GHS",
-                trial_days=int(tenants_svc.TRIAL_DAYS),
-                grace_days=int(settings.BILLING_GRACE_DAYS or 7),
-                is_active=True,
-            )
+    plans = [
+        m.PlatformBillingPlan(
+            id=uid(),
+            code=code,
+            package_code=package_code,
+            industry=industry,
+            name=name,
+            interval=interval,
+            amount=money(amount),
+            currency="GHS",
+            trial_days=int(tenants_svc.TRIAL_DAYS),
+            grace_days=int(settings.BILLING_GRACE_DAYS or 7),
+            is_active=True,
         )
-    await db.flush()
+        for code, package_code, industry, name, interval, amount in rows
+    ]
+    # The billing page asks for several things at once, so on a new install two requests can both
+    # find no plans. The one that loses keeps going with the plans the other one saved.
+    try:
+        async with db.begin_nested():
+            db.add_all(plans)
+    except IntegrityError:
+        pass
 
 
 async def _plan_by_code(db: AsyncSession, code: str) -> m.PlatformBillingPlan:

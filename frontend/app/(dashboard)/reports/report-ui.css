@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.report-ui-page .reports-pick {
+  display: none;
+}
+
 .report-ui-page .list-table-wrap {
   overflow: auto;
   max-width: 100%;
@@ -14,6 +18,27 @@
   .report-ui-page .reports-layout {
     display: flex;
     flex-direction: column;
+  }
+
+  .report-ui-page .reports-pick {
+    display: grid;
+    gap: 4px;
+    order: -2;
+    font-weight: 700;
+  }
+
+  .report-ui-page .reports-pick select {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .report-ui-page .reports-layout > .reports-nav.reports-nav {
+    display: none !important;
+  }
+
+  .report-ui-page .reports-layout > * {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .report-ui-page .reports-main {
@@ -145,10 +170,10 @@
 .main[data-look="retail"] .report-ui-page .reports-actions button:not(.menu-btn):hover { background: var(--rm-tint); border-color: #4AB012; }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn) {
   padding: 0 20px; border: 0; color: #fff; background: linear-gradient(135deg, #006B2E, #0A813B);
-  box-shadow: 0 6px 16px -8px rgba(0, 107, 46, .7);
+  box-shadow: none;
 }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn):hover { background: linear-gradient(135deg, #00592A, #006B2E); }
-[data-theme="dark"] .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn) { background: #7BD14A; color: #0F1A14; }
+[data-theme="dark"] .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn) { background: #7BD14A; color: #0B0C0B; }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-quiet:not(.menu-btn) { background: transparent; border-color: transparent; color: var(--rm-muted); }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-quiet:not(.menu-btn):hover { background: var(--rm-soft); border-color: var(--rm-line); color: var(--rm-ink); }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-print:not(.menu-btn) { margin-left: auto; }
