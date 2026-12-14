@@ -7,6 +7,7 @@ consent and the gateway has returned a reusable authorization reference.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 from dataclasses import dataclass
@@ -510,23 +511,29 @@ async def ensure_default_plans(db: AsyncSession) -> None:
 
     rows = [(code, package_code, None, name, interval, amount) for code, package_code, name, interval, amount in catalog]
     rows += industry_plan_seeds()
-    for code, package_code, industry, name, interval, amount in rows:
-        db.add(
-            m.PlatformBillingPlan(
-                id=uid(),
-                code=code,
-                package_code=package_code,
-                industry=industry,
-                name=name,
-                interval=interval,
-                amount=money(amount),
-                currency="GHS",
-                trial_days=int(tenants_svc.TRIAL_DAYS),
-                grace_days=int(settings.BILLING_GRACE_DAYS or 7),
-                is_active=True,
-            )
+    plans = [
+        m.PlatformBillingPlan(
+            id=uid(),
+            code=code,
+            package_code=package_code,
+            industry=industry,
+            name=name,
+            interval=interval,
+            amount=money(amount),
+            currency="GHS",
+            trial_days=int(tenants_svc.TRIAL_DAYS),
+            grace_days=int(settings.BILLING_GRACE_DAYS or 7),
+            is_active=True,
         )
-    await db.flush()
+        for code, package_code, industry, name, interval, amount in rows
+    ]
+    # The billing page asks for several things at once, so on a new install two requests can both
+    # find no plans. The one that loses keeps going with the plans the other one saved.
+    try:
+        async with db.begin_nested():
+            db.add_all(plans)
+    except IntegrityError:
+        pass
 
 
 async def _plan_by_code(db: AsyncSession, code: str) -> m.PlatformBillingPlan:
@@ -891,7 +898,9 @@ async def start_checkout(db: AsyncSession, tenant: m.Tenant, *, plan_code: str, 
     email = await _tenant_email(db, tenant)
     # A fresh suffix each time: Paystack refuses a reference it has already seen.
     reference = f"checkout:{account.id}:{plan.id}:{secrets.token_hex(4)}"
-    result = gateway.checkout(
+    # The gateway client is synchronous (up to 20 s on a slow provider): keep it off the event loop.
+    result = await asyncio.to_thread(
+        gateway.checkout,
         email=email,
         amount_minor=minor_units(charge.gross),
         currency=charge.currency,
@@ -1263,7 +1272,8 @@ async def charge_invoice(
     except IntegrityError:
         return "skipped"
     gateway = await current_gateway(db)
-    result = gateway.charge(
+    result = await asyncio.to_thread(
+        gateway.charge,
         authorization_ref=account.gateway_authorization_ref or "",
         amount_minor=minor_units(money(invoice.amount)),
         currency=invoice.currency,

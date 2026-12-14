@@ -9,6 +9,9 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-offline-test-'));
 const tests = [
   'lib/connectivity.test.ts',
   'lib/csp.test.ts',
+  'lib/deviceHealth.test.ts',
+  'lib/errorAlerts.test.ts',
+  'lib/errorReports.test.ts',
   'lib/formatSession.test.ts',
   'lib/logoBackdrop.test.ts',
   'lib/posKiosk.test.ts',
@@ -23,6 +26,8 @@ const tests = [
   'lib/savedFilters.test.ts',
   'lib/industryNav.test.ts',
   'lib/restaurantFloor.test.ts',
+  'lib/slowLink.test.ts',
+  'lib/retryKey.test.ts',
 ];
 
 try {

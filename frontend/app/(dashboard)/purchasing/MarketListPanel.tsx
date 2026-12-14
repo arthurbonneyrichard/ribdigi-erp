@@ -208,7 +208,9 @@ function WriteList({
       }
       await onSaved(text);
     } catch (err) {
-      setError(`The list was not saved: ${msg(err)}`);
+      const status = (err as { status?: number }).status;
+      const unsure = status === undefined || status >= 500;
+      setError(`${unsure ? 'Could not confirm that the list was saved' : 'The list was not saved'}: ${msg(err)}`);
       onError('');
     } finally {
       setBusy(false);

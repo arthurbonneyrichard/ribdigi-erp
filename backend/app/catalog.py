@@ -246,7 +246,7 @@ async def list_variants(
     q_clean = (q or "").strip()
     if q_clean:
         extra_parts.append(
-            "(name ILIKE :q OR sku ILIKE :q OR COALESCE(barcode, '') ILIKE :q)"
+            "(name ILIKE :q OR sku ILIKE :q OR barcode ILIKE :q)"
         )
         params["q"] = f"%{q_clean}%"
     extra = " AND ".join(extra_parts)

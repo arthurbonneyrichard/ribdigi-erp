@@ -844,6 +844,41 @@ class NotificationPreference(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class ErrorReport(Base):
+    """One problem in a company's error log; repeats of it are counted on the same open row."""
+
+    __tablename__ = "error_reports"
+    __table_args__ = (
+        Index("ix_error_reports_tenant_seen", "tenant_id", "last_seen_at"),
+        Index("ix_error_reports_tenant_fingerprint", "tenant_id", "fingerprint"),
+        Index("ix_error_reports_tenant_reference", "tenant_id", "reference"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(20))
+    severity: Mapped[str] = mapped_column(String(10))
+    title: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(String(600), default="")
+    module: Mapped[str] = mapped_column(String(40), default="")
+    method: Mapped[str] = mapped_column(String(8), default="")
+    path: Mapped[str] = mapped_column(String(300), default="")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    diagnostic: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    occurrences: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
 class AuditLog(Base):
     """Append-only activity log with optional hash chaining for tamper evidence."""
 
@@ -2887,6 +2922,78 @@ class AutomationRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
+class IdempotencyRecord(Base):
+    """A client retry key and the answer it got, so one action is never booked twice."""
+
+    __tablename__ = "idempotency_records"
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_idempotency_tenant_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    key: Mapped[str] = mapped_column(String(64))
+    route: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | done | unconfirmed
+    response: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ControlSetting(Base):
+    """A company's review thresholds and approval limits."""
+
+    __tablename__ = "control_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_control_settings_tenant"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    values: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlert(Base):
+    """Activity worth a second look. A prompt for review, not a finding of wrongdoing."""
+
+    __tablename__ = "control_alerts"
+    __table_args__ = (UniqueConstraint("tenant_id", "dedupe_key", name="uq_control_alert_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    rule: Mapped[str] = mapped_column(String(40), index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(160))
+    severity: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | reviewing | closed
+    outcome: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    detail: Mapped[str] = mapped_column(Text)
+    entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    subject_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlertDecision(Base):
+    """One review step on an alert. Rows are only ever added."""
+
+    __tablename__ = "control_alert_decisions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    alert_id: Mapped[str] = mapped_column(ForeignKey("control_alerts.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(Text)
+    # True when the only possible reviewer was the person named on the alert.
+    self_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class PharmacyMedicineProfile(Base):
     """Medicine master data for one product (generic/active ingredient/strength, control class)."""
 
@@ -3652,6 +3759,9 @@ class EcommerceShopper(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(180))
     party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
+    # Credit-customer portal: set only by company staff after checking who the shopper is.
+    # party_id above is matched by email at checkout and must never grant access to account data.
+    portal_party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
     session_token: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True, index=True)
     session_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Storefront sign-in lockout, same ladder as staff (app/auth_guard.py).
@@ -3791,6 +3901,23 @@ class EcommercePaymentEvent(Base):
     order_id: Mapped[str | None] = mapped_column(ForeignKey("ecommerce_orders.id"), nullable=True)
     payload_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PortalInvoicePayment(Base):
+    """A shopper's online payment of one sales invoice. Money is booked only by a signed gateway webhook."""
+
+    __tablename__ = "portal_invoice_payments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    shopper_id: Mapped[str] = mapped_column(ForeignKey("ecommerce_shoppers.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("sales_invoices.id"), index=True)
+    reference: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | paid | void
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class EcommerceConnector(Base):
@@ -7971,3 +8098,50 @@ class HcAutomationRun(Base):
     error: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PartyImportBatch(Base):
+    """One committed customer or supplier import: what it created, and whether it was undone."""
+
+    __tablename__ = "party_import_batches"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    filename: Mapped[str] = mapped_column(String(200))
+    file_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="committed")
+    record_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_count: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    undone_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    undo_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ApprovalRequest(Base):
+    """An action above a company limit, waiting for someone other than its author to decide."""
+
+    __tablename__ = "approval_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    requested_by: Mapped[str] = mapped_column(String(36))
+    requested_login: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    store_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    amount: Mapped[float] = mapped_column(Numeric(18, 2))
+    summary: Mapped[str] = mapped_column(String(300))
+    request_note: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    result_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

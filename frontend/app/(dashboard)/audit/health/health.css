@@ -1,0 +1,10 @@
+.health-actions { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.health-card ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.health-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: start; border: 1px solid var(--line, #d4e5c4); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+.health-row p { margin: 4px 0 0; font-size: 14px; }
+.health-state { font-size: 12px; font-weight: 700; text-align: center; border-radius: 999px; padding: 3px 8px; border: 1px solid currentColor; }
+.health-row.is-operational .health-state { background: #e7f6dc; color: #1f5c07; }
+.health-row.is-degraded .health-state { background: #fdf0d5; color: #7a4a00; }
+.health-row.is-unavailable .health-state { background: #fde4e1; color: #8c1c13; }
+.health-row.is-unknown .health-state { background: #e9edea; color: #3d4b44; }
+@media (max-width: 420px) { .health-row { grid-template-columns: minmax(0, 1fr); } .health-state { justify-self: start; } }

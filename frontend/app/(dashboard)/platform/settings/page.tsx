@@ -131,6 +131,7 @@ export default function PlatformSettingsPage() {
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Platform settings"
+        icon="check"
         subtitle="Read-only operations posture from the server environment. No keys or secrets are shown. Change values in deploy env, then restart API workers."
         subtitleClassName="plat-sub"
         actions={

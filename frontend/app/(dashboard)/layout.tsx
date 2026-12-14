@@ -1,9 +1,11 @@
 'use client';
 
 import { Suspense } from 'react';
+import ErrorCenter from '../../components/ErrorCenter';
 import ReceiptPrinterHost from '../../components/ReceiptPrinter';
 import Shell from '../../components/Shell';
 import './workspace.css';
+import './ease.css';
 
 /**
  * Shared chrome for every signed-in dashboard page.
@@ -15,6 +17,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <Suspense fallback={<div className="page-skeleton" role="status" aria-live="polite"><div className="page-skeleton-progress" /><p className="muted">Loading workspace…</p></div>}>
       <Shell>{children}</Shell>
       <ReceiptPrinterHost />
+      <ErrorCenter />
     </Suspense>
   );
 }

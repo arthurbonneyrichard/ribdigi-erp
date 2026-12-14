@@ -125,6 +125,16 @@ def _path_group(path: str) -> str:
     return "other"
 
 
+def _cache_lines() -> list[str]:
+    from app import cache
+
+    out = []
+    for ns, st in cache.stats.items():
+        for kind in ("hit", "miss", "error", "set"):
+            out.append(f'ribdigi_cache_events_total{{namespace="{_escape(ns)}",event="{kind}"}} {st[kind]}')
+    return out
+
+
 def render_prometheus() -> str:
     """Return Prometheus exposition format (text/plain; version 0.0.4)."""
     lines: list[str] = [
@@ -137,6 +147,9 @@ def render_prometheus() -> str:
         "# HELP ribdigi_app_info Build/app labels.",
         "# TYPE ribdigi_app_info gauge",
         f'ribdigi_app_info{{service="ribdigi-erp",env="{_escape(settings.APP_ENV)}"}} 1',
+        "# HELP ribdigi_cache_events_total Read-cache events by namespace (hit, miss, error, set).",
+        "# TYPE ribdigi_cache_events_total counter",
+        *_cache_lines(),
         "# HELP ribdigi_http_requests_total Total HTTP requests by method and status.",
         "# TYPE ribdigi_http_requests_total counter",
     ]

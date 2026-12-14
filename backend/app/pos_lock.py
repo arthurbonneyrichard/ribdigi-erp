@@ -69,7 +69,8 @@ OPERATOR_EXACT_PATHS = (f"{API}/me",)
 # Writes that need an unlocked till once the company uses passcodes. Closing a shift stays
 # open: the sign-out screen closes it from outside the till, under the cashier's own login.
 _LOCKED_WRITES = (
-    re.compile(rf"^{API}/pos/sales(/[^/]+/returns)?$"),
+    re.compile(rf"^{API}/pos/sales(/[^/]+/returns(/approval-request)?)?$"),
+    re.compile(rf"^{API}/pos/return-requests/[^/]+/(give|cancel)$"),
     re.compile(rf"^{API}/gift-cards/sell$"),
     re.compile(rf"^{API}/pos/sessions/open$"),
     re.compile(rf"^{API}/pos/sessions/[^/]+/(movements|opening-cash|drawer/open)$"),
@@ -125,6 +126,9 @@ _TILL_ONLY_EXACT = (
 
 
 def till_only_path_allowed(method: str, path: str) -> bool:
+    # A till may add to the error log, never read it.
+    if path == f"{API}/error-reports":
+        return method.upper() == "POST"
     if path in _TILL_ONLY_EXACT:
         return path.startswith(f"{API}/auth/") or method.upper() in {"GET", "HEAD", "OPTIONS"}
     if any(path.startswith(prefix) for prefix in _TILL_ONLY_WRITE_PREFIXES):
@@ -702,6 +706,14 @@ async def till_state(db: AsyncSession, *, claims: dict, device_id: str, surface:
     from app import logo_media as logo_media_svc
 
     logo_key = getattr(tenant, "logo_url", None)
+    site_colors = None
+    if surface == "restaurant":
+        # The lock wears the colours the restaurant chose for its website (only what it chose).
+        from app import restaurant_menu as menu_svc
+
+        design = menu_svc.site_design_of(await menu_svc._settings_row(db, tenant_id))
+        picked = {k: design.get(k) for k in ("primary", "accent", "background") if design.get(k)}
+        site_colors = picked or None
     return {
         "enforced": enforced,
         "locked": locked,
@@ -715,6 +727,7 @@ async def till_state(db: AsyncSession, *, claims: dict, device_id: str, surface:
             "name": tenant.company_name if tenant else "",
             "has_logo": bool(logo_key),
             "logo_version": logo_media_svc.logo_version(tenant_id, logo_key) if logo_key else None,
+            "site_colors": site_colors,
         },
     }
 

@@ -18,6 +18,7 @@ from app import restaurant_tips
 from app import restaurant_report as report_svc
 from app import restaurant_till as till_svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.honesty import money_json
 from app.schemas import AddressValue, E164PhoneValue, IsoDateQueryValue, NonNegativeMoneyValue, PositiveMoneyValue, PartyNameValue, PositiveQtyValue, StockOutNotesValue, UuidIdValue, WebsiteHostnameValue
 from app.security import current_claims, require_permission
@@ -1373,6 +1374,7 @@ async def restaurant_void(
 
 
 @router.post("/orders/{order_id}/refund")
+@idempotent("restaurant:/orders/{id}/refund")
 async def restaurant_refund(
     order_id: str,
     claims=Depends(require_permission("restaurant", "write")),

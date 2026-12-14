@@ -595,6 +595,7 @@ export default function EmailCenterPage() {
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Email center"
+        icon="mail"
         subtitle="Write once to the companies that use Ribdigi ERP. Each person gets a private copy with their company's name in it."
         subtitleClassName="plat-sub"
         actions={mailPill}

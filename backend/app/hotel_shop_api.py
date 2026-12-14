@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hotel_shop as shop_svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.schemas import PartyNameValue, UuidIdValue
 from app.security import require_permission
 
@@ -85,6 +86,7 @@ async def hotel_shop_sell(
 
 
 @router.post("/sales/{sale_id}/refund")
+@idempotent("hotel.shop:/sales/{id}/refund")
 async def hotel_shop_refund(
     sale_id: UuidIdValue,
     claims=Depends(require_permission("hotel", "write")),

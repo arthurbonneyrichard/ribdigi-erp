@@ -54,9 +54,9 @@
   bottom: 12px;
   justify-self: start;
   z-index: 2;
-  box-shadow: 0 0 0 12px var(--white, #fff), 0 6px 18px #003d1f2e;
+  box-shadow: 0 0 0 12px var(--white, #fff);
 }
-[data-theme="dark"] .ecom-desk button[aria-label="Save storefront settings"] { box-shadow: 0 0 0 12px #12261b; }
+[data-theme="dark"] .ecom-desk button[aria-label="Save storefront settings"] { box-shadow: 0 0 0 12px #161816; }
 
 /* Orders: who ordered, what, and how it reaches them. */
 .ecom-orders-table td {

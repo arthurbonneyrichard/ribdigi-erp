@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { formatWhen } from '../../../../lib/format';
 import { useRouter } from 'next/navigation';
 import PageSkeleton from '../../../../components/PageSkeleton';
 import DeskIcon from '../../../../components/DeskIcon';
@@ -695,6 +696,40 @@ export default function ServerMonitorPage() {
                 </div>
               ))}
             </div>
+          </section>
+
+          <section className="mon-section">
+            <div className="mon-section-head">
+              <h2>Jobs and connections</h2>
+              <span className="mon-muted">Counts only. Details stay in the server logs.</span>
+            </div>
+            <table className="table compact">
+              <thead>
+                <tr><th>Outside connection</th><th>Failing</th><th>Companies</th></tr>
+              </thead>
+              <tbody>
+                {((live.connections?.items || []) as any[]).map((c) => (
+                  <tr key={c.key}><td>{c.label}</td><td>{c.count}</td><td>{c.companies}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="table compact" aria-label="Background job results">
+              <thead>
+                <tr><th>Background job</th><th>Last run</th><th>Last failure</th><th>Failed in a row</th><th>Companies failed</th></tr>
+              </thead>
+              <tbody>
+                {((live.jobs || []) as any[]).map((j) => (
+                  <tr key={j.name}>
+                    <td>{String(j.name).replace(/_/g, ' ')}</td>
+                    <td>{formatWhen(j.last_run_at)}</td>
+                    <td>{j.last_failure_at ? formatWhen(j.last_failure_at) : 'None recorded'}</td>
+                    <td>{j.failures_in_a_row || 0}</td>
+                    <td>{j.failed_companies || 0}</td>
+                  </tr>
+                ))}
+                {!(live.jobs || []).length ? <tr><td colSpan={5}>No job has reported yet.</td></tr> : null}
+              </tbody>
+            </table>
           </section>
 
           <section className="mon-section">

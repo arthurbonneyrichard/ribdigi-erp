@@ -87,11 +87,14 @@ async function copyText(value: string): Promise<boolean> {
 
 export default function EcommercePage() {
   const [storefront, setStorefront] = useState<any>(null);
-  const [ecomTab, setEcomTab] = useState<'shop' | 'design' | 'products' | 'orders' | 'website'>('shop');
+  const [ecomTab, setEcomTab] = useState<'shop' | 'design' | 'products' | 'orders' | 'customers' | 'website'>('shop');
   const [previewVersion, setPreviewVersion] = useState('0');
   const [domains, setDomains] = useState<any[]>([]);
   const [listings, setListings] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [shoppers, setShoppers] = useState<any[]>([]);
+  const [portalPick, setPortalPick] = useState<Record<string, string>>({});
+  const [portalCustomers, setPortalCustomers] = useState<any[]>([]);
   const [connectors, setConnectors] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -124,6 +127,13 @@ export default function EcommercePage() {
     setDomains(home.data?.domains || []);
     setListings(catalog.data?.items || []);
     setOrders(orderList.data || []);
+    try {
+      const [sh, cu] = await Promise.all([api('/ecommerce/shoppers'), api('/customers?status=active')]);
+      setShoppers(sh.data || []);
+      setPortalCustomers(cu.data || []);
+    } catch {
+      setShoppers([]);
+    }
     const nextConnectors = conn.data?.connectors || [];
     setConnectors(nextConnectors);
     setJobs(conn.data?.jobs || []);
@@ -359,8 +369,9 @@ export default function EcommercePage() {
             ['design', 'Design', ''],
             ['products', 'Products', `${listings.filter((row) => row.published).length} online`],
             ['orders', 'Orders', `${orders.length}`],
+            ['customers', 'Customer accounts', shoppers.length ? `${shoppers.length}` : ''],
             ['website', 'Website and payments', primaryDomain ? 'Linked' : ''],
-          ] as ['shop' | 'design' | 'products' | 'orders' | 'website', string, string][]
+          ] as ['shop' | 'design' | 'products' | 'orders' | 'customers' | 'website', string, string][]
         ).map(([id, label, badge]) => (
           <button
             key={id}
@@ -848,6 +859,85 @@ export default function EcommercePage() {
                           {row.published ? 'Unpublish' : 'Publish'}
                         </button>
                       </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      ) : null}
+
+      {ecomTab === 'customers' ? (
+      <section className="card" aria-labelledby="ecom-customers">
+        <h2 id="ecom-customers">Customer accounts</h2>
+        <p className="muted">
+          People who made an account in your online store. Link one to a customer of yours and they can see that
+          customer&apos;s invoices and amount owed when they sign in. Only link someone you have checked is that customer.
+        </p>
+        {!shoppers.length ? (
+          <EmptyState title="No store accounts yet" detail="Accounts appear here when shoppers register in your online store." />
+        ) : (
+          <div className="list-table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Name</th><th>Email</th><th>Can see account of</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {shoppers.map((sh) => (
+                  <tr key={sh.id}>
+                    <td>{sh.name}</td>
+                    <td>{sh.email}</td>
+                    <td>{sh.portal_customer_name || 'Nobody'}</td>
+                    <td>
+                      {sh.portal_customer_id ? (
+                        <button
+                          type="button"
+                          className="btn-danger"
+                          aria-label={`Remove portal access for ${sh.email}`}
+                          disabled={Boolean(busy)}
+                          onClick={() =>
+                            void run('portal', async () => {
+                              await api(`/ecommerce/shoppers/${sh.id}/portal-access`, { method: 'DELETE' });
+                              await refresh();
+                            }, 'Portal access removed')
+                          }
+                        >
+                          Remove access
+                        </button>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                          <select
+                            aria-label={`Customer to link to ${sh.email}`}
+                            style={{ width: 'auto', flex: '1 1 140px', maxWidth: 260 }}
+                            value={portalPick[sh.id] || ''}
+                            onChange={(e) => setPortalPick({ ...portalPick, [sh.id]: e.target.value })}
+                          >
+                            <option value="">Choose customer…</option>
+                            {portalCustomers.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn-ok"
+                            aria-label={`Give portal access to ${sh.email}`}
+                            disabled={Boolean(busy) || !portalPick[sh.id]}
+                            onClick={() =>
+                              void run('portal', async () => {
+                                await api(`/ecommerce/shoppers/${sh.id}/portal-access`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({ customer_id: portalPick[sh.id] }),
+                                });
+                                await refresh();
+                              }, 'Portal access given')
+                            }
+                          >
+                            Give access
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

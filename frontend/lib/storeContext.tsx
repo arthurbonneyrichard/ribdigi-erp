@@ -56,7 +56,7 @@ export function StoreProvider({
       const tid =
         typeof window !== 'undefined' ? localStorage.getItem('tenant') : null;
       setTenantId(tid);
-      const r = await api('/stores');
+      const r = await api('/stores', { errorDialog: false });
       const list: StoreOption[] = (r.data || []).filter(
         (s: StoreOption) => s && s.is_active !== false,
       );

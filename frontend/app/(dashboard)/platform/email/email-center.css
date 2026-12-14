@@ -15,11 +15,11 @@
 }
 
 [data-theme='dark'] .plat.ec {
-  --ec-tint: #173d2b;
+  --ec-tint: #222421;
   --ec-tint-ink: #c8efb4;
-  --ec-field: #0f3323;
-  --ec-hero-a: #0b2a1c;
-  --ec-hero-b: #13452c;
+  --ec-field: #161816;
+  --ec-hero-a: #161816;
+  --ec-hero-b: #222421;
 }
 
 /* Mail mode pill in the header */
@@ -174,7 +174,7 @@
   border: 1px solid var(--p-line);
   border-radius: 18px;
   background: var(--p-card);
-  box-shadow: 0 1px 2px #10211b0a, 0 18px 40px -28px #003d1f55;
+  box-shadow: 0 1px 2px #10211b0a;
   overflow: hidden;
 }
 
@@ -556,7 +556,7 @@
   border-radius: 11px;
   font-size: 14px;
   font-weight: 800;
-  box-shadow: 0 8px 20px -10px #2f7a0c;
+  box-shadow: none;
 }
 
 /* ---------- Audience ---------- */
@@ -1054,7 +1054,7 @@
   border-radius: 20px;
   background: var(--p-card);
   color: var(--p-ink);
-  box-shadow: 0 30px 70px -20px rgba(0, 26, 14, 0.55);
+  box-shadow: none;
 }
 
 .ec-modal.ec-modal-wide {

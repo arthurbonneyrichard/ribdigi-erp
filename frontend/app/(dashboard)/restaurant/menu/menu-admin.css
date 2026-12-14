@@ -96,7 +96,7 @@
 
 /* Selected options stand out: solid colour, tick, bolder text. */
 .dmenu-choice .opts{padding:4px;background:rgba(127,127,127,.16)}
-.dmenu-choice .opts button.on{background:#4AB012;color:#10211B;font-weight:900;box-shadow:0 3px 10px rgba(74,176,18,.5)}
+.dmenu-choice .opts button.on{background:#4AB012;color:#10211B;font-weight:900;box-shadow:none}
 .dmenu-choice .opts button.on::before{content:"\2713\00a0"}
 .dmenu-choice .opts button:not(.on):hover{background:rgba(127,127,127,.2)}
 .dmenu-preset{position:relative}
@@ -151,3 +151,7 @@
 .dmenu .dmenu-site-colours > div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 240px}
 .dmenu .dmenu-site-colours small{color:var(--rd-muted,#4D5D56);font-size:13px}
 .dmenu .dmenu-site-colours button{min-height:42px;padding:0 18px;border-radius:12px;font-weight:800;white-space:nowrap}
+/* Tap targets at least 24px tall. */
+.main .dmenu-row-actions > a{display:inline-flex;align-items:center;min-height:28px}
+.main label:has(> input[aria-label="Show unavailable dishes"]){min-height:24px}
+.main details > summary{min-height:24px}

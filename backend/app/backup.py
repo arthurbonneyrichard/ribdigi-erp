@@ -21,6 +21,7 @@ from fastapi import HTTPException
 
 from app.honesty import money_json, optional_honest_narrative
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -65,6 +66,9 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("prescription_attachments", m.PrescriptionAttachment),
     ("automation_rules", m.AutomationRule),
     ("automation_runs", m.AutomationRun),
+    ("control_settings", m.ControlSetting),
+    ("control_alerts", m.ControlAlert),
+    ("control_alert_decisions", m.ControlAlertDecision),
     ("pharmacy_medicine_profiles", m.PharmacyMedicineProfile),
     ("pharmacy_controlled_entries", m.PharmacyControlledEntry),
     ("customer_payments", m.CustomerPayment),
@@ -102,6 +106,8 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("stock_count_items", m.StockCountItem),
     ("product_images", m.ProductImage),
     ("party_contacts", m.PartyContact),
+    ("party_import_batches", m.PartyImportBatch),
+    ("approval_requests", m.ApprovalRequest),
     ("notification_preferences", m.NotificationPreference),
     ("report_schedules", m.ReportSchedule),
     ("sales_coupons", m.SalesCoupon),
@@ -221,6 +227,7 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("ecommerce_orders", m.EcommerceOrder),
     ("ecommerce_order_items", m.EcommerceOrderItem),
     ("ecommerce_payment_events", m.EcommercePaymentEvent),
+    ("portal_invoice_payments", m.PortalInvoicePayment),
     ("ecommerce_reservations", m.EcommerceReservation),
     ("checkout_payment_notices", m.CheckoutPaymentNotice),
     ("bakery_suppliers", m.BakerySupplier),
@@ -378,6 +385,7 @@ _PASSING = "Short-lived working data with no lasting business record."
 _PAIRING = "Device pairing. Hardware pairs again after a restore."
 _PLATFORM = "Belongs to RIBDIGI's own records, not the company's data."
 BACKUP_EXCLUDED: dict[str, str] = {
+    "idempotency_records": "Short-lived retry keys. Restoring old ones could answer a new request with an old result.",
     "users": "Restore runs as a signed-in user, and passwords are never in a backup. An old copy must not undo role or access changes.",
     "auth_sessions": _SIGN_IN,
     "auth_tokens": _SIGN_IN,
@@ -396,6 +404,7 @@ BACKUP_EXCLUDED: dict[str, str] = {
     "audit_logs": "Tamper-evident chain. A restore must not rewrite history, and the log has its own archive.",
     "audit_cold_archives": "Index of the audit log's own archive.",
     "backup_jobs": "History of backups, kept outside the data they restore.",
+    "error_reports": "Diagnostic log of failures. It describes the running system, not business records, and must not return after a restore.",
     "data_deletion_requests": "Privacy requests reviewed by Ribdigi House. A restore must not revive or undo a deletion decision.",
     "backup_settings": "A restore must not change the schedule protecting the company now.",
     "notifications": _PASSING,
@@ -629,8 +638,14 @@ async def get_or_create_settings(db: AsyncSession, tenant_id: str) -> m.BackupSe
         retention_count=settings.BACKUP_RETENTION_COUNT,
         hour_utc=2,
     )
-    db.add(row)
-    await db.flush()
+    # The backup screen asks more than once, so another request may have just saved the settings.
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        return (
+            await db.execute(select(m.BackupSettings).where(m.BackupSettings.tenant_id == tenant_id))
+        ).scalar_one()
     return row
 
 

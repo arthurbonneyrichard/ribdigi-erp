@@ -9,7 +9,34 @@ from app.config import settings
 from app.desks import desk_urls
 from app.schema_compat import install_live_schema_guard
 
-engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+def _engine_kwargs(url: str) -> dict:
+    """Pool sizing and server-side timeouts. SQLite (tests) takes neither."""
+    if "sqlite" in (url or "").lower():
+        return {"pool_pre_ping": True}
+    kwargs: dict = {
+        "pool_pre_ping": True,
+        "pool_size": max(1, int(settings.DB_POOL_SIZE)),
+        "max_overflow": max(0, int(settings.DB_MAX_OVERFLOW)),
+        "pool_timeout": max(1, int(settings.DB_POOL_TIMEOUT_SECONDS)),
+        "pool_recycle": max(60, int(settings.DB_POOL_RECYCLE_SECONDS)),
+    }
+    opts = []
+    # Celery workers run backups, payroll and exports that may legitimately exceed a request budget.
+    import sys
+
+    is_worker = "celery" in (sys.argv[0] if sys.argv else "").lower()
+    if int(settings.DB_STATEMENT_TIMEOUT_MS) > 0 and not is_worker:
+        opts.append(f"-c statement_timeout={int(settings.DB_STATEMENT_TIMEOUT_MS)}")
+    if int(settings.DB_LOCK_TIMEOUT_MS) > 0:
+        opts.append(f"-c lock_timeout={int(settings.DB_LOCK_TIMEOUT_MS)}")
+    if opts and "asyncpg" in (url or "").lower():
+        kwargs["connect_args"] = {"server_settings": {
+            k.split("=")[0].replace("-c ", ""): k.split("=")[1] for k in opts
+        }}
+    return kwargs
+
+
+engine = create_async_engine(settings.DATABASE_URL, **_engine_kwargs(settings.DATABASE_URL))
 _desk_engines: dict[str, AsyncEngine] = {}
 _current_desk: ContextVar[str | None] = ContextVar("ribdigi_desk", default=None)
 
@@ -20,7 +47,7 @@ def engine_for(desk: str | None) -> AsyncEngine:
     if not url:
         return engine
     if url not in _desk_engines:
-        _desk_engines[url] = create_async_engine(url, pool_pre_ping=True)
+        _desk_engines[url] = create_async_engine(url, **_engine_kwargs(url))
     return _desk_engines[url]
 
 

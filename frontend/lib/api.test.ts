@@ -17,7 +17,11 @@ test('429 uses Retry-After seconds and hides RATE_LIMIT_EXCEEDED', () => {
 
 test('403 and 5xx are not session-expired copy', () => {
   assert.equal(formatApiError({}, 403), 'You do not have permission to do that.');
-  assert.equal(formatApiError({}, 500), 'Could not complete that. Try again.');
+  assert.equal(formatApiError({}, 500), 'The server had a problem and could not complete this. Try again shortly.');
+  assert.match(
+    formatApiError({ detail: 'The server could not complete this request.' }, 500, '/sales/invoices', 'POST'),
+    /could not confirm that this was saved/,
+  );
   assert.equal(
     formatApiError({}, 500, '/auth/login'),
     'Sign-in could not be completed because the server failed. Try again shortly.',

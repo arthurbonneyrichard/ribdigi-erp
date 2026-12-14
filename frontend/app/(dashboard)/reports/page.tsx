@@ -1046,6 +1046,31 @@ export default function Page() {
         <OfflineProvisionalNotice />
       </div>
       <div className="reports-layout report-ui-layout">
+        {/* Narrow screens: the list below the report was two screens down, so pick from here. */}
+        <label className="reports-pick no-print">
+          Choose a report
+          <select
+            value={activeReport.id}
+            onChange={(e) => {
+              const def = REPORT_GROUP_ORDER.flatMap((g) => reportsInGroup(g.id)).find((d) => d.id === e.target.value);
+              if (def) selectReport(def);
+            }}
+          >
+            {REPORT_GROUP_ORDER.map((group) => {
+              const defs = reportsInGroup(group.id).filter((def) => reportVisible(def, { industry, multiStore }));
+              if (defs.length === 0) return null;
+              return (
+                <optgroup key={group.id} label={reportGroupLabel(group.id, group.label, industry)}>
+                  {defs.map((def) => (
+                    <option key={def.id} value={def.id}>
+                      {reportCopy(def, industry).name}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
+        </label>
         <nav className="reports-nav" aria-label="Report groups">
           {REPORT_GROUP_ORDER.map((group) => {
             const visibleDefs = reportsInGroup(group.id).filter((def) =>

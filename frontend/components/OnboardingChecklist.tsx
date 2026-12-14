@@ -35,7 +35,7 @@ export default function OnboardingChecklist({
 }) {
   const [data, setData] = useState<Checklist | null>(null);
   const pathname = usePathname() || '';
-  // Each industry's home page: the full checklist shows there; elsewhere it stays a slim bar.
+  // Each industry's home page, where a dismissed checklist can be brought back.
   const onDashboard = pathname.startsWith('/dashboard') || pathname === '/restaurant' || pathname === '/hotel';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,9 +48,9 @@ export default function OnboardingChecklist({
     } catch {
       /* private window: fall back to the page default */
     }
-    const homeTab = typeof window !== 'undefined' && !new URLSearchParams(window.location.search).get('tab');
-    setExpanded(saved === '1' ? true : saved === '0' ? false : onDashboard && homeTab);
-  }, [pathname, onDashboard]);
+    // Closed unless this person opened it: the full list pushed every page below the fold.
+    setExpanded(saved === '1');
+  }, []);
 
   function toggleExpanded() {
     setExpanded((v) => {
@@ -132,24 +132,30 @@ export default function OnboardingChecklist({
     );
   }
 
+  const nextStep = data.steps.find((step) => !step.completed && !step.skipped);
+
   return (
     <div
-      className="card no-print"
-      style={{ marginBottom: 16, display: 'grid', gap: 10 }}
+      className={`card no-print onboard${expanded ? ' is-open' : ''}`}
       data-testid="onboarding-checklist"
     >
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <strong style={{ flex: 1 }}>Getting started</strong>
-        <span className="muted">
-          {data.completed_count}/{data.total_count} · {pct}%
+      <div className="onboard-head">
+        <strong className="onboard-title">Getting started</strong>
+        <span className="muted onboard-count">
+          {data.completed_count} of {data.total_count} done
         </span>
+        {nextStep && !expanded ? (
+          <Link href={nextStep.href} className="onboard-next">
+            Next: {nextStep.title} <span aria-hidden="true">→</span>
+          </Link>
+        ) : null}
         <button
           type="button"
           onClick={toggleExpanded}
           disabled={busy}
           aria-label={expanded ? 'Collapse onboarding checklist' : 'Expand onboarding checklist'}
         >
-          {expanded ? 'Collapse' : 'Expand'}
+          {expanded ? 'Hide steps' : 'All steps'}
         </button>
         {canManage && data.dismissible && (
           <button
@@ -163,8 +169,8 @@ export default function OnboardingChecklist({
         )}
       </div>
       <div
+        className="onboard-track"
         style={{
-          height: 8,
           borderRadius: 999,
           background: 'var(--line, #D4E5C4)',
           overflow: 'hidden',

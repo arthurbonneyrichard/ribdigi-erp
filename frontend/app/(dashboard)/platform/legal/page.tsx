@@ -136,6 +136,7 @@ export default function PlatformLegalPage() {
         kicker="Software owner"
         kickerClassName="plat-kicker"
         title="Legal documents"
+        icon="receipt"
         subtitle="Open and edit the Privacy, Terms, Refund and Cookie pages. Publish puts your text on the public page; every version is kept."
         subtitleClassName="plat-sub"
       />

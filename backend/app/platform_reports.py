@@ -55,11 +55,18 @@ _SECRET_DETAIL_KEYS = frozenset(
 )
 
 
-_OWNER_SLUGS = {"platform", "ribdigi-platform"}
+_OWNER_SLUGS = tenants_svc.PROTECTED_TENANT_SLUGS
+
+
+def _customer_tenants(rows) -> list[m.Tenant]:
+    """Companies only: the owner's own workspace is not a customer, so no count includes it."""
+    return [t for t in rows if (t.slug or "").strip().lower() not in _OWNER_SLUGS]
 
 
 async def build_platform_summary(db: AsyncSession) -> dict[str, Any]:
-    rows = (await db.execute(select(m.Tenant).order_by(m.Tenant.created_at.desc()))).scalars().all()
+    rows = _customer_tenants(
+        (await db.execute(select(m.Tenant).order_by(m.Tenant.created_at.desc()))).scalars().all()
+    )
     by_status: dict[str, int] = {}
     by_package: dict[str, int] = {}
     for t in rows:
@@ -110,7 +117,7 @@ async def _monthly_trends(db: AsyncSession, tenants: list[m.Tenant]) -> dict[str
     signups = dict.fromkeys(keys, 0)
     for tenant in tenants:
         created = tenant.created_at
-        if created is None or (tenant.slug or "").strip().lower() in _OWNER_SLUGS:
+        if created is None:
             continue
         key = created.strftime("%Y-%m")
         if key in signups:
@@ -195,7 +202,9 @@ async def _paid_billing_figures(db: AsyncSession) -> dict[str, Any]:
 async def build_subscription_usage_report(db: AsyncSession) -> dict[str, Any]:
     from app.saas_billing import company_billing_roster
 
-    rows = (await db.execute(select(m.Tenant).order_by(m.Tenant.company_name.asc()))).scalars().all()
+    rows = _customer_tenants(
+        (await db.execute(select(m.Tenant).order_by(m.Tenant.company_name.asc()))).scalars().all()
+    )
     priced = {row["slug"]: row for row in await company_billing_roster(db)}
     items = []
     for t in rows:
@@ -236,7 +245,7 @@ async def build_subscription_usage_report(db: AsyncSession) -> dict[str, Any]:
 
 async def build_package_distribution_report(db: AsyncSession) -> dict[str, Any]:
     await entitlements.load(db)
-    rows = (await db.execute(select(m.Tenant))).scalars().all()
+    rows = _customer_tenants((await db.execute(select(m.Tenant))).scalars().all())
     buckets: dict[str, dict[str, Any]] = {}
     for t in rows:
         code = getattr(t, "package_code", None) or "trial"
@@ -265,7 +274,7 @@ async def build_trial_expirations_report(
     db: AsyncSession, *, within_days: int = 30
 ) -> dict[str, Any]:
     now = datetime.utcnow()
-    rows = (await db.execute(select(m.Tenant))).scalars().all()
+    rows = _customer_tenants((await db.execute(select(m.Tenant))).scalars().all())
     upcoming = []
     for t in rows:
         ends = getattr(t, "subscription_ends_at", None) or t.trial_ends_at or t.grace_ends_at
@@ -305,9 +314,9 @@ async def build_all_platform_reports(db: AsyncSession) -> dict[str, Any]:
         "subscriptions": await build_subscription_usage_report(db),
         "packages": await build_package_distribution_report(db),
         "trials": await build_trial_expirations_report(db, within_days=45),
-        "tenants": [tenants_svc.serialize_tenant(t) for t in (
-            await db.execute(select(m.Tenant).order_by(m.Tenant.company_name.asc()))
-        ).scalars().all()],
+        "tenants": [tenants_svc.serialize_tenant(t) for t in _customer_tenants(
+            (await db.execute(select(m.Tenant).order_by(m.Tenant.company_name.asc()))).scalars().all()
+        )],
     }
 
 

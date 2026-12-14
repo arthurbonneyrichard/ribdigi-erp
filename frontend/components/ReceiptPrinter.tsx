@@ -1,5 +1,6 @@
 'use client';
 
+import { recordFailure } from '../lib/errorAlerts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { formatMoney } from '../lib/format';
@@ -178,6 +179,16 @@ export default function ReceiptPrinterHost() {
       run.current += 1;
     };
   }, [start]);
+
+  useEffect(() => {
+    if (slip?.phase !== 'failed' && slip?.phase !== 'unavailable') return;
+    recordFailure({
+      kind: 'printer',
+      severity: 'error',
+      title: slip.phase === 'failed' ? 'PRINTING FAILED' : 'PRINTER NOT AVAILABLE',
+      message: slip.detail || 'The receipt could not be printed.',
+    });
+  }, [slip?.key, slip?.phase]);
 
   useEffect(() => {
     if (slip?.phase !== 'printed') return;

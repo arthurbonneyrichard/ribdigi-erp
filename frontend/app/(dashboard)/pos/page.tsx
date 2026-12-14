@@ -3,6 +3,7 @@
 import CostCentrePick from '../../../components/CostCentrePick';
 import Link from 'next/link';
 import TillMomoPrompt from '../../../components/TillMomoPrompt';
+import PosPhoneSwitch, { type PosPane } from '../../../components/PosPhoneSwitch';
 import PosHoldLayaway from '../../../components/PosHoldLayaway';
 import { useTillOffers } from '../../../lib/useTillOffers';
 import { useCustomerDisplay } from '../../../lib/customerDisplay';
@@ -448,6 +449,7 @@ function PosTill() {
   const [rows, setRows] = useState<Product[]>([]);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [phonePane, setPhonePane] = useState<PosPane>('products');
   const [momoRef, setMomoRef] = useState('');
   const [session, setSession] = useState<Session | null>(null);
   const [shifts, setShifts] = useState<any[]>([]);
@@ -2120,6 +2122,8 @@ function PosTill() {
       try {
         r = await api('/pos/sales', {
           method: 'POST',
+          // With no answer the sale is kept on this device below, so a bar is enough.
+          errorDialog: 'sells-offline',
           body: JSON.stringify(body),
         });
       } catch (err: any) {
@@ -2841,7 +2845,7 @@ function PosTill() {
         </div>
         </div>
 
-        <div className="tpos-body">
+        <div className="tpos-body" data-pane={phonePane}>
           <section className="tpos-catalog pos-ui-catalog" aria-label="Product catalog">
             <form className="tpos-search pos-ui-search" onSubmit={search}>
               <span className="pos-search-icon" aria-hidden="true">
@@ -3459,14 +3463,14 @@ function PosTill() {
                   </p>
                 ) : null}
                 {!online && offlineStatus?.envelope?.can_override_allocation ? (
-                  <label className="tpos-split-toggle">
+                  <label className="tpos-split-toggle" style={{ height: 'auto', maxHeight: 'none' }}>
                     <input
                       type="checkbox"
                       aria-label="Manager override of offline stock allocation"
                       checked={allocationOverride}
                       onChange={(e) => setAllocationOverride(e.target.checked)}
                     />
-                    <span>Manager: allow selling beyond this device’s allocation (reviewed at sync)</span>
+                    <span style={{ whiteSpace: 'normal' }}>Manager: allow selling beyond this device’s allocation (reviewed at sync)</span>
                   </label>
                 ) : null}
                 {!splitTender && paymentMethod === 'credit' ? (
@@ -3909,6 +3913,14 @@ function PosTill() {
               )}
             </div>
           </aside>
+          <PosPhoneSwitch
+            pane={phonePane}
+            onChange={setPhonePane}
+            count={cartCount}
+            total={money(cartTotal)}
+            done={Boolean(payAsReprint && lastSale)}
+            notice={error || message}
+          />
         </div>
       </div>
     </>

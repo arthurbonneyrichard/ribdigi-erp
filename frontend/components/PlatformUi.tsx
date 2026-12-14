@@ -13,6 +13,13 @@ const TENANT_STATUS: Record<string, { tone: string; label: string }> = {
   suspended: { tone: 'bad', label: 'Suspended' },
 };
 
+const OWNER_SLUGS = new Set(['platform', 'ribdigi-platform']);
+
+/** A customer company. The owner's own workspace comes back from /tenants but is not one. */
+export function isCustomerCompany(row: { slug?: string | null }) {
+  return !OWNER_SLUGS.has(String(row.slug || '').toLowerCase());
+}
+
 export function plainWords(value?: string | null) {
   const text = String(value || '').replace(/[_-]+/g, ' ').trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';

@@ -41,6 +41,8 @@ celery.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
+    # Recycle worker processes periodically so a slow leak in any task cannot grow forever.
+    worker_max_tasks_per_child=1000,
     broker_connection_retry_on_startup=True,
     task_always_eager=bool(settings.CELERY_TASK_ALWAYS_EAGER),
     task_eager_propagates=True,
@@ -122,6 +124,14 @@ celery.conf.update(
         "run-automation-rules": {
             "task": "app.tasks.run_automation_rules",
             "schedule": crontab(minute="*/15"),
+        },
+        "run-integrity-checks": {
+            "task": "app.tasks.run_integrity_checks",
+            "schedule": crontab(minute=40, hour=3),
+        },
+        "scan-activity-controls": {
+            "task": "app.tasks.scan_activity_controls",
+            "schedule": crontab(minute=50, hour=3),
         },
         "send-gym-renewal-reminders": {
             "task": "app.tasks.send_gym_renewal_reminders",
