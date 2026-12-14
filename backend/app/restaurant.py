@@ -4207,6 +4207,35 @@ async def _release_table_if_clear(db: AsyncSession, tenant_id: str, table_id: st
         table.status = "available"
 
 
+async def _finish_visit_if_paid_up(db: AsyncSession, tenant_id: str, table_id: str | None) -> None:
+    """Once every bill at a table is paid, the booked party's visit is over, so the table can be used again."""
+    if not table_id:
+        return
+    open_order = (
+        await db.execute(
+            select(m.RestaurantOrder.id).where(
+                m.RestaurantOrder.tenant_id == tenant_id,
+                m.RestaurantOrder.table_id == table_id,
+                m.RestaurantOrder.status.in_(tuple(OPEN_STATUSES)),
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if open_order is not None:
+        return
+    seated = (
+        await db.execute(
+            select(m.RestaurantBooking).where(
+                m.RestaurantBooking.tenant_id == tenant_id,
+                m.RestaurantBooking.table_id == table_id,
+                m.RestaurantBooking.status == "seated",
+            )
+        )
+    ).scalars()
+    for booking in seated:
+        booking.status = "finished"
+    await db.flush()
+
+
 async def _move_seated_party(db: AsyncSession, tenant_id: str, from_table_id: str | None, to_table_id: str | None) -> None:
     """A booked party that changes table takes its booking along, so the old table can be used again."""
     if not from_table_id or not to_table_id or from_table_id == to_table_id:
@@ -4318,6 +4347,9 @@ async def complete_order(
     order.completed_by = user_id
     order.completed_device_id = device_id
     await till_svc.stamp_paid_order(db, order, user_id=user_id)
+    # A sale synced from an offline till is old news: whoever is seated there now may be a later party.
+    if not order.offline_ref:
+        await _finish_visit_if_paid_up(db, tenant_id, order.table_id)
     await _release_table_if_clear(db, tenant_id, order.table_id)
     tickets = (
         await db.execute(

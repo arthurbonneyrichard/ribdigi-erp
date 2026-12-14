@@ -214,3 +214,22 @@ async def test_seating_without_a_table_says_the_food_is_not_on_a_bill(client, db
     res = await ac.post(f"{R}/bookings/{booking['id']}/seat", headers=h, json={})
     assert res.status_code == 200, res.text
     assert "not on a bill yet" in res.json()["message"]
+
+
+async def test_paying_the_last_bill_ends_the_visit_and_frees_the_table(client, db_session):
+    ac, seed = client
+    h, jollof, _ = await _setup(ac, seed, db_session)
+    t1 = await _table(ac, h, "T1")
+    booking = await _book(ac)
+    await _seat(ac, h, booking, t1)
+    first, second = await _dine_in(ac, h, t1, jollof), await _dine_in(ac, h, t1, jollof)
+
+    paid = await ac.post(f"{R}/orders/{first['id']}/complete", headers=h, json={})
+    assert paid.status_code == 200, paid.text
+    assert await _statuses(ac, h) == {"T1": "occupied"}
+    assert (await _booking(ac, h, booking["id"]))["status"] == "seated"
+
+    paid = await ac.post(f"{R}/orders/{second['id']}/complete", headers=h, json={})
+    assert paid.status_code == 200, paid.text
+    assert await _statuses(ac, h) == {"T1": "available"}
+    assert (await _booking(ac, h, booking["id"]))["status"] == "finished"

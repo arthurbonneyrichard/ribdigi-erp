@@ -1598,13 +1598,6 @@ async def test_restaurant_online_booking_links_a_website_or_domain(client, db_se
         },
     )
     assert quick.status_code == 200, quick.text
-    closed = await ac.post(
-        f"/api/v1/restaurant/orders/{quick.json()['data']['id']}/complete",
-        headers=admin,
-    )
-    assert closed.status_code == 200, closed.text
-    kept = await ac.get("/api/v1/restaurant/tables", headers=admin)
-    assert next(row for row in kept.json()["data"] if row["code"] == "T4")["status"] == "occupied"
     held = await ac.post(
         "/api/v1/restaurant/orders",
         headers=admin,
@@ -1616,6 +1609,14 @@ async def test_restaurant_online_booking_links_a_website_or_domain(client, db_se
         },
     )
     assert held.status_code == 200, held.text
+    closed = await ac.post(
+        f"/api/v1/restaurant/orders/{quick.json()['data']['id']}/complete",
+        headers=admin,
+    )
+    assert closed.status_code == 200, closed.text
+    # The second bill is still unpaid, so the party is still at the table.
+    kept = await ac.get("/api/v1/restaurant/tables", headers=admin)
+    assert next(row for row in kept.json()["data"] if row["code"] == "T4")["status"] == "occupied"
     released = await ac.post(
         f"/api/v1/restaurant/bookings/{taken.json()['data']['id']}/finish",
         headers=admin,
