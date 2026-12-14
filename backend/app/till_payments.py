@@ -61,7 +61,7 @@ async def _gateway(db: AsyncSession, tenant_id: str) -> tuple[str, str | None]:
             status_code=409,
             detail={
                 "code": "MOMO_NOT_SET_UP",
-                "message": "Mobile Money prompts need your Paystack account. Add the secret key under Online shop → Payments.",
+                "message": "Mobile Money prompts need your Paystack account. Add the secret key under Online shop → Payments (shops) or Website and booking → Online payment (restaurants).",
             },
         )
     return "mock", None
