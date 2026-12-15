@@ -20,7 +20,7 @@
 
 .audit-ui-alert {
   margin: 0;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .audit-ui-ok {
@@ -92,8 +92,8 @@
 }
 
 .audit-ui-verify-bad {
-  color: #b91c1c;
-  border-color: #b91c1c;
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .audit-ui-scroll {

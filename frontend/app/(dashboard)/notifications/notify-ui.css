@@ -19,7 +19,7 @@
 
 .notify-ui-alert {
   margin: 0;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .notify-ui-ok {
@@ -154,7 +154,7 @@
 .notify-ui-cat-credit_limit {
   background: #fef2f2;
   border-color: #fecaca;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .notify-ui-title {
@@ -248,12 +248,12 @@
 
 [data-theme="dark"] .main .notify-ui-seg > button.is-on {
   background: var(--brand, #4ab012);
-  color: #161816;
+  color: var(--d-card);
 }
 
 [data-theme="dark"] .notify-ui-cat {
   background: transparent;
-  border-color: #30332E;
+  border-color: var(--d-line);
   color: var(--brand-light, #c8e86a);
 }
 
