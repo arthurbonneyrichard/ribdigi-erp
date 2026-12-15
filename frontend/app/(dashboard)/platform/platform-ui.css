@@ -458,7 +458,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
   .plat .plat-table-wrap.is-open tr:last-child{border-bottom:0}
   .plat .plat-table-wrap.is-open tr.is-selected,.plat .plat-table-wrap.is-open tr.plat-row-selected{background:var(--st-ok-bg)}
   .plat .plat-table-wrap.is-open tr.is-selected td,.plat .plat-table-wrap.is-open tr.plat-row-selected td{background:none}
-  .plat .plat-table-wrap.is-open td:not(.plat-hide-sm):not(.plat-hide-md){display:block;padding:0;border:0}
+  .plat .plat-table-wrap.is-open td:not(.plat-hide-sm):not(.plat-hide-md):not(.plat-hide-lg){display:block;padding:0;border:0}
   .plat .plat-table-wrap.is-open td:first-child:not(.plat-hide-sm){flex:1 1 100%}
   .plat .plat-table-wrap.is-open td.plat-actions-cell:not(.plat-hide-sm){width:auto;margin-left:auto}
   .plat-toolbar{align-items:stretch}
@@ -777,3 +777,15 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-ta
 @media(min-width:901px) and (max-width:1100px){
   .plat .table.plat-tenant-table tr > :is(:nth-child(5),:nth-child(6)){display:none}
 }
+
+/* Phones: seven or more tabs swipe on one line instead of stacking into a block. */
+@media(max-width:720px){
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-tabs:has(> button:nth-child(7)):not(#_){
+    flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;scrollbar-width:none
+  }
+  html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-tabs:has(> button:nth-child(7)) > button:not(#_){
+    flex:0 0 auto!important;white-space:nowrap
+  }
+}
+
+html[data-theme] .main .plat p.plat-warn-note{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--st-warn-bg);color:var(--st-warn-ink);font-size:13.5px;font-weight:700}

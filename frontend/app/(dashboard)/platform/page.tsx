@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import DeskIcon from '../../../components/DeskIcon';
 import PageHeader from '../../../components/PageHeader';
 import PageSkeleton from '../../../components/PageSkeleton';
-import { MonthBars, Metric, QUIET_DAYS, Tag, daysLeft, isCustomerCompany, isQuiet, timeAgo } from '../../../components/PlatformUi';
+import { MonthBars, Metric, QUIET_DAYS, Tag, TenantStatus, daysLeft, isCustomerCompany, isQuiet, timeAgo } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
 import { getMe } from '../../../lib/meCache';
 import { getPrefetched } from '../../../lib/prefetchCache';
@@ -18,6 +18,8 @@ type TenantRow = {
   slug?: string;
   status: string;
   industry?: string;
+  company_name?: string;
+  created_at?: string | null;
 };
 
 type ActivityRow = {
@@ -273,6 +275,19 @@ export default function PlatformConsole() {
         : counts.total;
   const openTickets = typeof summary?.open_support_tickets === 'number' ? summary.open_support_tickets : null;
   const canOpenDesk = tools.includes('/platform/support');
+  const quickLinks = (
+    [
+      ['/platform/tenants', 'home', 'Companies'],
+      ['/platform/billing', 'cash', 'Billing'],
+      ['/platform/email', 'mail', 'Email center'],
+      ['/platform/monitor', 'chart', 'Server health'],
+      ['/platform/support', 'phone', 'Support desk'],
+    ] as const
+  ).filter(([href]) => tools.includes(href));
+  const newest = [...tenants]
+    .filter((row) => row.created_at)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .slice(0, 5);
   const paidCount = typeof summary?.paid_invoice_count === 'number' ? summary.paid_invoice_count : null;
   const paidRevenue = Object.entries(summary?.paid_revenue_by_currency || {});
   const activeBilling =
@@ -374,28 +389,12 @@ export default function PlatformConsole() {
         subtitleClassName="plat-welcome-sub"
         actions={
           <nav className="plat-welcome-links" aria-label="Quick links">
-            <Link href="/platform/tenants">
-              <DeskIcon name="home" size={16} />
-              Companies
-            </Link>
-            <Link href="/platform/billing">
-              <DeskIcon name="cash" size={16} />
-              Billing
-            </Link>
-            <Link href="/platform/email">
-              <DeskIcon name="mail" size={16} />
-              Email center
-            </Link>
-            <Link href="/platform/monitor">
-              <DeskIcon name="chart" size={16} />
-              Server health
-            </Link>
-            {canOpenDesk ? (
-              <Link href="/platform/support">
-                <DeskIcon name="phone" size={16} />
-                Support desk
+            {quickLinks.map(([href, icon, label]) => (
+              <Link key={href} href={href}>
+                <DeskIcon name={icon} size={16} />
+                {label}
               </Link>
-            ) : null}
+            ))}
           </nav>
         }
       />
@@ -576,6 +575,27 @@ export default function PlatformConsole() {
                   A required service is down, or the health check could not run. Check the server now.
                 </p>
               )}
+            </section>
+          ) : null}
+          {newest.length > 0 ? (
+            <section className="plat-panel" aria-label="Newest companies">
+              <div className="plat-panel-head">
+                <h2>Newest companies</h2>
+                <Link href="/platform/tenants">View all</Link>
+              </div>
+              <ul className="plat-upcoming">
+                {newest.map((row) => (
+                  <li key={row.id}>
+                    <span title={row.company_name}>
+                      {row.company_name}
+                      <small className="plat-small">
+                        {industryLabel(row.industry)} · joined {timeAgo(row.created_at)}
+                      </small>
+                    </span>
+                    <TenantStatus status={row.status} />
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
           <section className="plat-panel">

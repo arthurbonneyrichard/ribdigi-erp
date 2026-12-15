@@ -266,3 +266,6 @@
     min-width: 230px;
   }
 }
+
+/* A side note, not a second headline. */
+.shell.is-plat-console p.notify-ui-note.muted{font-size:13px;line-height:1.5}
