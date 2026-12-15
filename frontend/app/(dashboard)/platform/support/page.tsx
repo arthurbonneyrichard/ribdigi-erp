@@ -777,7 +777,7 @@ export default function SupportDeskPage() {
         <section className="plat-panel desk-people">
           <div className="desk-panel-head"><h2>Who gets ticket email</h2></div>
           <p className="muted">Active recipients are emailed when a company needs support. This page does not store mail-server passwords.</p>
-          {emailWarning ? <p role="status">{emailWarning}</p> : null}
+          {emailWarning ? <p className="plat-warn-note" role="status">{emailWarning}</p> : null}
           <form className="desk-inline" onSubmit={addRecipient}>
             <label><span>Email</span><input aria-label="New support recipient" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} placeholder="name@company.com" /></label>
             <div className="desk-filter-actions">

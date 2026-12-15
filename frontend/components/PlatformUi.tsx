@@ -117,8 +117,16 @@ export function Tabs({
   onChange: (key: string) => void;
   label: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = row.current;
+    const on = box?.querySelector<HTMLElement>('button.is-on');
+    if (!box || !on) return;
+    // Scrolls the tab row only, never the page.
+    box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  }, [active, tabs.length]);
   return (
-    <div className="plat-tabs" role="tablist" aria-label={label}>
+    <div className="plat-tabs" role="tablist" aria-label={label} ref={row}>
       {tabs.map((tab) => (
         <button
           key={tab.key}

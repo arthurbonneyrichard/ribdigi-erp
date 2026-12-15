@@ -34,6 +34,8 @@ const JOB_LABELS: Record<string, string> = {
   send_gym_renewal_reminders: 'Gym renewal reminders',
   run_integrity_checks: 'Books health check',
   scan_activity_controls: 'Activity review scan',
+  house_crm_sweep: 'CRM campaigns and rules',
+  scan_field_marketing: 'Field marketing checks',
 };
 
 const PLATFORM_VIEW_ROLES = new Set([
@@ -46,12 +48,19 @@ const PLATFORM_VIEW_ROLES = new Set([
 
 const RUN_ROLES = new Set(['super_admin', 'platform_owner']);
 
+function every(minutes: number): string {
+  if (minutes === 1440) return 'every day';
+  if (minutes === 60) return 'every hour';
+  if (minutes > 60 && minutes % 60 === 0) return `every ${minutes / 60} hours`;
+  return `every ${minutes} min`;
+}
+
 function beatForJob(beat: Record<string, number | string> | null | undefined, job: string): string {
   if (!beat) return '—';
   const minutesKey = `${job}_minutes`;
   const secondsKey = `${job}_seconds`;
   const scheduleKey = `${job}_schedule`;
-  if (typeof beat[minutesKey] === 'number') return `every ${beat[minutesKey]} min`;
+  if (typeof beat[minutesKey] === 'number') return every(beat[minutesKey] as number);
   if (typeof beat[secondsKey] === 'number') return `every ${beat[secondsKey]} sec`;
   if (typeof beat[scheduleKey] === 'string') return beat[scheduleKey];
   return '—';

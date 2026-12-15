@@ -771,8 +771,8 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
 ];
 
 const PLATFORM_NAV_SECTIONS: { id: string; label: string; hrefs: string[] }[] = [
-  { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/reports', '/platform/staff'] },
-  { id: 'plat-care', label: 'Customer care', hrefs: ['/platform/support', '/platform/email', '/platform/privacy', '/platform/legal'] },
+  { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/packages', '/platform/reports', '/platform/staff'] },
+  { id: 'plat-care', label: 'Customer care', hrefs: ['/crm', '/platform/field-marketing', '/platform/support', '/platform/email', '/platform/privacy', '/platform/legal'] },
   { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/jobs', '/platform/settings', '/audit'] },
   { id: 'plat-account', label: 'My account', hrefs: ['/notifications', '/security'] },
 ];
