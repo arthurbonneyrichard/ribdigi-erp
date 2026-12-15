@@ -72,3 +72,6 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .saved-filters > b
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card .page-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .page-head-card .page-sub:focus{-webkit-line-clamp:unset}
 }
+
+/* Phone: the folded "Saved filters" control is a small quiet link, not a second button row. */
+.saved-filters-toggle{background:none;border:0;padding:4px 2px;font:inherit;font-size:.85rem;font-weight:600;color:var(--brand-dark,#2F7A0C);text-align:left;cursor:pointer}

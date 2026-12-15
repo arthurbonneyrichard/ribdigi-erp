@@ -328,8 +328,11 @@ def reprice(bind) -> int:
 
 
 def upgrade() -> None:
-    op.add_column("tenants", sa.Column("feature_overrides", sa.JSON(), nullable=True))
-    op.add_column("tenant_billing_accounts", sa.Column("billing_currency", sa.String(3), nullable=True))
+    insp = sa.inspect(op.get_bind())
+    if "feature_overrides" not in {c["name"] for c in insp.get_columns("tenants")}:
+        op.add_column("tenants", sa.Column("feature_overrides", sa.JSON(), nullable=True))
+    if "billing_currency" not in {c["name"] for c in insp.get_columns("tenant_billing_accounts")}:
+        op.add_column("tenant_billing_accounts", sa.Column("billing_currency", sa.String(3), nullable=True))
     op.create_table(
         "subscription_packages",
         sa.Column("code", sa.String(40), primary_key=True),

@@ -1124,3 +1124,8 @@
 /* Tap targets at least 24px tall. */
 .main .rdesk .rd-panel-head a{display:inline-flex;align-items:center;min-height:24px}
 .main .rdesk .rd-howto > summary{min-height:24px;line-height:24px}
+
+/* Order panel: move a bill to a free table, or merge it into another bill. */
+.rd-move { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.rd-move select { width: 100%; min-height: 44px; }
+.rd-move button { min-height: 44px; min-width: 84px; }
