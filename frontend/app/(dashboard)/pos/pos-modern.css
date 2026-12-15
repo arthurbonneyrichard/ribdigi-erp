@@ -6,7 +6,7 @@
   --pos-line: #e3ecdc;
   --pos-soft: #f4f8ef;
   --pos-ink: var(--ink, #10211b);
-  --pos-muted: var(--muted, #4d5d56);
+  --pos-muted: var(--muted, var(--muted));
   --pos-accent: var(--brand, #4ab012);
   --pos-accent-dark: var(--brand-dark, #2f7a0c);
   --pos-forest: var(--forest, #003d1f);
@@ -184,7 +184,7 @@
   border: 0;
   padding: 4px 8px;
   min-height: 28px;
-  color: #b42318;
+  color: var(--danger);
   font-weight: 700;
   font-size: 13px;
   box-shadow: none;
@@ -301,7 +301,7 @@
 }
 .main .tpos.pos-ui button.tpos-cart-remove:hover {
   background: #fde8e6;
-  color: #b42318;
+  color: var(--danger);
 }
 .main .tpos.pos-ui .tpos-cart-empty p {
   color: var(--pos-muted);
@@ -470,7 +470,7 @@
   font-size: 20px;
 }
 .main .tpos.pos-ui .pos-change-due.is-short {
-  color: #b42318;
+  color: var(--danger);
 }
 
 /* Keypad, Pay, extras */
@@ -538,7 +538,7 @@
 
 [data-theme='dark'] .main .tpos.pos-ui button.pos-pay-method.is-on,
 [data-theme='dark'] .main .tpos.pos-ui .tpos-cats-row .tpos-cat.is-on {
-  color: #161816;
+  color: var(--d-card);
 }
 
 /* ---------- Layout: header and customer on top, a scrolling middle, total and Pay fixed below ---------- */
@@ -785,7 +785,7 @@
   color: var(--pos-ink);
 }
 [data-theme='dark'] .main .tpos.pos-ui .tpos-thumb {
-  background: linear-gradient(135deg, #222421, #222421);
+  background: linear-gradient(135deg, var(--d-raised), var(--d-raised));
 }
 [data-theme='dark'] .main .tpos.pos-ui .tpos-thumb .tpos-thumb-fallback {
   color: #9be36a;
@@ -887,7 +887,7 @@
 }
 [data-theme='dark'] .main .tpos.pos-ui .tpos-cart.pos-ui-cart .pos-done-title,
 [data-theme='dark'] .main .tpos.pos-ui .tpos-cart.pos-ui-cart .pos-done-change {
-  color: #161816;
+  color: var(--d-card);
 }
 
 /* ---------- Till return window ---------- */
@@ -1033,8 +1033,8 @@
 }
 [data-theme='dark'] .main .tpos.pos-ui button.pos-return-row,
 [data-theme='dark'] .main .tpos.pos-ui .pos-return-lines li {
-  background: #222421;
-  border-color: #30332E;
+  background: var(--d-raised);
+  border-color: var(--d-line);
   color: #eef6ea;
 }
 
@@ -1230,7 +1230,7 @@
   font-size: 10px;
   letter-spacing: 0.04em;
   background: #fff;
-  color: #b42318;
+  color: var(--danger);
   box-shadow: 0 1px 4px #0000001f;
 }
 .main .tpos.pos-ui .tpos-badge {
@@ -1266,7 +1266,7 @@
 }
 .main .tpos.pos-ui button.tpos-tile.out .tpos-stock {
   background: #fdeeee;
-  color: #b42318;
+  color: var(--danger);
 }
 .main .tpos.pos-ui button.tpos-tile.out .tpos-thumb {
   filter: grayscale(0.85);
@@ -1277,12 +1277,12 @@
   box-shadow: 0 0 0 2px #4ab01255;
 }
 [data-theme='dark'] .main .tpos.pos-ui button.tpos-tile {
-  border-color: #222421;
-  background: #161816;
+  border-color: var(--d-raised);
+  background: var(--d-card);
 }
 [data-theme='dark'] .main .tpos.pos-ui .tpos-thumb,
 [data-theme='dark'] .main .tpos.pos-ui .tpos-tile:nth-child(n) .tpos-thumb {
-  background: linear-gradient(160deg, #222421, #161816);
+  background: linear-gradient(160deg, var(--d-raised), var(--d-card));
 }
 [data-theme='dark'] .main .tpos.pos-ui .tpos-thumb .tpos-thumb-fallback {
   background: #ffffff14;

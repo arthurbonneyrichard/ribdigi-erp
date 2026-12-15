@@ -26,21 +26,21 @@ html[data-theme="light"] .shell:not(#_):not(#_){
   --ws-shadow:drop-shadow(0 1px 2px #00000014) drop-shadow(0 4px 10px #00000012)!important;
 }
 html[data-theme="dark"] .shell:not(#_):not(#_){
-  --ws-page:#0B0C0B!important;
-  --ws-card:#161816!important;
-  --ws-panel:#222421!important;
-  --ws-line:#30332E!important;
+  --ws-page:var(--d-bg)!important;
+  --ws-card:var(--d-card)!important;
+  --ws-panel:var(--d-raised)!important;
+  --ws-line:var(--d-line)!important;
   --ws-text:#F5FAF0!important;
-  --ws-muted:#C4C7C0!important;
+  --ws-muted:var(--d-text-dim)!important;
   --ws-accent:#4AB012!important;
-  --ws-on-accent:#161816!important;
+  --ws-on-accent:var(--d-card)!important;
   --ws-accent-text:#C8E86A!important;
   --ws-chart:#4AB012!important;
   --ws-chart-2:#C8E86A!important;
   --ws-solid:#F5FAF0!important;
-  --ws-on-solid:#161816!important;
+  --ws-on-solid:var(--d-card)!important;
   --ws-good-bg:#BEF264!important;
-  --ws-good:#161816!important;
+  --ws-good:var(--d-card)!important;
   --ws-bad-bg:#FECACA!important;
   --ws-bad:#7F1D1D!important;
   --ws-shadow:none!important;
@@ -53,7 +53,7 @@ html[data-theme] .shell:not(#_):not(#_) > .side{
 
 /* Dark mode is black: the sidebar drops its forest fill and keeps the green for the open item */
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .side{
-  --ws-side:#0B0C0B;--ws-muted:#C4C7C0;--ws-line:#30332E;--ws-panel:#222421
+  --ws-side:var(--d-bg);--ws-muted:var(--d-text-dim);--ws-line:var(--d-line);--ws-panel:var(--d-raised)
 }
 
 /* Native dropdowns, date pickers and scrollbars follow the theme */
@@ -177,10 +177,10 @@ html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.pa
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(summary,.plat-co):not(#_),html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.panel) :is(h1,h2,h3,h4,strong):not(#_){color:var(--ws-text)!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.card,.work,.panel) :is(small,summary small):not(#_){color:var(--ws-muted)!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main .card:not(.page-head-card):not(#_){background:var(--ws-card)!important;border-color:var(--ws-line)!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(pre,.notify-ui-seg button,.card button:not(.btn-ok,.btn-danger,.btn-primary,.primary,.is-on,[aria-pressed="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(pre,.notify-ui-seg button,.card button:not(.btn-ok,.btn-danger,.btn-primary,.list-btn-primary,.primary,.is-on,.on,[aria-pressed="true"],[aria-selected="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .ecom-tab-badge:not(#_){color:#10211B!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.tpos-search .tpos-btn-primary,.pos-sell-mode.is-online,.pos-sell-mode.is-online .pos-sell-label):not(#_){color:#161816!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(details.page-settings,details.erp-advanced,.page-settings > summary,.erp-advanced > summary,.inv-ui-tabs button:not(:disabled,.is-on,[aria-pressed="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(.tpos-search .tpos-btn-primary,.pos-sell-mode.is-online,.pos-sell-mode.is-online .pos-sell-label):not(#_){color:var(--d-card)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) .main :is(details.page-settings,details.erp-advanced,.page-settings > summary,.erp-advanced > summary,.inv-ui-tabs button:not(:disabled,.is-on,.on,[aria-pressed="true"],[aria-selected="true"])):not(#_){background:var(--ws-panel)!important;color:var(--ws-text)!important;border-color:var(--ws-line)!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .ecom-tab-badge:not(#_){background:#FFFFFF!important}
 
 /* Money must never be cut off: the figure shrinks with its card and wraps if it still does not fit */
@@ -239,13 +239,13 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboar
 /* The open menu item wears the same blend */
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_):not(#_):not(#_){background:linear-gradient(135deg,#006B2E 0%,#2F7A0C 100%)!important;box-shadow:inset 0 0 0 1px #4AB012!important}
 /* Faint writing: pale sage in dark mode, stronger red and amber */
-html[data-theme="dark"] .shell:not(#_):not(#_){--muted:#C4C7C0!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(th,td.col-date,.notify-ui-msg,.notify-ui-title,.list-secondary,.expenses-payee-sub,.desk-subject,.backup-ui-file,.user-manage-field > span,.help-topic > span,.credit-span,label > span,.print-ui-help,.cpass-note,.billing-page-legal,.ecom-media-empty,.muted,.hint,small):not(#_){color:#C4C7C0!important}
+html[data-theme="dark"] .shell:not(#_):not(#_){--muted:var(--d-text-dim)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(th,td.col-date,.notify-ui-msg,.notify-ui-title,.list-secondary,.expenses-payee-sub,.desk-subject,.backup-ui-file,.user-manage-field > span,.help-topic > span,.credit-span,label > span,.print-ui-help,.cpass-note,.billing-page-legal,.ecom-media-empty,.muted,.hint,small):not(#_){color:var(--d-text-dim)!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .card > p[style]:not(#_){color:#FBBF24!important}
-html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn:not(#_),html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn .logout-label:not(#_){color:#B91C1C!important}
+html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn:not(#_),html[data-theme="light"] .shell:not(#_):not(#_):not(#_) .main .logout-btn .logout-label:not(#_){color:var(--danger)!important}
 
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.cashier-board-counts .is-unknown,.cashier-sell-status.is-unknown):not(#_){color:#161816!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .cpass-chip.is-none:not(#_){background:#222421!important;color:#FFFFFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.cashier-board-counts .is-unknown,.cashier-sell-status.is-unknown):not(#_){color:var(--d-card)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .cpass-chip.is-none:not(#_){background:var(--d-raised)!important;color:#FFFFFF!important}
 
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .cpass-error:not(#_){color:#FCA5A5!important}
 
@@ -652,6 +652,6 @@ html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_):not(#_) .main .p
 html[data-theme] .shell.is-plat-console:not(#_):not(#_):not(#_) .side .brand-sub:not(#_){text-transform:uppercase!important;letter-spacing:.09em!important;font-size:11px!important}
 
 /* Dark mode on the tills: black rail and charcoal cart; the green stays on the buttons and total */
-html[data-theme="dark"] .shell.is-pos:not(#_):not(#_):not(#_):not(#_) > .side{background:#0B0C0B!important;border-right:1px solid #30332E!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos .tpos-cart{background:#161816!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos .tpos-cart .pos-foot-grid{background:#161816!important}
+html[data-theme="dark"] .shell.is-pos:not(#_):not(#_):not(#_):not(#_) > .side{background:var(--d-bg)!important;border-right:1px solid var(--d-line)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos .tpos-cart{background:var(--d-card)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos .tpos-cart .pos-foot-grid{background:var(--d-card)!important}

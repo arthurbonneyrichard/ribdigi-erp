@@ -3725,7 +3725,7 @@ export default function Page() {
                       <td>{r.line}</td>
                       <td>{r.name || '—'}</td>
                       <td>{r.sku || '—'}</td>
-                      <td style={{ color: r.ok ? 'var(--brand, #4AB012)' : '#b91c1c' }}>{r.ok ? 'OK' : 'Error'}</td>
+                      <td style={{ color: r.ok ? 'var(--brand, #4AB012)' : 'var(--danger)' }}>{r.ok ? 'OK' : 'Error'}</td>
                       <td>{r.errors?.length ? r.errors.join('; ') : '—'}</td>
                     </tr>
                   ))}
@@ -6479,7 +6479,7 @@ export default function Page() {
           {expiryBusy ? <p className="muted" role="status">Loading expiry lots…</p> : null}
           {expiryFailed ? (
             <div className="cat-empty">
-              <p style={{ margin: 0, color: '#b91c1c' }} role="alert">Could not load expiry lots.</p>
+              <p style={{ margin: 0, color: 'var(--danger)' }} role="alert">Could not load expiry lots.</p>
               <button
                 type="button"
                 style={{ marginTop: 12 }}
@@ -7701,7 +7701,7 @@ export default function Page() {
                           <span className="list-secondary" style={{ display: 'block', fontWeight: 600 }}>Order {r.reorder_qty}</span>
                         ) : null}
                       </td>
-                      <td data-label="Status" style={{ color: r.is_out_of_stock || warehouseRowIsLow(r) ? '#b91c1c' : undefined }}>
+                      <td data-label="Status" style={{ color: r.is_out_of_stock || warehouseRowIsLow(r) ? 'var(--danger)' : undefined }}>
                         {stockStatusText(String(r.stock_status_label || r.stock_status || 'ok'), hotelOps, restaurantOps)}
                       </td>
                     </tr>

@@ -20,7 +20,7 @@
 
 .integ-ui-alert {
   margin: 0;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .integ-ui-ok {

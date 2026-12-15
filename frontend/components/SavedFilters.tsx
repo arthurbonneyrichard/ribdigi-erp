@@ -95,7 +95,7 @@ export default function SavedFilters({
       ) : (
         <button type="button" onClick={() => setSaving(true)} aria-label="Save current filter">Save this filter</button>
       )}
-      {error ? <span role="alert" style={{ color: '#b91c1c' }}>{error}</span> : null}
+      {error ? <span role="alert" style={{ color: 'var(--danger)' }}>{error}</span> : null}
     </div>
   );
 }
