@@ -133,6 +133,9 @@ class Tenant(Base):
     # Offline POS auth window in hours (default 168 = 7 days, aligned with refresh-token policy).
     # Configurable 1–168; not hardcoded in the POS client.
     offline_auth_hours: Mapped[int] = mapped_column(Integer, default=168, server_default="168")
+    # Per-feature say of the software owner on top of the package (app.entitlements):
+    # {feature: {"effect": "grant"|"deny", "source": "owner"|"grandfathered", "package", "note", "at", "expires_at"}}
+    feature_overrides: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -839,6 +842,41 @@ class NotificationPreference(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     preferences: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ErrorReport(Base):
+    """One problem in a company's error log; repeats of it are counted on the same open row."""
+
+    __tablename__ = "error_reports"
+    __table_args__ = (
+        Index("ix_error_reports_tenant_seen", "tenant_id", "last_seen_at"),
+        Index("ix_error_reports_tenant_fingerprint", "tenant_id", "fingerprint"),
+        Index("ix_error_reports_tenant_reference", "tenant_id", "reference"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(20))
+    severity: Mapped[str] = mapped_column(String(10))
+    title: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(String(600), default="")
+    module: Mapped[str] = mapped_column(String(40), default="")
+    method: Mapped[str] = mapped_column(String(8), default="")
+    path: Mapped[str] = mapped_column(String(300), default="")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    diagnostic: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    occurrences: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class AuditLog(Base):
@@ -2888,6 +2926,78 @@ class AutomationRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
+class IdempotencyRecord(Base):
+    """A client retry key and the answer it got, so one action is never booked twice."""
+
+    __tablename__ = "idempotency_records"
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_idempotency_tenant_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    key: Mapped[str] = mapped_column(String(64))
+    route: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | done | unconfirmed
+    response: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ControlSetting(Base):
+    """A company's review thresholds and approval limits."""
+
+    __tablename__ = "control_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_control_settings_tenant"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    values: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlert(Base):
+    """Activity worth a second look. A prompt for review, not a finding of wrongdoing."""
+
+    __tablename__ = "control_alerts"
+    __table_args__ = (UniqueConstraint("tenant_id", "dedupe_key", name="uq_control_alert_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    rule: Mapped[str] = mapped_column(String(40), index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(160))
+    severity: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | reviewing | closed
+    outcome: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    detail: Mapped[str] = mapped_column(Text)
+    entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    subject_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ControlAlertDecision(Base):
+    """One review step on an alert. Rows are only ever added."""
+
+    __tablename__ = "control_alert_decisions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    alert_id: Mapped[str] = mapped_column(ForeignKey("control_alerts.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(Text)
+    # True when the only possible reviewer was the person named on the alert.
+    self_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class PharmacyMedicineProfile(Base):
     """Medicine master data for one product (generic/active ingredient/strength, control class)."""
 
@@ -3023,6 +3133,37 @@ class PrintJobAttempt(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class SubscriptionPackage(Base):
+    """A package the owner added, or the owner's new name for a built-in one (main database)."""
+
+    __tablename__ = "subscription_packages"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The built-in package it starts from (starter, professional or enterprise).
+    base_code: Mapped[str] = mapped_column(String(40), default="starter")
+    max_stores: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PackageFeature(Base):
+    """The owner's change to what a package includes. No row means the built-in default."""
+
+    __tablename__ = "package_features"
+    __table_args__ = (UniqueConstraint("package_code", "industry", "feature_key", name="uq_package_feature"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    package_code: Mapped[str] = mapped_column(String(40), index=True)
+    industry: Mapped[str] = mapped_column(String(40), default="*", server_default="*")
+    feature_key: Mapped[str] = mapped_column(String(60))
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class PlatformBillingPlan(Base):
     """Software-owner price for an ERP package. Not a customer sale."""
 
@@ -3064,6 +3205,8 @@ class TenantBillingAccount(Base):
     consent_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     price_override_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     price_override_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    # The currency this company is billed in (GHS or USD). Prices are never taken from the other.
+    billing_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     consent_interval: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # VAT rate (percent) already inside consent_amount when consent was recorded.
     consent_tax_rate: Mapped[float | None] = mapped_column(Numeric(6, 3), nullable=True)
@@ -3448,6 +3591,16 @@ class SupportTicket(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Ribdigi House CRM (app/house_crm_*.py): where the ticket came from, whom it is about, deadlines.
+    source: Mapped[str] = mapped_column(String(20), default="erp", server_default="erp")
+    contact_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    response_due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sla_alerted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    satisfaction_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class SupportTicketMessage(Base):
@@ -3610,6 +3763,9 @@ class EcommerceShopper(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(180))
     party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
+    # Credit-customer portal: set only by company staff after checking who the shopper is.
+    # party_id above is matched by email at checkout and must never grant access to account data.
+    portal_party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
     session_token: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True, index=True)
     session_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Storefront sign-in lockout, same ladder as staff (app/auth_guard.py).
@@ -3749,6 +3905,23 @@ class EcommercePaymentEvent(Base):
     order_id: Mapped[str | None] = mapped_column(ForeignKey("ecommerce_orders.id"), nullable=True)
     payload_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PortalInvoicePayment(Base):
+    """A shopper's online payment of one sales invoice. Money is booked only by a signed gateway webhook."""
+
+    __tablename__ = "portal_invoice_payments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    shopper_id: Mapped[str] = mapped_column(ForeignKey("ecommerce_shoppers.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("sales_invoices.id"), index=True)
+    reference: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | paid | void
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class EcommerceConnector(Base):
@@ -7180,4 +7353,799 @@ class HrmRfidCard(Base):
     employee_id: Mapped[str] = mapped_column(ForeignKey("hrm_employees.id"), index=True)
     card_uid: Mapped[str] = mapped_column(String(40))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Ribdigi House field marketing (app/field_*.py)
+#
+# Internal to the software owner: every row carries the platform workspace's tenant_id.
+# Customer companies never read these tables. Links to users and to converted companies are
+# plain ids (no foreign key): a company can live on a desk database, and removing a person's
+# sign-in must not remove the business history.
+# ---------------------------------------------------------------------------
+
+
+class MktSettings(Base):
+    """Working hours, location rules and retention for the field team (one row per workspace)."""
+
+    __tablename__ = "mkt_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), unique=True, index=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Africa/Accra")
+    work_start: Mapped[str] = mapped_column(String(5), default="07:30")
+    work_end: Mapped[str] = mapped_column(String(5), default="18:30")
+    work_days: Mapped[list] = mapped_column(JSON, default=lambda: ["mon", "tue", "wed", "thu", "fri", "sat"])
+    tracking_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    far_distance_m: Mapped[int] = mapped_column(Integer, default=200, server_default="200")
+    rough_accuracy_m: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    short_visit_minutes: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    ping_retention_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    location_retention_days: Mapped[int] = mapped_column(Integer, default=365, server_default="365")
+    report_required_before_check_in: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktMarketer(Base):
+    """A field marketer's profile. The sign-in itself is a users row with role field_marketer."""
+
+    __tablename__ = "mkt_marketers"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_mkt_marketer_user"),
+        UniqueConstraint("tenant_id", "code", name="uq_mkt_marketer_code"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    code: Mapped[str] = mapped_column(String(20))
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    home_address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    emergency_contact: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photo_key: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # Consent: the notice the person read, and their own switch for live sharing while on duty.
+    notice_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sharing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    sharing_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    last_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    last_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    last_location_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTerritory(Base):
+    __tablename__ = "mkt_territories"
+    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_mkt_territory_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    name_key: Mapped[str] = mapped_column(String(120))
+    regions: Mapped[list] = mapped_column(JSON, default=list)
+    districts: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTerritoryMember(Base):
+    __tablename__ = "mkt_territory_members"
+    __table_args__ = (UniqueConstraint("tenant_id", "territory_id", "user_id", name="uq_mkt_territory_member"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    territory_id: Mapped[str] = mapped_column(ForeignKey("mkt_territories.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+
+
+class MktProspect(Base):
+    """A business the field team registered or was given."""
+
+    __tablename__ = "mkt_prospects"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_key", name="uq_mkt_prospect_phone"),
+        UniqueConstraint("tenant_id", "email_key", name="uq_mkt_prospect_email"),
+        UniqueConstraint("tenant_id", "reference", name="uq_mkt_prospect_ref"),
+        Index("ix_mkt_prospects_assigned", "tenant_id", "assigned_to", "status"),
+        Index("ix_mkt_prospects_status", "tenant_id", "status"),
+        Index("ix_mkt_prospects_name", "tenant_id", "name_key"),
+        Index("ix_mkt_prospects_created", "tenant_id", "created_at"),
+        Index("ix_mkt_prospects_follow_up", "tenant_id", "next_follow_up_at"),
+        Index("ix_mkt_prospects_geo", "tenant_id", "latitude", "longitude"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    reference: Mapped[str] = mapped_column(String(30))
+    business_name: Mapped[str] = mapped_column(String(180))
+    name_key: Mapped[str] = mapped_column(String(180))
+    category: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    business_size: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    digital_address: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    physical_address: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    district: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    contact_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    contact_position: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    whatsapp: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    alt_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Duplicate keys. NULL when the business has no phone / email (NULLs do not collide).
+    phone_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    social_links: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    interested_in: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    erp_interest: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    branch_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    current_software: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    challenges: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requirements: Mapped[str | None] = mapped_column(Text, nullable=True)
+    potential: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    potential_value: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    status: Mapped[str] = mapped_column(String(30), default="new")
+    status_changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    registered_by: Mapped[str] = mapped_column(String(36), index=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    territory_id: Mapped[str | None] = mapped_column(ForeignKey("mkt_territories.id"), nullable=True)
+    last_interaction_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktEvent(Base):
+    """Timeline of one prospect: conversations, objections, status changes, assignments."""
+
+    __tablename__ = "mkt_events"
+    __table_args__ = (
+        Index("ix_mkt_events_prospect", "tenant_id", "prospect_id", "at"),
+        Index("ix_mkt_events_user", "tenant_id", "user_id", "at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    # Who the work counts for (the assignee at the time), which may differ from the author.
+    marketer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    from_value: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    to_value: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    important: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTask(Base):
+    """A follow-up, demonstration or meeting with a due time."""
+
+    __tablename__ = "mkt_tasks"
+    __table_args__ = (
+        Index("ix_mkt_tasks_assignee", "tenant_id", "assigned_to", "status", "due_at"),
+        Index("ix_mkt_tasks_due", "tenant_id", "status", "due_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    assigned_to: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(16), default="follow_up")
+    due_at: Mapped[datetime] = mapped_column(DateTime)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    overdue_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktAttendance(Base):
+    """One period on duty: from work check-in to check-out."""
+
+    __tablename__ = "mkt_attendance"
+    __table_args__ = (
+        Index("ix_mkt_attendance_user_day", "tenant_id", "user_id", "work_date"),
+        Index("ix_mkt_attendance_day", "tenant_id", "work_date"),
+        Index(
+            "uq_mkt_attendance_open",
+            "tenant_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("checked_out_at IS NULL"),
+            sqlite_where=text("checked_out_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    work_date: Mapped[date] = mapped_column(Date)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    in_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    out_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    closed_by: Mapped[str | None] = mapped_column(String(12), nullable=True)  # self | system | admin
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class MktVisit(Base):
+    """A visit to one business: arrival, departure, outcome and what the phone reported."""
+
+    __tablename__ = "mkt_visits"
+    __table_args__ = (
+        Index("ix_mkt_visits_user_time", "tenant_id", "user_id", "checked_in_at"),
+        Index("ix_mkt_visits_prospect", "tenant_id", "prospect_id", "checked_in_at"),
+        Index("ix_mkt_visits_time", "tenant_id", "checked_in_at"),
+        Index(
+            "uq_mkt_visit_open",
+            "tenant_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("checked_out_at IS NULL"),
+            sqlite_where=text("checked_out_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    attendance_id: Mapped[str | None] = mapped_column(ForeignKey("mkt_attendance.id"), nullable=True)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    in_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    in_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    out_latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    out_accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    out_distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class MktPing(Base):
+    """A shared position while on duty. Kept only for the configured number of days; never backed up."""
+
+    __tablename__ = "mkt_pings"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "captured_at", name="uq_mkt_ping"),
+        Index("ix_mkt_pings_captured", "tenant_id", "captured_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    latitude: Mapped[float] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[float] = mapped_column(Numeric(9, 6))
+    accuracy_m: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktPlannedVisit(Base):
+    """A business allocated to a marketer for one day."""
+
+    __tablename__ = "mkt_planned_visits"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "prospect_id", "visit_date", name="uq_mkt_planned"),
+        Index("ix_mkt_planned_day", "tenant_id", "visit_date", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    visit_date: Mapped[date] = mapped_column(Date)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="planned")  # planned | done | missed
+    visit_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktReport(Base):
+    """A marketer's daily activity report. Totals are counted by the server when it is sent."""
+
+    __tablename__ = "mkt_reports"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "report_date", name="uq_mkt_report_day"),
+        Index("ix_mkt_reports_status", "tenant_id", "status", "report_date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    report_date: Mapped[date] = mapped_column(Date)
+    totals: Mapped[dict] = mapped_column(JSON, default=dict)
+    challenges: Mapped[str] = mapped_column(Text)
+    feedback: Mapped[str] = mapped_column(Text)
+    observations: Mapped[str] = mapped_column(Text)
+    next_day_plan: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="submitted")
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    late: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MktReportEvent(Base):
+    """History of a report: what was sent and decided, with the content as it stood."""
+
+    __tablename__ = "mkt_report_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    report_id: Mapped[str] = mapped_column(ForeignKey("mkt_reports.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktAttachment(Base):
+    __tablename__ = "mkt_attachments"
+    __table_args__ = (Index("ix_mkt_attachments_owner", "tenant_id", "owner_type", "owner_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    owner_type: Mapped[str] = mapped_column(String(12))  # report | prospect | visit
+    owner_id: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(20))
+    storage_key: Mapped[str] = mapped_column(String(400))
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    caption: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktTarget(Base):
+    __tablename__ = "mkt_targets"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "metric", "period", name="uq_mkt_target"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    metric: Mapped[str] = mapped_column(String(30))
+    period: Mapped[str] = mapped_column(String(10))
+    value: Mapped[float] = mapped_column(Numeric(14, 2))
+    set_by: Mapped[str] = mapped_column(String(36))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktConversion(Base):
+    """A prospect that became a paying customer, recorded by the software owner.
+
+    Package and value are what was agreed on the day; nothing here changes a subscription,
+    a price or a commission.
+    """
+
+    __tablename__ = "mkt_conversions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "prospect_id", name="uq_mkt_conversion_prospect"),
+        UniqueConstraint("tenant_id", "customer_tenant_id", name="uq_mkt_conversion_company"),
+        Index("ix_mkt_conversions_credit", "tenant_id", "converted_by", "converted_on"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    prospect_id: Mapped[str] = mapped_column(ForeignKey("mkt_prospects.id"), index=True)
+    registered_by: Mapped[str] = mapped_column(String(36))
+    converted_by: Mapped[str] = mapped_column(String(36))
+    converted_on: Mapped[date] = mapped_column(Date)
+    industry: Mapped[str] = mapped_column(String(40))
+    package_code: Mapped[str] = mapped_column(String(40))
+    billing_interval: Mapped[str] = mapped_column(String(10))
+    value: Mapped[float] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="GHS")
+    # The registered company, once it exists. No foreign key: it may sit on a desk database.
+    customer_tenant_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    customer_slug: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    customer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(36))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MktNoticeLog(Base):
+    """One row per reminder already sent, so a scheduled scan never repeats itself."""
+
+    __tablename__ = "mkt_notice_log"
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_mkt_notice"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    key: Mapped[str] = mapped_column(String(160))
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Ribdigi House CRM and WhatsApp (app/house_crm_*.py). Every row belongs to the platform workspace.
+# Times are naive UTC.
+# ---------------------------------------------------------------------------
+
+
+class HcWhatsappNumber(Base):
+    __tablename__ = "hc_whatsapp_numbers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    label: Mapped[str] = mapped_column(String(80))
+    waba_id: Mapped[str] = mapped_column(String(40))
+    phone_number_id: Mapped[str] = mapped_column(String(40), unique=True)
+    display_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    verified_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    quality_rating: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    access_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_hint: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    status: Mapped[str] = mapped_column(String(16), default="connected")  # connected | error | disconnected
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_webhook_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcContact(Base):
+    __tablename__ = "hc_contacts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_key", name="uq_hc_contacts_phone"),
+        Index("ix_hc_contacts_name", "tenant_id", "name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    business_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Digits only, in international form: how an incoming WhatsApp number finds its record.
+    phone_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    alt_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    category: Mapped[str] = mapped_column(String(20), default="prospect", index=True)  # prospect | house_customer | erp_tenant
+    source: Mapped[str] = mapped_column(String(20), default="other")
+    status: Mapped[str] = mapped_column(String(12), default="active", index=True)  # active | merged | archived
+    linked_tenant_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    linked_party_id: Mapped[str | None] = mapped_column(ForeignKey("parties.id"), nullable=True)
+    linked_prospect_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    sales_owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    support_owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    opted_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    last_contact_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    merged_into_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcConversation(Base):
+    __tablename__ = "hc_conversations"
+    __table_args__ = (
+        UniqueConstraint("number_id", "contact_id", name="uq_hc_conversations_thread"),
+        Index("ix_hc_conversations_list", "tenant_id", "last_message_at"),
+        Index("ix_hc_conversations_changed", "tenant_id", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    number_id: Mapped[str] = mapped_column(String(36))
+    contact_id: Mapped[str] = mapped_column(ForeignKey("hc_contacts.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | pending | resolved
+    assignee_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    department: Mapped[str] = mapped_column(String(12), default="general")  # general | sales | support | technical
+    topic: Mapped[str] = mapped_column(String(12), default="general")  # general | sales | support | complaint
+    priority: Mapped[str] = mapped_column(String(10), default="normal")
+    unread_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    first_reply_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_preview: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcMessage(Base):
+    __tablename__ = "hc_messages"
+    __table_args__ = (
+        UniqueConstraint("wa_message_id", name="uq_hc_messages_wa"),
+        UniqueConstraint("tenant_id", "client_ref", name="uq_hc_messages_client_ref"),
+        Index("ix_hc_messages_thread", "conversation_id", "created_at"),
+        Index("ix_hc_messages_period", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("hc_conversations.id"))
+    direction: Mapped[str] = mapped_column(String(4))  # in | out | note
+    kind: Mapped[str] = mapped_column(String(14), default="text")
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    wa_message_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    reply_to_wa_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="received")  # received | queued | sent | delivered | read | failed | note
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    media_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    media_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    media_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    media_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    # From Meta's delivery receipt: whether the message is charged, and as what.
+    billable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    pricing_category: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    template_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    client_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sent_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    status_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HcWebhookEvent(Base):
+    __tablename__ = "hc_webhook_events"
+    __table_args__ = (UniqueConstraint("body_sha256", name="uq_hc_webhook_events_body"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    body_sha256: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(8), default="pending", index=True)  # pending | done | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HcQuickReply(Base):
+    __tablename__ = "hc_quick_replies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    title: Mapped[str] = mapped_column(String(80))
+    body: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcQuote(Base):
+    """Ties an ERP quotation of Ribdigi House to the CRM contact and chat it was made for."""
+
+    __tablename__ = "hc_quotes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    contact_id: Mapped[str] = mapped_column(ForeignKey("hc_contacts.id"), index=True)
+    quotation_id: Mapped[str] = mapped_column(ForeignKey("sales_quotations.id"), unique=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    payment_terms: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    sent_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class HcSupportAccess(Base):
+    """A time-limited permission to run support actions on one company."""
+
+    __tablename__ = "hc_support_access"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    # The company being helped. No foreign key: it may live in a desk database.
+    company_id: Mapped[str] = mapped_column(String(36), index=True)
+    company_name: Mapped[str] = mapped_column(String(200))
+    requested_by: Mapped[str] = mapped_column(String(36), index=True)
+    reason: Mapped[str] = mapped_column(String(500))
+    ticket_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | active | ended | expired | rejected
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ended_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class HcSupportAction(Base):
+    __tablename__ = "hc_support_actions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    access_id: Mapped[str] = mapped_column(ForeignKey("hc_support_access.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(40))
+    target: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcTemplate(Base):
+    """A WhatsApp template drafted here, and its state at Meta."""
+
+    __tablename__ = "hc_templates"
+    __table_args__ = (UniqueConstraint("tenant_id", "waba_id", "name", "language", name="uq_hc_template"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    waba_id: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120))
+    language: Mapped[str] = mapped_column(String(12))
+    category: Mapped[str] = mapped_column(String(16))  # MARKETING | UTILITY
+    header_format: Mapped[str | None] = mapped_column(String(12), nullable=True)  # TEXT | IMAGE | DOCUMENT | VIDEO
+    header_text: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    body: Mapped[str] = mapped_column(Text)
+    footer: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    examples: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="DRAFT")
+    meta_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcCampaign(Base):
+    __tablename__ = "hc_campaigns"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(32))
+    # No foreign key: numbers hold credentials and are left out of backups.
+    number_id: Mapped[str] = mapped_column(String(36))
+    template_name: Mapped[str] = mapped_column(String(120))
+    template_language: Mapped[str] = mapped_column(String(12))
+    params: Mapped[list] = mapped_column(JSON, default=list)
+    media_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    media_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    media_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    segment: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    unit_cost: Mapped[float | None] = mapped_column(Numeric(10, 4), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36))
+    approved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class HcCampaignRecipient(Base):
+    __tablename__ = "hc_campaign_recipients"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "contact_id", name="uq_hc_campaign_recipient"),
+        Index("ix_hc_recipient_queue", "campaign_id", "status", "next_try_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("hc_campaigns.id"))
+    contact_id: Mapped[str] = mapped_column(ForeignKey("hc_contacts.id"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="queued")  # queued | sending | sent | failed | skipped
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HcAutomation(Base):
+    __tablename__ = "hc_automations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    trigger: Mapped[str] = mapped_column(String(32))
+    conditions: Mapped[dict] = mapped_column(JSON, default=dict)
+    actions: Mapped[list] = mapped_column(JSON, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_by: Mapped[str] = mapped_column(String(36))
+    enabled_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcAutomationRun(Base):
+    __tablename__ = "hc_automation_runs"
+    __table_args__ = (UniqueConstraint("automation_id", "dedupe_key", name="uq_hc_automation_run"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    automation_id: Mapped[str] = mapped_column(ForeignKey("hc_automations.id"), index=True)
+    subject_type: Mapped[str] = mapped_column(String(20))
+    subject_id: Mapped[str] = mapped_column(String(36))
+    dedupe_key: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | running | done | failed | skipped | unmatched
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    done_actions: Mapped[int] = mapped_column(Integer, default=0)
+    log: Mapped[list] = mapped_column(JSON, default=list)
+    # Records the actions made, so that they never set off another rule.
+    created_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PartyImportBatch(Base):
+    """One committed customer or supplier import: what it created, and whether it was undone."""
+
+    __tablename__ = "party_import_batches"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    filename: Mapped[str] = mapped_column(String(200))
+    file_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="committed")
+    record_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_count: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    undone_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    undo_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ApprovalRequest(Base):
+    """An action above a company limit, waiting for someone other than its author to decide."""
+
+    __tablename__ = "approval_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    requested_by: Mapped[str] = mapped_column(String(36))
+    requested_login: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    store_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    amount: Mapped[float] = mapped_column(Numeric(18, 2))
+    summary: Mapped[str] = mapped_column(String(300))
+    request_note: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    result_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

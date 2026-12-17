@@ -196,7 +196,16 @@ export type PriceSheet = {
   service_percent: number;
   service_tax_percent: number;
   items: Record<string, { price: number; added_tax_percent: number }>;
+  /** Happy hours running when the sheet was fetched; an empty product list means the whole menu. */
+  happy_now?: Array<{ name: string; percent: number; product_ids: string[] }>;
 };
+
+/** The biggest happy-hour discount running for a dish, or 0. The server applies it when the dish is sent. */
+export function happyPercent(sheet: PriceSheet | null | undefined, productId: string): number {
+  return (sheet?.happy_now || [])
+    .filter((rule) => !rule.product_ids.length || rule.product_ids.includes(productId))
+    .reduce((best, rule) => Math.max(best, Number(rule.percent) || 0), 0);
+}
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;

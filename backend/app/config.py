@@ -24,6 +24,21 @@ class Settings(BaseSettings):
     # Existing env files may still set this. The till does not park a sale after this many tries.
     OFFLINE_SYNC_MAX_RETRIES: int = 8
     REDIS_URL: str = "redis://redis:6379/0"
+    # Read cache (app/cache.py). Off switch for emergencies; Redis outages are tolerated either way.
+    CACHE_ENABLED: bool = True
+    DASHBOARD_CACHE_TTL_SECONDS: int = 45
+    # After the TTL the old dashboard is still served for this long while one worker rebuilds it.
+    DASHBOARD_STALE_SECONDS: int = 60
+    # Postgres connection pool, per API worker process. Total = workers x (size + overflow); keep it
+    # under Postgres max_connections minus Celery and admin headroom.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT_SECONDS: int = 15
+    DB_POOL_RECYCLE_SECONDS: int = 1800
+    # Any single statement running longer is cancelled by Postgres (0 = off). Backups/reports that
+    # legitimately run long use Celery, not the request path.
+    DB_STATEMENT_TIMEOUT_MS: int = 30000
+    DB_LOCK_TIMEOUT_MS: int = 10000
     RABBITMQ_URL: str = "amqp://ribdigi:ribdigi@rabbitmq:5672/"
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     TRUSTED_HOSTS: str = ""
@@ -32,6 +47,9 @@ class Settings(BaseSettings):
     # CSV of proxy peer IPs. Empty = do not filter by peer. When set, X-Forwarded-*
     # is honored only if the immediate peer is in this list.
     TRUSTED_PROXY_IPS: str = ""
+    # Private networks (CIDR, comma separated) that network printers and cash drawers may reach in
+    # production. Leave empty on a hosted server; set it only for an on-premises install.
+    LAN_DEVICE_ALLOWLIST: str = ""
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_PER_MINUTE: int = 120
     # GET/HEAD share this bucket. Default matches PER_MINUTE; raise only when
@@ -200,6 +218,10 @@ class Settings(BaseSettings):
     AI_ENABLED: bool = False
     AI_PROVIDER: str = "none"  # none | openai | mock (mock = non-production only)
     AI_API_KEY: str = ""
+    # Ribdigi House's own WhatsApp (Meta Cloud API). The webhook is refused until both are set.
+    WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_VERIFY_TOKEN: str = ""
+    WHATSAPP_GRAPH_URL: str = "https://graph.facebook.com/v23.0"
     AI_API_BASE_URL: str = ""
     AI_MODEL: str = ""
     AI_MAX_MESSAGE_CHARS: int = 16000  # ~4096 tokens heuristic

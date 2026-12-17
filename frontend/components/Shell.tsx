@@ -1,5 +1,6 @@
 'use client';
 
+import { isCrmStaffRole } from '../lib/crm';
 import Link from 'next/link';
 import { openCustomerDisplay } from '../lib/customerDisplay';
 import { industryHomePath } from '../lib/industryDashboard';
@@ -48,6 +49,7 @@ import { dispatchDrawerKick, requestPosReturnPanel, requestPosShiftPanel, subscr
 import { PosOfflineTopSlot } from '../lib/posOfflineSlot';
 import { prefetchGet } from '../lib/prefetchCache';
 import { prefetchPathsForHref } from '../lib/navPrefetch';
+import { onLeanLink } from '../lib/slowLink';
 import { followSystemTheme, loadUserTheme, writeUserTheme, type ThemePreference } from '../lib/theme';
 import ThemeMenu from './ThemeMenu';
 import GlobalSearch from './GlobalSearch';
@@ -81,6 +83,7 @@ import {
   navItemVisibleForRole,
   PEOPLE_NAV_ITEMS,
   platformNavItemsForRole,
+  platformNavSections,
   unauthorizedNavRedirect,
   type NavGroup,
   type NavItem,
@@ -95,6 +98,8 @@ import {
   rememberLogoVersion,
 } from '../lib/companyLogo';
 import OnboardingChecklist from './OnboardingChecklist';
+import { PackageBanner, PackageLockedPage, PackageUpgradeDialog } from './PackageUpgrade';
+import { locksForHref, type LockedFeature } from '../lib/packageLocks';
 import StoreSwitcher from './StoreSwitcher';
 import StaffLocationSharer from './StaffLocationSharer';
 
@@ -678,8 +683,11 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/gift-cards': 'gift',
   '/platform': 'dashboard',
   '/platform/billing': 'credit',
+  '/platform/packages': 'd:box',
   '/platform/email': 'd:mail',
   '/platform/privacy': 'security',
+  '/platform/field-marketing': 'd:map',
+  '/crm': 'd:map',
   '/platform/legal': 'document',
   '/platform/monitor': 'd:chart',
   '/company/billing': 'd:wallet',
@@ -849,7 +857,7 @@ function canReadModule(permissions: Record<string, string[]> | null | undefined,
 
 const DEFAULT_NAV_TABS: Record<string, string> = {
   '/inventory': 'products',
-  '/purchasing': 'orders',
+  '/purchasing': 'suppliers',
   '/reports': 'summary',
 };
 
@@ -923,6 +931,23 @@ function navItemsForRole(
   // Software owner staff: platform console only. Industry and package filters do not apply.
   if (PLATFORM_ROLES.has(role)) {
     return platformNavItemsForRole(role, permissions);
+  }
+
+  // Field marketers work in /field; this shell only ever shows them the account security page.
+  if (role === 'field_marketer') {
+    return [
+      ['Field work', '/field', 'dashboard'],
+      ['Security', '/security', 'security'],
+    ];
+  }
+
+  // Ribdigi House CRM staff: the CRM and their own account, nothing from any company workspace.
+  if (isCrmStaffRole(role)) {
+    return [
+      ['CRM & WhatsApp', '/crm', 'dashboard'],
+      ['Notifications', '/notifications', 'notifications'],
+      ['Security', '/security', 'security'],
+    ];
   }
 
   const allowed = navAllowlistForRole(role, permissions);
@@ -1277,6 +1302,15 @@ function PosSellingStatus() {
   );
 }
 
+function NavLockIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 export default function Shell({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [authGateError, setAuthGateError] = useState('');
@@ -1286,10 +1320,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [industry, setIndustry] = useState<string | null>(null);
   const [industryValid, setIndustryValid] = useState<boolean | null>(null);
   const [multiStore, setMultiStore] = useState(true);
+  const [lockedFeatures, setLockedFeatures] = useState<LockedFeature[]>([]);
   const [role, setRole] = useState('');
   const [countDrawerOnSignOut, setCountDrawerOnSignOut] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
   const [navCompact, setNavCompact] = useState(false);
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -1339,6 +1383,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [navPending, setNavPending] = useState<string | null>(null);
   const isPlatformOwner = PLATFORM_ROLES.has(role);
+  // Ribdigi House's own staff (platform or CRM): no company menus, stores or onboarding.
+  const isHouseStaff = isPlatformOwner || isCrmStaffRole(role);
 
   useEffect(() => {
     setNavPending(null);
@@ -1379,6 +1425,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         count_drawer_on_sign_out?: boolean;
         till_only?: boolean;
         job_role?: string;
+        package_locked_features?: LockedFeature[];
       }) => {
         if (!active) return;
         setAuthGateError('');
@@ -1390,6 +1437,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           typeof data.industry_valid === 'boolean' ? data.industry_valid : Boolean(normalizeIndustry(data.industry))
         );
         setMultiStore(tenantIsMultiStore(data));
+        setLockedFeatures(Array.isArray(data.package_locked_features) ? data.package_locked_features : []);
         setRole(data.job_role || data.role || '');
         if (data.till_only) setTillOnlyLocal(true);
         else if (typeof data.till_only === 'boolean' && !tillOnlyPendingServer()) setTillOnlyLocal(false);
@@ -1439,7 +1487,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           return;
         }
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
           return;
         }
         const status = (err as { status?: number }).status;
@@ -1712,7 +1760,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* grant expires on its own; queued sales are never cleared on logout */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort; clear client session regardless */
     }
@@ -1838,9 +1886,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authReady) return;
     let active = true;
-    async function load() {
+    async function load(force: boolean) {
       try {
-        const meRes = await getMe({ force: true });
+        const meRes = await getMe({ force });
         let unreadCount = 0;
         try {
           const countRes = await api('/notifications/unread-count');
@@ -1861,6 +1909,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             : Boolean(normalizeIndustry(meRes.data?.industry))
         );
         setMultiStore(tenantIsMultiStore(meRes.data));
+        setLockedFeatures(
+          Array.isArray(meRes.data?.package_locked_features) ? meRes.data.package_locked_features : []
+        );
         setRole(meRes.data?.job_role || meRes.data?.role || '');
         setCountDrawerOnSignOut(meRes.data?.count_drawer_on_sign_out !== false);
         setFullName(meRes.data?.full_name || '');
@@ -1876,12 +1927,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (enrollmentRequired(err)) return;
         if (isConfirmedAuthExpiry(err)) {
-          clearSessionAndRedirect();
+          clearSessionAndRedirect('session_expired');
         }
       }
     }
-    load();
-    const id = setInterval(load, 30000);
+    // The sign-in check has only just read the account, so the first pass reuses that answer.
+    load(false);
+    const id = setInterval(() => load(true), 30000);
     return () => {
       active = false;
       clearInterval(id);
@@ -1971,7 +2023,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       setIdleWarn(false);
     } catch (err) {
       if (isConfirmedAuthExpiry(err)) {
-        clearSessionAndRedirect();
+        clearSessionAndRedirect('session_expired');
         return;
       }
       setIdleWarn(false);
@@ -1987,11 +2039,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       /* sign-out still proceeds */
     }
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', errorDialog: false });
     } catch {
       /* revoke best-effort */
     }
-    clearSessionAndRedirect();
+    clearSessionAndRedirect('idle');
   }
 
   // BR-19.3: opening an already-idle session returns to login. Use does not reset that clock.
@@ -2063,6 +2115,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               : Boolean(normalizeIndustry(meRes.data?.industry))
           );
           setMultiStore(tenantIsMultiStore(meRes.data));
+        setLockedFeatures(
+          Array.isArray(meRes.data?.package_locked_features) ? meRes.data.package_locked_features : []
+        );
           setRole(meRes.data?.job_role || meRes.data?.role || '');
           setCountDrawerOnSignOut(meRes.data?.count_drawer_on_sign_out !== false);
           setCompanyName(meRes.data?.company_name || '');
@@ -2084,7 +2139,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const visible = useMemo(() => {
     const items = navItemsForRole(role, permissions, enabledModules, industry, multiStore);
-    if (PLATFORM_ROLES.has(role)) return items;
+    if (PLATFORM_ROLES.has(role) || role === 'field_marketer' || isCrmStaffRole(role)) return items;
     const forIndustry = filterNavForIndustry(items, industry);
     // Opened with a passcode: only the till and Sales until a full sign-in.
     return tillOnly ? forIndustry.filter(([, href]) => isTillOnlyRoute(href)) : forIndustry;
@@ -2097,13 +2152,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const navRedirectTo = useMemo(() => {
     if (!authReady || !role || PLATFORM_ROLES.has(role)) return null;
     const path = pathname || '';
+    if (role === 'field_marketer') return path === '/security' ? null : '/field';
+    if (isCrmStaffRole(role)) return ['/crm', '/notifications', '/security'].includes(path) ? null : '/crm';
     if (kiosk) return path === kiosk.home ? null : kiosk.home;
     if (tillOnly && !isTillOnlyRoute(path)) return tillHome;
     const allowed = navAllowlistForRole(role, permissions);
     return unauthorizedNavRedirect(pathname || '', role, allowed, industry);
   }, [authReady, role, permissions, pathname, industry, kiosk, tillOnly, tillHome]);
   const industryPageBlock = useMemo(() => {
-    if (!role || PLATFORM_ROLES.has(role)) return null;
+    if (!role || PLATFORM_ROLES.has(role) || isCrmStaffRole(role)) return null;
     return industryFeatureBlock(pathname || '/', industry, enabledModules);
   }, [role, pathname, industry, enabledModules]);
 
@@ -2111,6 +2168,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (!navRedirectTo) return;
     router.replace(navRedirectTo);
   }, [navRedirectTo, router]);
+  const pageLocks = isHouseStaff
+    ? []
+    : locksForHref(`${pathname || '/'}${navSearch ? `?${navSearch}` : ''}`, lockedFeatures);
+  const pageLocked = pageLocks.find((lock) => lock.page === 'locked') || null;
+  const canBuyPackage = role === 'company_admin';
   const autoOpenedForPath = useRef('');
   const navStorageSeeded = useRef(false);
 
@@ -2119,7 +2181,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     navStorageSeeded.current = true;
     const path = pathname || '';
     const locKey = `${path}?${navSearch}`;
-    const activeId = isPlatformOwner ? null : activeNavGroupId(navGroups, path, visible, navSearch, navHash);
+    const activeId = isHouseStaff ? null : activeNavGroupId(navGroups, path, visible, navSearch, navHash);
     const accordionIds = new Set(navGroups.filter(usesAccordion).map((g) => g.id));
     const storedOne = storedIds?.filter((id) => accordionIds.has(id)).slice(-1)[0] ?? null;
     const shouldAutoOpen = Boolean(activeId) && autoOpenedForPath.current !== locKey;
@@ -2171,8 +2233,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     : undefined;
 
   // Warm visible route JS as soon as the sidebar is up, then likely desk APIs.
+  // Not on data saver, 2G or 3G: there a screen is loaded when the person reaches for it.
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || onLeanLink()) return;
     try {
       router.prefetch('/dashboard');
     } catch {
@@ -2205,7 +2268,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
-    for (const path of prefetchPathsForHref(href)) void prefetchGet(path);
+    if (locksForHref(href, lockedFeatures).length) return;
+    for (const path of prefetchPathsForHref(href)) void prefetchGet(path, { quiet: true }).catch(() => undefined);
   }
 
   if (!authReady) {
@@ -2217,8 +2281,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <StoreProvider enabled={Boolean(role) && !isPlatformOwner}>
+    <StoreProvider enabled={Boolean(role) && !isPlatformOwner && role !== 'field_marketer' && !isCrmStaffRole(role)}>
       <div className={`shell shell-secure${menuOpen ? ' nav-open' : ''}${navCompact ? ' nav-compact' : ''}${pathname === '/pos' ? ' is-pos' : ''}${pathname === '/restaurant/till' ? ' is-pos is-rtill' : ''}${kiosk ? ' is-kiosk' : ''}${tillOnly ? ' is-till-only' : ''}${isPlatformOwner ? ' is-plat-console' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside
         id="app-sidebar"
         className="side"
@@ -2258,7 +2323,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           aria-label={isPlatformOwner ? 'Platform navigation' : 'Tenant navigation'}
           data-industry={isPlatformOwner ? 'platform' : normalizeIndustry(industry) || ''}
         >
-          {(isPlatformOwner ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
+          {(isPlatformOwner ? platformNavSections(visible) : isHouseStaff ? [{ id: 'platform', label: '', items: visible }] : navGroups).map((group) => {
             const links = group.items.map(([n, h, module]) => {
               const active = isNavActive(pathname || '', h, visible, navSearch, navHash);
               const label =
@@ -2270,6 +2335,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={h}
                   href={h}
+                  prefetch={onLeanLink() ? false : undefined}
                   className={active ? 'active' : undefined}
                   aria-current={active ? 'page' : undefined}
                   title={label}
@@ -2290,6 +2356,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <ItemIcon name={NAV_ITEM_ICON[h] || NAV_ITEM_ICON[hrefParts(h).path] || module} />
                   </span>
                   <span className="nav-label">{label}</span>
+                  {!isHouseStaff && locksForHref(h, lockedFeatures).some((lock) => lock.page !== 'partial') ? (
+                    <span className="nav-lock" role="img" aria-label="Needs a higher package">
+                      <NavLockIcon />
+                    </span>
+                  ) : null}
                 </Link>
               );
             });
@@ -2309,6 +2380,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     <span className="nav-group-title">{group.label}</span>
                   </div>
                   <div className="nav-group-items">{links}</div>
+                </div>
+              );
+            }
+            if (isPlatformOwner) {
+              return (
+                <div key={group.id} className="nav-section">
+                  <p className="nav-section-title">{group.label}</p>
+                  {links}
                 </div>
               );
             }
@@ -2363,6 +2442,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       />
       <div className="side-backdrop" onClick={() => setMenuOpen(false)} aria-hidden />
       <main
+        id="main-content"
+        tabIndex={-1}
         className="main"
         // Retail screens (not the till, which has its own design) get the modern card look.
         data-look={
@@ -2373,7 +2454,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             : undefined
         }
       >
-        {isPlatformOwner ? null : <StaffLocationSharer industry={industry} />}
+        {isHouseStaff ? null : <StaffLocationSharer industry={industry} />}
         <div className="topbar">
           <div className="topbar-left">
             {pathname === '/pos' ? (
@@ -2389,7 +2470,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </>
             ) : null}
           </div>
-          {!isPlatformOwner ? (
+          {!isHouseStaff ? (
             <div className="topbar-context">
               <StoreSwitcher visible={!isHotelIndustry(industry)} />
             </div>
@@ -2429,7 +2510,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <span className="logout-label">Sign in fully</span>
               </button>
             ) : null}
-            {!tillOnly && !kiosk ? <GlobalSearch /> : null}
+            {!tillOnly && !kiosk && !isCrmStaffRole(role) ? <GlobalSearch platform={isPlatformOwner} /> : null}
             <ThemeMenu value={theme} onChange={chooseTheme} />
             {showAlerts && (
               <div className="bell-wrap">
@@ -2517,7 +2598,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
           )}
         </div>
-        {!isPlatformOwner && industryValid === false && (
+        {!isHouseStaff && industryValid === false && (
           <p className="login-error" role="alert">
             This company has no valid industry on file ({industryLabel(industry)}). Industry-specific
             modules stay off until an administrator sets a supported industry on the Company page.
@@ -2541,10 +2622,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <p>{industryPageBlock}</p>
               <Link href={industryHomePath(industry)}>Back to the dashboard</Link>
             </div>
+          ) : pageLocked ? (
+            <PackageLockedPage lock={pageLocked} canBuy={canBuyPackage} home={industryHomePath(industry)} />
           ) : (
-            children
+            <>
+              {pageLocks.map((lock) => (
+                <PackageBanner key={lock.key} lock={lock} canBuy={canBuyPackage} />
+              ))}
+              {children}
+            </>
           )}
         </div>
+        <PackageUpgradeDialog canBuy={canBuyPackage} />
       </main>
       {idleWarn ? (
         <div className="idle-warn" role="alertdialog" aria-labelledby="idle-warn-title" aria-describedby="idle-warn-body">

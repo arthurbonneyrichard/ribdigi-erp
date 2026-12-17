@@ -26,6 +26,8 @@ SKIP_PREFIXES = (
     "/api/v1/audit-logs",
     # The till checks in every minute; logging each check-in buried real activity.
     "/api/v1/pos/devices/heartbeat",
+    # Shared positions arrive every half minute and must not be copied into the audit log.
+    "/api/v1/field/pings",
     "/docs",
     "/redoc",
     "/openapi.json",
@@ -39,6 +41,7 @@ _SEGMENT_MODULE = {
     "tenants": "company",
     "settings": "company",
     "me": "security",
+    "field": "field_marketing",
     "products": "inventory",
     "inventory": "inventory",
     "warehouses": "stores",
@@ -136,6 +139,9 @@ class AuditMutationMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/v1/"):
             return
         if any(path.startswith(p) for p in SKIP_PREFIXES):
+            return
+        # Devices reporting a failure is not business activity.
+        if path == "/api/v1/error-reports":
             return
         # Only successful / completed writes (exclude client/auth failures).
         if response.status_code < 200 or response.status_code >= 400:

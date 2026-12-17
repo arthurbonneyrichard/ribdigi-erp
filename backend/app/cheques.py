@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.accounting import (
     ensure_default_accounts,
     is_cheque_method,
@@ -183,6 +184,7 @@ async def deposit_cheque(
     cheque_id: str,
 ) -> m.Cheque:
     """Move received cheque from Cheques Receivable (1020) to Bank (1010)."""
+    await lock_row(db, m.Cheque, cheque_id, tenant_id)
     cheque = await get_cheque(db, tenant_id, cheque_id)
     if cheque.direction != RECEIVED:
         raise HTTPException(status_code=409, detail="Only received cheques can be deposited")
@@ -218,6 +220,7 @@ async def clear_cheque(
     cheque_id: str,
 ) -> m.Cheque:
     """Mark cleared. Issued pending cheques also post Bank out of Cheques Payable."""
+    await lock_row(db, m.Cheque, cheque_id, tenant_id)
     cheque = await get_cheque(db, tenant_id, cheque_id)
     amount = money_json(cheque.amount)
     await ensure_default_accounts(db, tenant_id)
@@ -368,6 +371,7 @@ async def bounce_cheque(
     reason: str | None = None,
 ) -> m.Cheque:
     """Dishonour cheque: reverse GL to AR/AP and restore document balances."""
+    await lock_row(db, m.Cheque, cheque_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="bounce reason")
     cheque = await get_cheque(db, tenant_id, cheque_id)
     if cheque.status in {BOUNCED, CANCELLED}:
@@ -519,6 +523,7 @@ async def cancel_cheque(
     reason: str | None = None,
 ) -> m.Cheque:
     """Cancel an issued pending cheque (stop payment) before bank clearing."""
+    await lock_row(db, m.Cheque, cheque_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     cheque = await get_cheque(db, tenant_id, cheque_id)
     if cheque.direction != ISSUED:

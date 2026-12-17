@@ -16,6 +16,15 @@ from app.sms_settings import SmsConfig, resolve_sms_config
 logger = logging.getLogger(__name__)
 
 _DEV_OUTBOX: list[dict[str, Any]] = []
+_DEV_OUTBOX_LIMIT = 200
+
+
+def _remember(record: dict[str, Any]) -> None:
+    """Development and tests can read what was sent. Production keeps nothing: bodies hold links."""
+    if (settings.APP_ENV or "").strip().lower() == "production":
+        return
+    _DEV_OUTBOX.append(record)
+    del _DEV_OUTBOX[:-_DEV_OUTBOX_LIMIT]
 
 
 @dataclass
@@ -100,7 +109,7 @@ async def send_sms(
     record = {"to": phone, "body": text, "mode": mode}
 
     if mode == "console":
-        _DEV_OUTBOX.append(record)
+        _remember(record)
         logger.info("SMS console to=%s body=%s", phone, text[:80])
         return SmsResult(sent=True, mode="console", recipients=recipients)
 
@@ -125,15 +134,15 @@ async def send_sms(
             )
         if response.status_code >= 400:
             detail = response.text[:500]
-            _DEV_OUTBOX.append({**record, "delivered": False, "error": detail})
+            _remember({**record, "delivered": False, "error": detail})
             return SmsResult(sent=False, mode="twilio", recipients=recipients, error=detail)
         payload = response.json()
         message_sid = payload.get("sid")
-        _DEV_OUTBOX.append({**record, "delivered": True, "sid": message_sid})
+        _remember({**record, "delivered": True, "sid": message_sid})
         return SmsResult(sent=True, mode="twilio", sid=message_sid, recipients=recipients)
     except Exception as exc:
         logger.exception("Twilio SMS send failed")
-        _DEV_OUTBOX.append({**record, "delivered": False, "error": str(exc)})
+        _remember({**record, "delivered": False, "error": str(exc)})
         return SmsResult(sent=False, mode="twilio", recipients=recipients, error=str(exc)[:500])
 
 
@@ -180,7 +189,7 @@ async def send_whatsapp(
     text = (body or "").strip()[:1500]
     record = {"to": f"whatsapp:{phone}", "body": text, "mode": mode, "channel": "whatsapp"}
     if mode == "console":
-        _DEV_OUTBOX.append(record)
+        _remember(record)
         logger.info("WhatsApp console to=%s body=%s", phone, text[:80])
         return SmsResult(sent=True, mode="console", recipients=[phone])
 
@@ -201,12 +210,12 @@ async def send_whatsapp(
             response = await client.post(url, data=data, auth=(sid, token))
         if response.status_code >= 400:
             detail = response.text[:500]
-            _DEV_OUTBOX.append({**record, "delivered": False, "error": detail})
+            _remember({**record, "delivered": False, "error": detail})
             return SmsResult(sent=False, mode="twilio", recipients=[phone], error=detail)
         message_sid = response.json().get("sid")
-        _DEV_OUTBOX.append({**record, "delivered": True, "sid": message_sid})
+        _remember({**record, "delivered": True, "sid": message_sid})
         return SmsResult(sent=True, mode="twilio", sid=message_sid, recipients=[phone])
     except Exception as exc:  # noqa: BLE001
         logger.exception("Twilio WhatsApp send failed")
-        _DEV_OUTBOX.append({**record, "delivered": False, "error": str(exc)})
+        _remember({**record, "delivered": False, "error": str(exc)})
         return SmsResult(sent=False, mode="twilio", recipients=[phone], error=str(exc)[:500])

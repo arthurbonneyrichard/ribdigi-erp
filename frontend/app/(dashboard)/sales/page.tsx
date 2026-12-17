@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import PartyImportPanel from '../../../components/PartyImportPanel';
 import FormModal from '../../../components/FormModal';
+import { raiseNotice } from '../../../lib/errorAlerts';
 import DispatchDetailsModal from '../../../components/DispatchDetailsModal';
 import ProofOfDeliveryModal from '../../../components/ProofOfDeliveryModal';
 import SavedFilters from '../../../components/SavedFilters';
@@ -105,11 +107,25 @@ async function previewInvoicePdf(invoiceId: string, template: 'a4' | 'thermal', 
   await openDocumentPrint(`/sales/invoices/${invoiceId}/print?${qs}`);
 }
 
+// Must match the API default for GET /sales/invoices (backend `limit` default).
+const INVOICE_PAGE = 2000;
+
 export default function Page() {
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>('invoices');
+  // On a phone the tabs are one swipeable row: bring the open one into sight.
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>('.sales-tabrow > .is-on');
+    const row = on?.parentElement;
+    if (on && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+    }
+  }, [tab]);
   const [madeSales, setMadeSales] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
+  // The API returns the newest INVOICE_PAGE rows; a full page means older ones may exist.
+  const [moreInvoices, setMoreInvoices] = useState(false);
+  const [loadingOlderInvoices, setLoadingOlderInvoices] = useState(false);
   const [invoiceManageFilter, setInvoiceManageFilter] = useState<
     'all' | 'draft' | 'posted' | 'sent' | 'partial' | 'paid' | 'overdue' | 'cancelled'
   >('all');
@@ -266,6 +282,24 @@ export default function Page() {
 
   const paintGet = useMemo(() => createPaintGet(), []);
 
+  async function loadOlderInvoices() {
+    if (loadingOlderInvoices) return;
+    setLoadingOlderInvoices(true);
+    try {
+      const r = await api('/sales/invoices?offset=' + invoices.length);
+      const older: any[] = r.data || [];
+      setInvoices((prev) => {
+        const seen = new Set(prev.map((i) => i.id));
+        return [...prev, ...older.filter((i) => !seen.has(i.id))];
+      });
+      setMoreInvoices(older.length >= INVOICE_PAGE);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load older invoices');
+    } finally {
+      setLoadingOlderInvoices(false);
+    }
+  }
+
   async function refresh() {
     const get = paintGet.get;
     const peekInv = peekPrefetch('/sales/invoices');
@@ -293,6 +327,7 @@ export default function Page() {
     paintGet.done();
     setMadeSales(madeRes.data || []);
     setInvoices(invRes.data || []);
+    setMoreInvoices((invRes.data || []).length >= INVOICE_PAGE);
     setCustomers(custRes.data || []);
     setProducts(prodRes.data || []);
     setUnits((unitRes.data || []).filter((u: any) => u.is_active !== false));
@@ -1153,7 +1188,8 @@ export default function Page() {
     const paper = invoicePaper;
     const fail = (err: { message?: string }) => {
       const text = err?.message || 'Print failed';
-      if (variant === 'drawer') alert(text);
+      // A failed request has already popped up; only a local print failure needs its own.
+      if (variant === 'drawer' && text === 'Print failed') raiseNotice({ key: `print:${text}`, severity: 'error', title: 'PRINTING FAILED', message: text, advice: 'Check the printer, then try again.', repeatable: true });
       else setError(text);
     };
     const task =
@@ -1173,7 +1209,8 @@ export default function Page() {
     const paper = invoicePaper;
     const fail = (err: { message?: string }) => {
       const text = err?.message || 'Print failed';
-      if (variant === 'drawer') alert(text);
+      // A failed request has already popped up; only a local print failure needs its own.
+      if (variant === 'drawer' && text === 'Print failed') raiseNotice({ key: `print:${text}`, severity: 'error', title: 'PRINTING FAILED', message: text, advice: 'Check the printer, then try again.', repeatable: true });
       else setError(text);
     };
     previewInvoicePdf(invoiceId, paper === 'a4' ? 'a4' : 'thermal', paper === '58mm' ? '58mm' : '80mm').catch(fail);
@@ -1403,6 +1440,7 @@ export default function Page() {
       </PageHeader>
 
       <nav className="sales-toolbar sales-ui-nav" aria-label="Sales workflow">
+        <div className="sales-tabrow">
         {(
           (hotelOps
             ? [
@@ -1443,6 +1481,7 @@ export default function Page() {
             {label}
           </button>
         ))}
+        </div>
         <input
           className="sales-search"
           value={listSearch}
@@ -2098,6 +2137,7 @@ export default function Page() {
 
       {tab === 'customers' && (
         <>
+          <PartyImportPanel kind="customer" onChanged={() => void refresh()} />
           <div className="sales-ui-actions">
             <button
               type="button"
@@ -2988,6 +3028,20 @@ export default function Page() {
           </tbody>
         </table>
         </div>
+        {moreInvoices ? (
+          <p style={{ marginTop: 12 }}>
+            <span className="muted">Showing the newest {invoices.length} invoices. </span>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={loadingOlderInvoices}
+              onClick={() => void loadOlderInvoices()}
+              aria-label="Load older sales invoices"
+            >
+              {loadingOlderInvoices ? 'Loading…' : 'Load older invoices'}
+            </button>
+          </p>
+        ) : null}
         </>
       )}
 

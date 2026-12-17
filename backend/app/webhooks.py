@@ -517,7 +517,11 @@ async def process_due_retries(
     delivered = 0
     failed = 0
     still_pending = 0
+    from app import entitlements
+
     for row in rows:
+        if not await entitlements.allowed_for(db, row.tenant_id, "api_access"):
+            continue
         updated = await retry_delivery(db, row, transport=transport)
         retried += 1
         if updated.status == STATUS_DELIVERED:
@@ -544,6 +548,10 @@ async def emit_event(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[m.WebhookDelivery]:
     """Fan-out event to active matching webhook endpoints."""
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "api_access"):
+        return []
     if event not in VALID_EVENTS:
         return []
     rows = (

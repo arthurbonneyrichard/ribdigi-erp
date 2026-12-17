@@ -65,6 +65,14 @@ async def assert_sku_available(
         raise HTTPException(status_code=409, detail="SKU already in use")
 
 
+# Services quoted from the Ribdigi House CRM. They carry no stock, so they are never low or out of it.
+SERVICE_CATEGORY, SERVICE_SKU_PREFIX = "CRM services", "SVC"
+
+
+def is_service_item(product) -> bool:
+    return product.category == SERVICE_CATEGORY and str(product.sku or "").startswith(f"{SERVICE_SKU_PREFIX}-")
+
+
 async def allocate_sku(db: AsyncSession, tenant_id: str, *, prefix: str = "SKU") -> str:
     """Allocate a unique tenant SKU: PREFIX-YYYY-NNNN."""
     year = datetime.utcnow().year
@@ -238,7 +246,7 @@ async def list_variants(
     q_clean = (q or "").strip()
     if q_clean:
         extra_parts.append(
-            "(name ILIKE :q OR sku ILIKE :q OR COALESCE(barcode, '') ILIKE :q)"
+            "(name ILIKE :q OR sku ILIKE :q OR barcode ILIKE :q)"
         )
         params["q"] = f"%{q_clean}%"
     extra = " AND ".join(extra_parts)
@@ -719,7 +727,8 @@ async def stock_out_with_batch(
                     m.ProductBatch.tenant_id == tenant_id,
                     m.ProductBatch.product_id == product.id,
                 )
-                .with_for_update()
+                .with_for_update(of=m.ProductBatch)
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if not batch:
@@ -760,7 +769,8 @@ async def stock_out_with_batch(
                 m.ProductBatch.expiry_date.asc().nulls_last(),
                 m.ProductBatch.created_at.asc(),
             )
-            .with_for_update()
+            .with_for_update(of=m.ProductBatch)
+            .execution_options(populate_existing=True)
         )
         if variant:
             stmt = stmt.where(m.ProductBatch.variant_id == variant.id)

@@ -7,12 +7,12 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'One System. Total Business Control. A Ribdigi House Product.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#003D1F',
-    theme_color: '#4AB012',
+    background_color: '#0B0C0B',
+    theme_color: '#0B0C0B',
     icons: [
       {
         src: '/icon.png',
-        sizes: '192x192',
+        sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
@@ -24,7 +24,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
       {
         src: '/favicon.png',
-        sizes: '192x192',
+        sizes: '512x512',
         type: 'image/png',
         purpose: 'maskable',
       },

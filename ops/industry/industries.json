@@ -1,0 +1,71 @@
+{
+  "_about": "Which files belong to one business type. Anything not listed here is SHARED and counts as a change to every industry. See docs/INDUSTRY_ARCHITECTURE_AND_RELEASES.md.",
+  "industries": {
+    "retail": {
+      "paths": [
+        "backend/app/retail_*.py",
+        "backend/tests/test_retail_*.py",
+        "backend/tests/test_pos_*.py",
+        "frontend/app/(dashboard)/ecommerce/**",
+        "frontend/app/(dashboard)/gift-cards/**"
+      ],
+      "tests": ["test_retail_*.py", "test_pos_*.py", "test_cashier_pos_only.py", "test_offline_pos_*.py", "test_ecommerce_r1.py", "test_storefront_design.py"]
+    },
+    "wholesale": {
+      "paths": ["backend/app/wholesale_*.py", "backend/tests/test_wholesale_*.py"],
+      "tests": ["test_wholesale_*.py", "test_trade_channels.py", "test_retail_pos_arithmetic_fixture.py"]
+    },
+    "pharmacy": {
+      "paths": ["backend/app/pharmacy*.py", "backend/tests/test_pharmacy_*.py", "frontend/app/(dashboard)/pharmacy/**"],
+      "tests": ["test_pharmacy_*.py"]
+    },
+    "restaurant": {
+      "paths": [
+        "backend/app/restaurant*.py",
+        "backend/tests/test_restaurant_*.py",
+        "frontend/app/(dashboard)/restaurant/**",
+        "frontend/app/menu/**",
+        "frontend/app/order/**",
+        "frontend/app/book/**",
+        "frontend/components/restaurant-site/**",
+        "frontend/lib/restaurant*.ts"
+      ],
+      "tests": ["test_restaurant_*.py"]
+    },
+    "hotel": {
+      "paths": [
+        "backend/app/hotel*.py",
+        "backend/tests/test_hotel_*.py",
+        "frontend/app/(dashboard)/hotel/**",
+        "frontend/app/stay/**",
+        "frontend/lib/hotel*.ts"
+      ],
+      "tests": ["test_hotel_*.py"]
+    },
+    "bakery": {
+      "paths": ["backend/app/bakery*.py", "backend/tests/test_bakery_*.py", "frontend/app/(dashboard)/bakery/**", "frontend/lib/bakery*.ts"],
+      "tests": ["test_bakery_*.py"]
+    },
+    "fmcg": {
+      "paths": ["backend/app/fmcg*.py", "backend/tests/test_fmcg_*.py", "frontend/app/(dashboard)/fmcg/**", "frontend/lib/fmcg*.ts"],
+      "tests": ["test_fmcg_*.py", "test_*_fmcg_*.py"]
+    },
+    "gym": {
+      "paths": ["backend/app/gym*.py", "backend/tests/test_gym_*.py", "frontend/app/(dashboard)/gym/**", "frontend/lib/gym*.ts"],
+      "tests": ["test_gym_*.py"]
+    },
+    "hrm": {
+      "paths": ["backend/app/hrm*.py", "backend/tests/test_hrm_*.py", "frontend/app/(dashboard)/hrm/**", "frontend/lib/hrm*.ts"],
+      "tests": ["test_hrm_*.py"]
+    }
+  },
+  "shared_tests": [
+    "test_industry_isolation_guard.py",
+    "test_industry_module_gate_r1.py",
+    "test_industry_tenant_modules.py",
+    "test_tenant_isolation.py",
+    "test_tenant_isolation_matrix.py",
+    "test_ledger_reconciliation_a2.py",
+    "test_backup_restore_isolation_r1.py"
+  ]
+}

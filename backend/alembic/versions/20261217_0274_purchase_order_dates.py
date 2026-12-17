@@ -1,7 +1,7 @@
 """When a purchase order was sent, and when delivery is expected.
 
-Revision ID: 20261204_0270
-Revises: 20261203_0252
+Revision ID: 20261217_0274
+Revises: 20261206_0255
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261204_0270"
-down_revision = "20261203_0252"
+revision = "20261217_0274"
+down_revision = "20261206_0255"
 branch_labels = None
 depends_on = None
 

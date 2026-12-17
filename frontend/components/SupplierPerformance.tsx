@@ -66,7 +66,8 @@ export default function SupplierPerformance({
     if (storeId) query.set('store_id', storeId);
     if (warehouseId) query.set('warehouse_id', warehouseId);
     const suffix = query.toString();
-    api(`/purchasing/supplier-performance${suffix ? `?${suffix}` : ''}`)
+    // This panel shows its own message and stays hidden without access, so no pop-up.
+    api(`/purchasing/supplier-performance${suffix ? `?${suffix}` : ''}`, { errorDialog: false })
       .then((r) => {
         if (!live) return;
         setData(r.data);

@@ -18,6 +18,7 @@ from app import restaurant_tips
 from app import restaurant_report as report_svc
 from app import restaurant_till as till_svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.honesty import money_json
 from app.schemas import AddressValue, E164PhoneValue, IsoDateQueryValue, NonNegativeMoneyValue, PositiveMoneyValue, PartyNameValue, PositiveQtyValue, StockOutNotesValue, UuidIdValue, WebsiteHostnameValue
 from app.security import current_claims, require_permission
@@ -1373,6 +1374,7 @@ async def restaurant_void(
 
 
 @router.post("/orders/{order_id}/refund")
+@idempotent("restaurant:/orders/{id}/refund")
 async def restaurant_refund(
     order_id: str,
     claims=Depends(require_permission("restaurant", "write")),
@@ -1956,7 +1958,7 @@ async def restaurant_update_booking(
 
 
 class SeatBookingBody(BaseModel):
-    """Name the table when the party is seated. This does not open an order."""
+    """Name the table when the party is seated. Food ordered ahead is put on a bill for that table."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1976,9 +1978,19 @@ async def restaurant_seat_booking(
         booking_id,
         "seated",
         table_id=payload.table_id if payload else None,
+        user_id=claims.get("sub"),
     )
     await db.commit()
-    return _env(restaurant_svc.serialize_booking(row), "Guest seated")
+    message = "Guest seated"
+    bill = getattr(row, "opened_bill", None)
+    if bill:
+        message += f". Bill {bill} opened with the food ordered ahead: check it and press Send"
+    if not row.table_id and restaurant_svc.PRE_RE.search(row.notes or ""):
+        message += ". No table picked, so the food ordered ahead is not on a bill yet: add it on the till"
+    missing = getattr(row, "not_added", None)
+    if missing:
+        message += f". Not on the bill (sold out or off the menu): {', '.join(missing)}"
+    return _env(restaurant_svc.serialize_booking(row), message)
 
 
 class FinishBookingBody(BaseModel):
@@ -2098,7 +2110,7 @@ class FloorPlaceBody(BaseModel):
 class FloorPlacesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=40)
+    places: list[FloorPlaceBody] = Field(default_factory=list, max_length=200)
 
 
 @router.get("/floor-places")
@@ -2106,7 +2118,7 @@ async def restaurant_floor_places(
     claims=Depends(require_permission("restaurant", "read")),
     db: AsyncSession = Depends(get_db),
 ):
-    return _env(await restaurant_svc.list_floor_places(db, claims["tenant_id"]))
+    return _env(await restaurant_svc.list_floor_places(db, claims["tenant_id"], claims["sub"]))
 
 
 @router.put("/floor-places")
@@ -2115,7 +2127,7 @@ async def restaurant_save_floor_places(
     claims=Depends(require_permission("restaurant", "write")),
     db: AsyncSession = Depends(get_db),
 ):
-    body = await restaurant_svc.replace_floor_places(db, claims["tenant_id"], payload.places)
+    body = await restaurant_svc.replace_floor_places(db, claims["tenant_id"], payload.places, claims["sub"])
     await db.commit()
     return _env(body, "Floor saved")
 
@@ -2423,7 +2435,7 @@ async def public_restaurant_site_feedback(
     from app import restaurant_extras as extras
     from app import restaurant_site as site_svc
 
-    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug)
+    tenant, _booking, _ordering = await site_svc._site_tenant(db, slug, selling=False)
     await extras.site_feedback(db, tenant.id, order_id, rating=payload.rating, comment=payload.comment)
     await db.commit()
     return _env(await site_svc.track_order(db, slug, order_id), "Thank you for your feedback")

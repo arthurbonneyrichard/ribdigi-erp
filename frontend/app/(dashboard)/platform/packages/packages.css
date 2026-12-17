@@ -1,0 +1,97 @@
+.pkg-admin .plat-panel {
+  margin-bottom: 16px;
+}
+.pkg-admin .plat-panel > p,
+.pkg-admin .pkg-add {
+  padding: 0 16px;
+}
+.pkg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 8px;
+}
+.pkg-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pkg-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pkg-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  padding-bottom: 16px;
+}
+.pkg-add label,
+.pkg-industry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pkg-grid {
+  width: 100%;
+}
+.pkg-grid tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+.pkg-grid td,
+.pkg-grid thead th + th {
+  text-align: center;
+}
+.pkg-tick {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 36px;
+}
+.pkg-tick input {
+  width: 20px;
+  height: 20px;
+}
+.pkg-changed {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .pkg-grid thead {
+    display: none;
+  }
+  .pkg-grid tr,
+  .pkg-grid tbody th,
+  .pkg-grid td {
+    display: block;
+  }
+  .pkg-grid tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .pkg-grid td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+  }
+  .pkg-grid td::before {
+    content: attr(data-label);
+  }
+}
+.pkg-grid th,
+.pkg-grid td {
+  vertical-align: middle;
+  padding: 8px 16px;
+}
+.pkg-grid thead th:first-child {
+  text-align: left;
+}

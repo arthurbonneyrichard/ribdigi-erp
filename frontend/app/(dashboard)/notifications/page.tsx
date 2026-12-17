@@ -8,6 +8,7 @@ import { isHotelIndustry } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { formatNoticeTime, notifyCategoryLabel } from '../../../lib/notifyText';
 import './notify-ui.css';
+import { ApprovalQueue } from '../../../components/Approvals';
 
 type Note = {
   id: string;
@@ -51,6 +52,7 @@ const PLATFORM_CATEGORY_CHIPS: { id: string; label: string }[] = [
   { id: 'staff_account', label: 'Staff accounts' },
   { id: 'admin_password_reset', label: 'Password resets' },
   { id: 'server_health', label: 'Server health' },
+  { id: 'field_marketing', label: 'Field marketing' },
   { id: 'platform', label: 'Platform actions' },
   { id: 'security', label: 'Security' },
 ];
@@ -236,7 +238,9 @@ export default function Page() {
       <PageHeader
         title="Alerts"
         subtitle={
-          hotelOps
+          platformAudience
+            ? 'Notices about Ribdigi itself. Mark one read when you have dealt with it.'
+            : hotelOps
             ? 'Alerts for this hotel: low supplies, payments due, and approvals. Mark one read when you have dealt with it.'
             : restaurantOps
               ? 'Alerts for this restaurant: low ingredients, the restaurant till, and approvals. Mark one read when you have dealt with it.'
@@ -252,6 +256,7 @@ export default function Page() {
       ) : null}
       {error && <p className="notify-ui-alert" role="alert">{error}</p>}
       {message && <p className="notify-ui-ok" role="status">{message}</p>}
+      {!platformAudience ? <ApprovalQueue /> : null}
 
       <div className="notify-ui-actions">
         <div className="notify-ui-seg" role="group" aria-label="Show">

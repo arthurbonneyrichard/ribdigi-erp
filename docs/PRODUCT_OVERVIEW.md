@@ -24,7 +24,7 @@
 
 ## Executive Summary
 
-RIBDIGI BUSINESS ERP is a cloud-native, multi-tenant Enterprise Resource Planning (ERP) platform delivered as a Software-as-a-Service (SaaS) solution. Designed specifically for small-to-medium enterprises (SMEs) across retail, food service, pharmaceutical, and manufacturing sectors, RIBDIGI unifies inventory, sales, purchasing, accounting, point-of-sale (POS), and AI-powered business intelligence into a single, scalable platform.
+RIBDIGI BUSINESS ERP is a cloud-native, multi-tenant Gold Resource Planning (ERP) platform delivered as a Software-as-a-Service (SaaS) solution. Designed specifically for small-to-medium enterprises (SMEs) across retail, food service, pharmaceutical, and manufacturing sectors, RIBDIGI unifies inventory, sales, purchasing, accounting, point-of-sale (POS), and AI-powered business intelligence into a single, scalable platform.
 
 Unlike legacy ERP systems that require heavy upfront investment, complex on-premise infrastructure, and months of implementation, RIBDIGI offers rapid deployment, affordable subscription pricing, and an intuitive modern interface — all backed by enterprise-grade security and data isolation.
 
@@ -151,54 +151,34 @@ Embedded AI assistant provides:
 ### Mobile-First Accessibility
 Native mobile apps (Flutter/React Native) let owners and managers monitor operations, approve expenses, and track sales from anywhere.
 
-### Enterprise Security
+### Gold Security
 Multi-tenant data isolation, role-based access control, audit logs, encrypted backups, and compliance-ready reporting — typically only found in enterprise software.
 
 ---
 
 ## Product Editions
 
-### Starter Edition
-**For:** Single-store businesses, solopreneurs, micro-enterprises
+### Bronze, Silver and Gold (updated 6 Dec 2026)
+Every package is for **one store**. What differs is which features are included, and the list depends on the business type. The platform owner can change it at any time from **Platform > Packages**, so treat the table as the starting point, not a fixed promise. A feature a package does not include is still visible in the menu with a lock; opening it explains which package has it and lets the company ask to upgrade. Records made earlier are never deleted.
 
-| Feature | Inclusion |
-|---------|-----------|
-| Multi-Tenant | ✅ Single tenant |
-| Users | Up to 3 users |
-| Stores | 1 store |
-| Warehouses | 1 warehouse |
-| Modules | Inventory, Sales, POS, Basic Accounting, Expenses |
-| AI Features | AI Chat Assistant, Basic Dashboard Insights |
-| Support | Email support |
-| Price | $29/month |
+Every package includes: sales, point of sale, inventory, purchasing, tax, expenses, basic accounting and reports, customers and suppliers, users and roles, notifications, manual backup and restore.
 
-### Professional Edition
-**For:** Growing businesses with multiple locations
+| Business type (retail shown) | Bronze adds | Silver adds | Gold adds |
+|---|---|---|---|
+| Features | The basics above | Credit ageing and limits, audit trail, gift cards and loyalty, coupons and promotions, barcode labels, extra warehouses, price tiers, layaway, serial numbers, Mobile Money prompts, CRM, detailed reports with Excel/PDF export, scheduled reports and backups, bank reconciliation, custom roles, purchase approvals, payroll | Online store, AI assistant and insights, warehouse bins, cost centres, automation rules, API keys and webhooks, advanced HR |
 
-| Feature | Inclusion |
-|---------|-----------|
-| Multi-Tenant | ✅ Single tenant |
-| Users | Up to 15 users |
-| Stores | Up to 3 stores |
-| Warehouses | Up to 2 warehouses |
-| Modules | All core modules + Multi-Store, Credit Management, Tax Reports |
-| AI Features | All Starter AI + Smart Inventory, Sales Analysis, Expense Analysis |
-| Support | Priority email + chat |
-| Price | $79/month |
+Restaurants differ: the website, online ordering and booking, and digital menu and display boards are Gold; delivery zones, gift cards, coupons and alerts start at Silver.
 
-### Enterprise Edition
-**For:** Multi-location chains, wholesalers, manufacturers
+Monthly prices in GHS (yearly = 10 months; USD prices are set separately by the owner):
 
-| Feature | Inclusion |
-|---------|-----------|
-| Multi-Tenant | ✅ Single tenant |
-| Users | Unlimited |
-| Stores | Unlimited |
-| Warehouses | Unlimited |
-| Modules | All modules + Advanced Manufacturing, Custom Workflows |
-| AI Features | All AI capabilities + AI Document Assistant, AI Security Monitor, Custom ML Models |
-| Support | Dedicated account manager, 24/7 phone + chat |
-| Price | $199/month |
+| Business type | Bronze | Silver | Gold |
+|---|---|---|---|
+| Retail, wholesale, pharmacy | 149 | 189 | 229 |
+| Restaurant, hotel | 179 | 199 | 239 |
+| FMCG | 199 | 239 | 279 |
+| Bakery, gym, HRM | 99 | 129 | 159 |
+
+A company that already subscribed keeps the amount it agreed to. New companies start with a 14-day free trial that includes the Gold set.
 
 ### White-Label / Reseller Edition
 **For:** ERP resellers, franchise networks, large distributors
@@ -218,12 +198,12 @@ Multi-tenant data isolation, role-based access control, audit logs, encrypted ba
 
 #### 1. Subscription Revenue (Primary)
 - Monthly/annual SaaS subscriptions across four editions
-- Annual billing offers 20% discount
+- Yearly billing is 10 months' price for 12
 - Auto-renewal with upgrade/downgrade flexibility
 
 #### 2. Implementation & Onboarding
 - One-time fee for data migration from legacy systems (Excel, Tally, QuickBooks)
-- On-site training packages for Enterprise customers
+- On-site training packages for Gold customers
 - Custom workflow configuration
 
 #### 3. Add-On Services
@@ -249,7 +229,7 @@ Multi-tenant data isolation, role-based access control, audit logs, encrypted ba
 | **Industry Partnerships** | Pharmacy associations, retail federations, restaurant guilds |
 | **Referral Program** | 1 free month for every successful referral |
 | **Freemium Trial** | 14-day full-feature trial, no credit card required |
-| **Direct Sales** | Inside sales team for Enterprise and White-Label |
+| **Direct Sales** | Inside sales team for Gold and White-Label |
 | **Marketplace Presence** | Listing on SaaS marketplaces, app stores |
 
 ### Unit Economics (Target)
@@ -277,7 +257,7 @@ Multi-tenant data isolation, role-based access control, audit logs, encrypted ba
 | **Zoho Books/Inventory** | Affordable, good integrations | Fragmented (separate apps), limited POS | Single unified platform, embedded AI |
 | **Square POS** | Excellent POS, easy setup | No manufacturing, weak accounting, limited multi-store | Full ERP + POS + Manufacturing + AI |
 | **Odoo** | Open-source, modular | Requires technical expertise, inconsistent UX | SaaS simplicity, guided setup, managed hosting |
-| **Local/Regional ERPs** | Cheap, local language support | Poor security, no multi-tenancy, no mobile | Enterprise security, mobile-native, AI |
+| **Local/Regional ERPs** | Cheap, local language support | Poor security, no multi-tenancy, no mobile | Gold security, mobile-native, AI |
 
 ### Positioning Statement
 
@@ -306,7 +286,7 @@ Native mobile apps for owners on the move. Approve purchases, check sales, monit
 Audit logs, encrypted backups, RBAC, and data isolation are built-in, not premium add-ons. Compliance-ready for tax and regulatory reporting.
 
 ### 7. Affordable Scalability
-Start at $29/month. Upgrade as you grow. No per-user pricing traps. Transparent pricing with no hidden fees.
+Start from GHS 99/month. Upgrade as you grow. No per-user pricing traps. Transparent pricing with no hidden fees.
 
 ---
 

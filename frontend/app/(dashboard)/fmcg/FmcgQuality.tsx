@@ -97,7 +97,7 @@ export default function FmcgQuality({ tab }: { tab: string }) {
   /** Send now; if the network is down, keep it on this device to send later. Server refusals still show as errors. */
   async function sendOrQueue(kind: OfflineKind, path: string, body: Record<string, any>, label: string, extra: Record<string, any> = {}) {
     try {
-      await api(path, { method: 'POST', body: JSON.stringify(body) });
+      await api(path, { method: 'POST', body: JSON.stringify(body), errorDialog: tenant ? 'queues-offline' : undefined });
     } catch (err) {
       if (!tenant || !looksOffline(err)) throw err;
       await enqueue(tenant, kind, { ...extra, ...body }, label);

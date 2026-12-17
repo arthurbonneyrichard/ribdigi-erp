@@ -50,11 +50,12 @@ async def _booking_link(db: AsyncSession, tenant_id: str) -> m.RestaurantBooking
     ).scalar_one_or_none()
 
 
-async def _site_tenant(db: AsyncSession, slug: str) -> tuple[m.Tenant, bool, bool]:
+async def _site_tenant(db: AsyncSession, slug: str, *, selling: bool = True) -> tuple[m.Tenant, bool, bool]:
     tenant = await rs._restaurant_tenant(db, slug=slug)
-    from app import restaurant_plan
+    from app import entitlements
 
-    if not restaurant_plan.site_allowed(tenant):
+    # An order already placed can still be followed and rated after the package changes.
+    if selling and not await entitlements.allowed_for(db, tenant, "restaurant_website"):
         raise HTTPException(status_code=404, detail="This restaurant is not taking orders or bookings online")
     booking_open = await _booking_link(db, tenant.id) is not None
     ordering_open = rs._online_orders_open(tenant)
@@ -288,8 +289,9 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
     if not booking_open:
         raise HTTPException(status_code=404, detail="Restaurant booking is not open")
     note = optional_honest_narrative(payload.notes, label="booking note", max_length=300)
+    picked = []
     if payload.pre_order:
-        # Dishes to have ready: kept on the booking for staff, rung on the till when the party sits.
+        # Dishes to have ready: kept on the booking, and put on a bill when staff seat the party.
         picked = await _public_lines(db, tenant, payload.pre_order)
         words = ", ".join(f"{int(qty) if qty == int(qty) else qty}× {product.name}" for product, qty in picked)
         pre = f"Pre-order: {words}"
@@ -304,19 +306,28 @@ async def create_site_booking(db: AsyncSession, slug: str, payload) -> m.Restaur
         party_size=payload.party_size,
         booked_for=payload.booked_for,
         notes=note,
+        pre_order=[(product.id, qty) for product, qty in picked],
     )
 
 
 async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
-    tenant, _booking, _ordering = await _site_tenant(db, slug)
+    tenant, _booking, _ordering = await _site_tenant(db, slug, selling=False)
     order = await db.get(m.RestaurantOrder, order_id)
     if order is None or order.tenant_id != tenant.id or not rs.channel_for_order(order.notes):
         raise HTTPException(status_code=404, detail="Order not found")
     from app import restaurant_extras as extras
 
+    asked = order
+    # A bill that staff merged into another is followed on the joined bill.
+    for _ in range(10):
+        joined = rs.MERGED_RE.search(order.notes or "") if order.status == "cancelled" else None
+        target = await db.get(m.RestaurantOrder, joined.group(1)) if joined else None
+        if target is None or target.tenant_id != tenant.id:
+            break
+        order = target
     presented = (await rs.present_orders(db, tenant.id, [order]))[0]
     return {
-        "id": order.id,
+        "id": asked.id,
         "order_number": order.order_number,
         "status": order.status,
         "status_words": TRACK_WORDS.get(order.status, order.status),
@@ -326,7 +337,7 @@ async def track_order(db: AsyncSession, slug: str, order_id: str) -> dict:
         "delivery_words": DELIVERY_WORDS.get(order.delivery_status or "", ""),
         "rider_name": order.rider_name if order.delivery_status in {"assigned", "out"} else None,
         "rider_phone": order.rider_phone if order.delivery_status in {"assigned", "out"} else None,
-        "can_rate": order.status == "completed" and not await extras.feedback_given(db, tenant.id, order.id),
+        "can_rate": order is asked and order.status == "completed" and not await extras.feedback_given(db, tenant.id, order.id),
         "items": [
             {"name": item["name"], "quantity": item["quantity"], "line_total": item["line_total"]}
             for item in presented["items"]

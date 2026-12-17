@@ -16,6 +16,7 @@ from app import audit as audit_svc
 from app import models as m
 from app.config import settings
 from app.rbac import (
+    INTERNAL_ONLY_ROLES,
     PLATFORM_ROLES,
     VALID_ROLES,
     can_assign_company_admin,
@@ -43,7 +44,7 @@ SAMPLE_ROW = {
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # Tenant CSV may assign customer system roles only. Platform minting stays on /platform/staff.
-ASSIGNABLE_ROLES = frozenset(VALID_ROLES) - PLATFORM_ROLES
+ASSIGNABLE_ROLES = frozenset(VALID_ROLES) - PLATFORM_ROLES - INTERNAL_ONLY_ROLES
 
 
 def template_csv() -> str:

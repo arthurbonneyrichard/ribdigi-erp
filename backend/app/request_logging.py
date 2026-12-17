@@ -162,6 +162,14 @@ def emit_request_log(record: dict[str, Any]) -> None:
         logger.info(line)
 
 
+def path_for_log(scope, path: str) -> str:
+    """Replace secret path parts (menu, calendar, cart and order-tracking links) with their name."""
+    for name, value in (scope.get("path_params") or {}).items():
+        if "token" in name and value:
+            path = path.replace(str(value), "{" + name + "}")
+    return path
+
+
 def should_skip_path(path: str) -> bool:
     if path == "/":
         return True
@@ -248,7 +256,7 @@ class RequestLoggingMiddleware:
                     build_log_record(
                         request_id=request_id,
                         method=request.method,
-                        path=path,
+                        path=path_for_log(scope, path),
                         status=500,
                         latency_ms=latency_ms,
                         tenant_id=tenant_id,
@@ -270,7 +278,7 @@ class RequestLoggingMiddleware:
             build_log_record(
                 request_id=request_id,
                 method=request.method,
-                path=path,
+                path=path_for_log(scope, path),
                 status=status_code,
                 latency_ms=latency_ms,
                 tenant_id=tenant_id,

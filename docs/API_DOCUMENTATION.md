@@ -362,6 +362,20 @@ Service `apply_print_branding_update` remains defense-in-depth **400** for templ
 **Usage detail:** `GET /tenants/{tenant_ref}/usage`  
 Packages: `trial` | `starter` | `professional` | `enterprise`. Disabled modules return `403 PACKAGE_FEATURE_DISABLED`.
 
+**One-store packages and features:** Customer-facing package names (6 Dec 2026): **Bronze** = Starter, **Silver** = Professional, **Gold** = Enterprise. The codes `starter`, `professional` and `enterprise` are unchanged in the API, database and code; only the displayed names changed (`entitlements.BUILTIN_NAMES`, `packages.PACKAGES`, `saas_billing.PACKAGE_DISPLAY`, `lib/format.ts packageLabel`). Older text below may still use the old names. Every package is for one store. A locked feature answers `403` with `detail.code = PACKAGE_UPGRADE_REQUIRED`, `message`, `feature`, `feature_label`, `upgrade_to`, `upgrade_to_name`. `/me` returns `package_name` and `package_locked_features`. `package_code` also accepts packages the owner added (`pkg_…`). Monthly list prices (GHS, yearly = 10 x monthly; set 6 Dec 2026) are Starter / Professional / Enterprise: retail, wholesale and general (pharmacy) 149 / 189 / 229; restaurant and hotel 179 / 199 / 239; FMCG 199 / 239 / 279; bakery, gym and HRM 99 / 129 / 159. A company that already subscribed keeps its agreed amount. `POST|PATCH /customers` refuse a non-zero `credit_limit` (`feature = customer_credit`) when the package lacks it; `PATCH /warehouses/{id}` with `is_active=true` is refused (`multi_warehouse`) when it would exceed the package. A company without `online_store` keeps read access to its shop records and to orders already sold; the public shop and new shopper sign-ups answer `403`. Subscription assignment takes `billing_currency` (`GHS` | `USD`; omit keeps it); prices never cross currencies (`422`, or `PLAN_CURRENCY_MISMATCH`).
+
+| Endpoint | Who | Purpose |
+|---|---|---|
+| `GET /platform/package-catalog?industry=` | platform `platform_packages:read` | Packages and the feature grid for a business type |
+| `POST /platform/package-catalog/packages` | `platform_packages:write` | Add a package (`name`, `base_code`) |
+| `PATCH /platform/package-catalog/packages/{code}` | write | Rename, describe, stop or resume selling an added package |
+| `PUT /platform/package-catalog/packages/{code}/features` | write | `industry`, `feature`, `enabled`; removing needs `existing` = `keep` or `remove_at_renewal` |
+| `GET /platform/tenants/{ref}/features` | read | One company's access and exceptions |
+| `PUT /platform/tenants/{ref}/features/{key}` | write | `effect` = `grant` \| `deny` \| `clear`, optional `expires_at`, `note` |
+| `GET /platform/tenants/{ref}/package-preview?package_code=` | read | What the company would lose and gain; changes nothing |
+| `GET /billing/packages` | company_admin | Packages on sale, prices in the company's billing currency, comparison |
+| `POST /billing/upgrade-request` | company_admin | Sends a support ticket; changes and charges nothing |
+
 ### 3.4c Platform staff & reports (software owner)
 Platform roles: `super_admin` (legacy), `platform_owner`, `platform_admin`, `platform_support`, `platform_finance`.
 
@@ -925,7 +939,7 @@ Omit `tax_rate` on a line to auto-resolve **product → category (parents) → t
 
 **Print:** `GET /purchasing/orders/{po_id}/print` — browser HTML (same `document_print_shell` as purchase returns) or A4 PDF (same forest letterhead as the sales invoice). Path `po_id` ∈ `UuidIdValue`. Query `format` ∈ html|pdf (`DocumentPrintFormatValue`); omit → html; blank/invalid → **422**. Header includes company trading name, address, Tel, email, and store name when the PO warehouse is store-linked. Empty supplier email does not block. Does not change status. Purchasing **Print purchase order** uses `?format=pdf`.
 
-**Market list:** `GET /purchasing/orders/{po_id}/market-list` — browser HTML shopping sheet (item, qty, optional estimated price, blank *Price paid* and *Got it* tick box, shopper line) for someone buying the items at a market. A market list is an ordinary draft purchase order whose `notes` start with `Market list` (create it with `POST /purchasing/orders`; estimated `unit_price` may be 0; `due_date` is the market day). Path `po_id` ∈ `UuidIdValue`. Same read access as the PO print; does not change status or stock. After shopping, write the real prices with `POST /purchasing/orders/{po_id}/amend`, then issue, receive (GRN) and pay as for any order. Restaurant Purchasing: **Market list** button, **Print list** and **I bought these**.
+**Market list:** `GET /purchasing/orders/{po_id}/market-list` — browser HTML shopping sheet (item, qty, optional estimated price, blank *Price paid* and *Got it* tick box, shopper line) for someone buying the items at a market. A market list is an ordinary draft purchase order whose `notes` start with `Market list` (create it with `POST /purchasing/orders`; estimated `unit_price` may be 0; `due_date` is the market day). Path `po_id` ∈ `UuidIdValue`. Same read access as the PO print; does not change status or stock. Query `paper` ∈ a4|80mm; omit → a4; blank/invalid → **422**. `80mm` is a plain receipt-printer slip (one block per item), printed from the browser, not through the till print agent; Purchasing **Print 80 mm**. After shopping, write the real prices with `POST /purchasing/orders/{po_id}/amend`, then issue, receive (GRN) and pay as for any order. Restaurant Purchasing: **Market list** button, **Print list** and **I bought these**.
 
 **Issue (paper raise):** `POST /purchasing/orders/{po_id}/issue` — draft → `sent` without email so GRN can receive after a printed handoff. Already `sent` is a no-op. Other statuses → **409**. Does not set `emailed_to` / `emailed_at`. Purchasing Print PO on a draft issues first, then opens print.
 

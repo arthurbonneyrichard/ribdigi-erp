@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.doc_numbers import next_stock_count_number
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.inventory import allocate_unlocated_stock, apply_stock_change, get_or_create_warehouse_stock
@@ -311,6 +312,7 @@ async def complete_count(
     user_id: str | None,
     count_id: str,
 ) -> m.StockCount:
+    await lock_row(db, m.StockCount, count_id, tenant_id)
     count = await get_count(db, tenant_id, count_id)
     await db.refresh(count, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if count.status != "draft":
@@ -371,6 +373,7 @@ async def cancel_count(
     user_id: str | None = None,
     reason: str | None = None,
 ) -> m.StockCount:
+    await lock_row(db, m.StockCount, count_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     count = await get_count(db, tenant_id, count_id)
     if count.status != "draft":

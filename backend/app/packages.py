@@ -6,6 +6,7 @@ import calendar
 from datetime import datetime
 from typing import Any
 
+from app import entitlements
 from app.honesty import money_json
 
 # Always available so tenants can log in, see home, and get security alerts.
@@ -47,80 +48,25 @@ PACKAGEABLE_MODULES: tuple[str, ...] = (
     "ecommerce",
 )
 
-_STARTER = (
-    "dashboard",
-    "company",
-    "inventory",
-    "sales",
-    "pos",
-    "accounting",
-    "expenses",
-    "reports",
-    "notifications",
-    "security",
-    "users",
-    "customers",
-    "suppliers",
-    "printers",
-    # Industry verticals are packageable on every plan; resolve_enabled_modules
-    # still strips them unless the tenant's saved industry matches.
-    "hotel",
-    "fmcg",
-    "hospital",
-    "restaurant",
-    "bakery",
-    "gym",
-    "hrm",
-)
-
-_PROFESSIONAL = _STARTER + (
-    "purchasing",
-    "credit",
-    "tax",
-    "stores",
-    "audit",
-    "backup",
-    "ai",
-    "ecommerce",
-)
-
-_ENTERPRISE = tuple(m for m in PACKAGEABLE_MODULES)
-
+# What a package includes is decided feature by feature in app.entitlements. Every package covers one
+# store; companies that already had more keep their allowance on the company (max_stores_override).
 # max_stores / max_companies: int or None (None = unlimited). Company == Tenant in this product,
 # so max_companies is informational (always 1 company profile per tenant).
 PACKAGES: dict[str, dict[str, Any]] = {
-    "trial": {
-        "code": "trial",
-        "name": "Trial",
-        "description": "Time-limited evaluation (Professional feature set)",
-        "modules": list(_PROFESSIONAL),
+    code: {
+        "code": code,
+        "name": name,
+        "description": description,
+        "modules": list(PACKAGEABLE_MODULES),
         "max_companies": 1,
         "max_stores": 1,
-    },
-    "starter": {
-        "code": "starter",
-        "name": "Starter",
-        "description": "Single-store core: inventory, sales, POS, expenses, basic accounting, reports",
-        "modules": list(_STARTER),
-        "max_companies": 1,
-        "max_stores": 1,
-    },
-    "professional": {
-        "code": "professional",
-        "name": "Professional",
-        "description": "Multi-store + purchasing, credit, tax, AI",
-        "modules": list(_PROFESSIONAL),
-        "max_companies": 1,
-        "max_stores": 5,
-    },
-    "enterprise": {
-        "code": "enterprise",
-        "name": "Enterprise",
-        "description": "All tenant modules",
-        "modules": list(_ENTERPRISE),
-        "max_companies": 1,
-        "max_stores": 10,
-    },
+    }
+    for code, name, description in (
+        ("trial", "Trial", "14-day evaluation with every feature"),
+        ("starter", "Bronze", "One store: the essentials to sell, keep stock and keep books"),
+        ("professional", "Silver", "One store: more control, automation of daily work and detailed reports"),
+        ("enterprise", "Gold", "One store: every feature available for the industry"),
+    )
 }
 
 VALID_PACKAGE_CODES = frozenset(PACKAGES.keys())
@@ -213,20 +159,44 @@ def filter_modules_for_industry(modules: list[str], industry: str | None) -> lis
 
 
 def list_packages() -> list[dict[str, Any]]:
-    return [
-        {
-            **dict(p),
-            "max_stores": p.get("max_stores"),
-            "max_companies": p.get("max_companies"),
-        }
-        for p in PACKAGES.values()
-    ]
+    """Built-in packages (with the owner's names) followed by the ones the owner added."""
+    out = []
+    for code, pkg in PACKAGES.items():
+        row = entitlements.package_row(code) or {}
+        out.append(
+            {
+                **pkg,
+                "modules": list(pkg["modules"]),
+                "name": row.get("name") or pkg["name"],
+                "description": row.get("description") or pkg["description"],
+                "base_code": code,
+                "is_custom": False,
+                "is_active": True,
+            }
+        )
+    for row in entitlements.custom_packages():
+        out.append(
+            {
+                "code": row["code"],
+                "name": row["name"],
+                "description": row["description"],
+                "base_code": row["base_code"],
+                "modules": list(PACKAGEABLE_MODULES),
+                "max_companies": 1,
+                "max_stores": row["max_stores"],
+                "is_custom": True,
+                "is_active": row["is_active"],
+            }
+        )
+    return out
 
 
-def package_modules(package_code: str | None) -> list[str]:
-    code = (package_code or "trial").strip().lower()
-    pkg = PACKAGES.get(code) or PACKAGES["trial"]
-    return list(pkg["modules"])
+def package_modules(
+    package_code: str | None, industry: str | None = None, overrides: dict | None = None
+) -> list[str]:
+    """The modules a package gives this kind of business (feature locks apply on top)."""
+    locked = entitlements.locked_modules(package_code, industry, overrides)
+    return [m for m in PACKAGEABLE_MODULES if m not in locked]
 
 
 def add_calendar_months(dt: datetime, months: int) -> datetime:
@@ -263,6 +233,7 @@ def resolve_enabled_modules(tenant) -> list[str]:
     menus and backend ``require_permission`` both consume this list.
     """
     custom = getattr(tenant, "enabled_modules", None)
+    industry = canonicalize_industry(getattr(tenant, "industry", None))
     if isinstance(custom, list) and custom:
         mods = [str(m).strip().lower() for m in custom if str(m).strip()]
         # Always merge always-on
@@ -270,8 +241,9 @@ def resolve_enabled_modules(tenant) -> list[str]:
             if m not in mods:
                 mods.append(m)
     else:
-        mods = package_modules(getattr(tenant, "package_code", None))
-    industry = canonicalize_industry(getattr(tenant, "industry", None))
+        mods = package_modules(
+            getattr(tenant, "package_code", None), industry, getattr(tenant, "feature_overrides", None)
+        )
     filtered = filter_modules_for_industry(mods, industry)
     # Drop unimplemented verticals even if a custom override listed them.
     return [m for m in filtered if m not in INDUSTRY_SPECIFIC_MODULES or m in IMPLEMENTED_INDUSTRY_MODULES]
@@ -334,10 +306,9 @@ def usage_snapshot(tenant, *, now: datetime | None = None) -> dict[str, Any]:
     enabled = resolve_enabled_modules(tenant)
     from app import store_entitlements as store_ent_svc
 
-    pkg = PACKAGES.get(package_code) or PACKAGES["trial"]
     return {
         "package_code": package_code,
-        "package_name": pkg["name"],
+        "package_name": entitlements.package_name(package_code),
         "term_value": term_value,
         "term_unit": term_unit if term_value is not None else None,
         "months_assigned": months_assigned,

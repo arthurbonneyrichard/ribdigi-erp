@@ -158,7 +158,7 @@ async def test_flutterwave_webhook_saves_method_only_when_signed_and_amount_matc
     unsigned = await _post(
         {
             "event": "charge.completed",
-            "data": {"tx_ref": reference, "amount": 499, "currency": "GHS", "status": "successful"},
+            "data": {"tx_ref": reference, "amount": 189, "currency": "GHS", "status": "successful"},
         },
         None,
     )
@@ -188,7 +188,7 @@ async def test_flutterwave_webhook_saves_method_only_when_signed_and_amount_matc
                 "id": 82,
                 "tx_ref": reference,
                 "flw_ref": "FLW-LOCAL-1",
-                "amount": 499,
+                "amount": 189,
                 "currency": "GHS",
                 "status": "successful",
                 "tenant_id": seed["t1"].id,
@@ -305,7 +305,7 @@ async def test_named_gateway_uses_a_public_address_and_a_signed_webhook(client, 
             "event": "charge.success",
             "data": {
                 "reference": reference,
-                "amount": 49900,
+                "amount": 18900,
                 "currency": "GHS",
                 "status": "success",
                 "authorization": {"authorization_code": "tok_ok", "reusable": True},
@@ -335,7 +335,7 @@ async def test_named_gateway_uses_a_public_address_and_a_signed_webhook(client, 
         "event": "charge.success",
         "data": {
             "reference": reference,
-            "amount": 49900,
+            "amount": 18900,
             "currency": "GHS",
             "status": "success",
             "tenant_id": seed["t1"].id,

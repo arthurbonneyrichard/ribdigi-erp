@@ -6,7 +6,7 @@ Built-in storefront plus a WooCommerce connector. Every tenant uses its own veri
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Package / role / industry gates | **Completed** | `ecommerce` on trial / professional / enterprise. Starter, hotel, restaurant, and cashier stay 403. |
+| Package / role / industry gates | **Completed** | Feature `online_store` (Gold and trial since 6 Dec 2026; see the packages section of `API_DOCUMENTATION.md`). Hotel, restaurant and cashier stay 403. A company that loses it keeps read access to its shop records and to orders already sold; the public shop, new shopper sign-ups and changes are refused. |
 | Tenant admin storefront, catalog, domains, orders, gateway, Woo | **Completed** | Staff `/ecommerce` desk uses shared PageHeader, EmptyState, cards, and tables. Secrets stay encrypted and redacted. |
 | Platform owner health | **Completed** | `GET /tenants/{ref}/usage` includes `ecommerce_health` without tokens or secrets. Modules stay the package entitlement. |
 | Custom domain uniqueness and unknown-host 404 | **Completed** | Server-side mapping only. Host / X-Forwarded-Host is ignored unless verified. |

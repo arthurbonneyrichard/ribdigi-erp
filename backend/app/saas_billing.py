@@ -7,6 +7,7 @@ consent and the gateway has returned a reusable authorization reference.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ from app.billing_gateway import (
     get_gateway,
     minor_units,
 )
+from app import entitlements
 from app.config import settings
 from app.honesty import money_json
 from app.models import uid
@@ -67,6 +69,18 @@ ACCESS_NOTES = {
 
 def _now() -> datetime:
     return datetime.utcnow()
+
+
+BILLING_CURRENCIES = ("GHS", "USD")
+
+
+def billing_currency(account) -> str:
+    """The currency a company is billed in. Never taken from its trading currency."""
+    for name in ("billing_currency", "price_override_currency", "consent_currency"):
+        value = (getattr(account, name, None) or "").strip().upper()
+        if value in BILLING_CURRENCIES:
+            return value
+    return "GHS"
 
 
 def money(value) -> Decimal:
@@ -216,18 +230,20 @@ async def save_tax_settings(db: AsyncSession, payload, *, actor) -> m.PlatformBi
 # ---- Industry prices --------------------------------------------------------------
 
 # Starting monthly prices in GHS per industry: (starter, professional, enterprise).
-# Yearly = 10 x monthly. Pharmacy uses the general plans (199/499/999); retail and wholesale have their own.
-# The migration 20261112_0161 holds the same table for existing catalogs.
+# Yearly = 10 x monthly. Pharmacy uses the general plans (GENERAL_MONTHLY_PRICES); the other desks have their own.
+# Migration 20261205_0271 moves existing catalogs that still hold the earlier seeded prices to these.
+PACKAGE_DISPLAY = {"starter": "Bronze", "professional": "Silver", "enterprise": "Gold"}
+GENERAL_MONTHLY_PRICES: tuple[str, str, str] = ("149.00", "189.00", "229.00")
 INDUSTRY_MONTHLY_PRICES: dict[str, tuple[str, str, str]] = {
-    "hotel": ("349.00", "799.00", "1499.00"),
-    "restaurant": ("179.00", "599.00", "1099.00"),
-    "fmcg": ("299.00", "699.00", "1399.00"),
-    "bakery": ("179.00", "449.00", "899.00"),
-    "gym": ("149.00", "349.00", "699.00"),
-    "hrm": ("149.00", "349.00", "699.00"),
+    "hotel": ("179.00", "199.00", "239.00"),
+    "restaurant": ("179.00", "199.00", "239.00"),
+    "fmcg": ("199.00", "239.00", "279.00"),
+    "bakery": ("99.00", "129.00", "159.00"),
+    "gym": ("99.00", "129.00", "159.00"),
+    "hrm": ("99.00", "129.00", "159.00"),
     # Retail desk and wholesale (same desk) share one price set.
-    "retail": ("149.00", "599.00", "1099.00"),
-    "wholesale": ("149.00", "599.00", "1099.00"),
+    "retail": ("149.00", "189.00", "229.00"),
+    "wholesale": ("149.00", "189.00", "229.00"),
 }
 
 
@@ -247,7 +263,7 @@ def industry_plan_seeds() -> list[tuple[str, str, str, str, str, str]]:
                         f"{package_code}-{interval}-{industry}",
                         package_code,
                         industry,
-                        f"{package_code.title()} {word} ({_industry_label(industry)})",
+                        f"{PACKAGE_DISPLAY[package_code]} {word} ({_industry_label(industry)})",
                         interval,
                         amount,
                     )
@@ -457,6 +473,7 @@ def serialize_account(account: m.TenantBillingAccount, plan: m.PlatformBillingPl
         if getattr(account, "price_override_amount", None) is not None
         else None,
         "price_override_currency": getattr(account, "price_override_currency", None),
+        "billing_currency": billing_currency(account),
         "consent_interval": account.consent_interval,
         "authorization_present": bool(account.gateway_authorization_ref),
         "authorization_hint": _mask(account.gateway_authorization_ref),
@@ -483,35 +500,40 @@ async def ensure_default_plans(db: AsyncSession) -> None:
     existing = (await db.execute(select(m.PlatformBillingPlan.id).limit(1))).first()
     if existing:
         return
-    catalog = (
-        ("starter-month", "starter", "Starter monthly", "month", "199.00"),
-        ("professional-month", "professional", "Professional monthly", "month", "499.00"),
-        ("enterprise-month", "enterprise", "Enterprise monthly", "month", "999.00"),
-        ("starter-year", "starter", "Starter yearly", "year", "1990.00"),
-        ("professional-year", "professional", "Professional yearly", "year", "4990.00"),
-        ("enterprise-year", "enterprise", "Enterprise yearly", "year", "9990.00"),
+    general = GENERAL_MONTHLY_PRICES
+    catalog = tuple(
+        (f"{pkg}-{interval}", pkg, f"{PACKAGE_DISPLAY[pkg]} {'monthly' if interval == 'month' else 'yearly'}", interval,
+         monthly if interval == "month" else f"{Decimal(monthly) * 10:.2f}")
+        for interval in ("month", "year")
+        for pkg, monthly in zip(("starter", "professional", "enterprise"), general)
     )
     from app import tenants as tenants_svc
 
     rows = [(code, package_code, None, name, interval, amount) for code, package_code, name, interval, amount in catalog]
     rows += industry_plan_seeds()
-    for code, package_code, industry, name, interval, amount in rows:
-        db.add(
-            m.PlatformBillingPlan(
-                id=uid(),
-                code=code,
-                package_code=package_code,
-                industry=industry,
-                name=name,
-                interval=interval,
-                amount=money(amount),
-                currency="GHS",
-                trial_days=int(tenants_svc.TRIAL_DAYS),
-                grace_days=int(settings.BILLING_GRACE_DAYS or 7),
-                is_active=True,
-            )
+    plans = [
+        m.PlatformBillingPlan(
+            id=uid(),
+            code=code,
+            package_code=package_code,
+            industry=industry,
+            name=name,
+            interval=interval,
+            amount=money(amount),
+            currency="GHS",
+            trial_days=int(tenants_svc.TRIAL_DAYS),
+            grace_days=int(settings.BILLING_GRACE_DAYS or 7),
+            is_active=True,
         )
-    await db.flush()
+        for code, package_code, industry, name, interval, amount in rows
+    ]
+    # The billing page asks for several things at once, so on a new install two requests can both
+    # find no plans. The one that loses keeps going with the plans the other one saved.
+    try:
+        async with db.begin_nested():
+            db.add_all(plans)
+    except IntegrityError:
+        pass
 
 
 async def _plan_by_code(db: AsyncSession, code: str) -> m.PlatformBillingPlan:
@@ -573,7 +595,7 @@ def _validate_plan_fields(payload) -> None:
     if interval not in {"month", "year"}:
         raise HTTPException(status_code=422, detail="interval must be month or year")
     package = (payload.package_code or "").strip().lower()
-    if package not in packages_svc.VALID_PACKAGE_CODES or package == "trial":
+    if not entitlements.assignable(package) or package == "trial":
         raise HTTPException(status_code=422, detail="package_code must be a paid package")
     amount = money(payload.amount)
     if amount <= 0:
@@ -588,6 +610,7 @@ def _validate_plan_fields(payload) -> None:
 
 
 async def create_plan(db: AsyncSession, payload, *, actor) -> m.PlatformBillingPlan:
+    await entitlements.load(db)
     _validate_plan_fields(payload)
     plan = m.PlatformBillingPlan(
         id=uid(),
@@ -644,7 +667,8 @@ async def update_plan(db: AsyncSession, plan_id: str, payload, *, actor) -> m.Pl
         plan.name = name
     if "package_code" in data and data["package_code"] is not None:
         package = data["package_code"].strip().lower()
-        if package not in packages_svc.VALID_PACKAGE_CODES or package == "trial":
+        await entitlements.load(db)
+        if not entitlements.assignable(package) or package == "trial":
             raise HTTPException(status_code=422, detail="package_code must be a paid package")
         plan.package_code = package
     if "trial_days" in data and data["trial_days"] is not None:
@@ -747,8 +771,13 @@ async def assign_plan(db: AsyncSession, tenant: m.Tenant, payload, *, actor) -> 
             raise HTTPException(status_code=422, detail="amount must be greater than zero")
         account.price_override_amount = amount
         account.price_override_currency = custom_currency
+    await entitlements.load(db)
+    entitlements.drop_lapsed_grants(tenant, plan.package_code)
     tenant.package_code = plan.package_code
     tenant.enabled_modules = None
+    # The company is billed in the currency of the amount just set (an earlier custom amount stands).
+    chosen_currency = (account.price_override_currency or plan.currency or "GHS").strip().upper()
+    account.billing_currency = chosen_currency if chosen_currency in BILLING_CURRENCIES else "GHS"
     account.updated_at = _now()
     await db.flush()
     await _audit(
@@ -869,7 +898,9 @@ async def start_checkout(db: AsyncSession, tenant: m.Tenant, *, plan_code: str, 
     email = await _tenant_email(db, tenant)
     # A fresh suffix each time: Paystack refuses a reference it has already seen.
     reference = f"checkout:{account.id}:{plan.id}:{secrets.token_hex(4)}"
-    result = gateway.checkout(
+    # The gateway client is synchronous (up to 20 s on a slow provider): keep it off the event loop.
+    result = await asyncio.to_thread(
+        gateway.checkout,
         email=email,
         amount_minor=minor_units(charge.gross),
         currency=charge.currency,
@@ -1123,6 +1154,8 @@ async def _mark_paid(
     tenant.suspended_at = None
     tenant.suspended_reason = None
     tenant.grace_ends_at = None
+    await entitlements.load(db)
+    entitlements.drop_lapsed_grants(tenant, plan.package_code)
     tenant.package_code = plan.package_code
     tenant.enabled_modules = None
     tenant.subscription_starts_at = invoice.period_start
@@ -1239,7 +1272,8 @@ async def charge_invoice(
     except IntegrityError:
         return "skipped"
     gateway = await current_gateway(db)
-    result = gateway.charge(
+    result = await asyncio.to_thread(
+        gateway.charge,
         authorization_ref=account.gateway_authorization_ref or "",
         amount_minor=minor_units(money(invoice.amount)),
         currency=invoice.currency,
@@ -1924,9 +1958,14 @@ async def reactivate_access(db: AsyncSession, tenant: m.Tenant, *, actor) -> dic
 
 
 async def plan_for_package(
-    db: AsyncSession, package_code: str, term_unit: str | None, industry: str | None = None
+    db: AsyncSession,
+    package_code: str,
+    term_unit: str | None,
+    industry: str | None = None,
+    *,
+    currency: str = "GHS",
 ) -> m.PlatformBillingPlan | None:
-    """Active catalog plan for a package and term. Does not create an invoice."""
+    """Active catalog plan for a package, term and billing currency. Does not create an invoice."""
     await ensure_default_plans(db)
     code = (package_code or "").strip().lower()
     interval = "year" if (term_unit or "") == "years" else "month"
@@ -1934,6 +1973,7 @@ async def plan_for_package(
         await db.execute(
             select(m.PlatformBillingPlan).where(
                 m.PlatformBillingPlan.package_code == code,
+                m.PlatformBillingPlan.currency == currency,
                 m.PlatformBillingPlan.is_active == True,  # noqa: E712
                 m.PlatformBillingPlan.interval == interval,
             )
@@ -1944,6 +1984,7 @@ async def plan_for_package(
             await db.execute(
                 select(m.PlatformBillingPlan).where(
                     m.PlatformBillingPlan.package_code == code,
+                    m.PlatformBillingPlan.currency == currency,
                     m.PlatformBillingPlan.is_active == True,  # noqa: E712
                     m.PlatformBillingPlan.interval == "month",
                 )
@@ -1962,6 +2003,7 @@ async def record_assigned_subscription_amount(
     term_unit: str | None,
     amount,
     plan_code: str | None = None,
+    currency: str | None = None,
 ) -> m.TenantBillingAccount:
     """Save the amount the software owner assigned. Does not charge or mark an invoice paid."""
     code = (package_code or "").strip().lower()
@@ -1972,9 +2014,11 @@ async def record_assigned_subscription_amount(
     elif priced <= 0:
         raise HTTPException(status_code=422, detail="amount must be greater than zero")
     account = await get_or_create_account(db, tenant)
-    currency = (getattr(tenant, "currency", None) or "GHS").strip().upper()
-    if len(currency) != 3 or not currency.isalpha():
-        currency = "GHS"
+    asked = (currency or "").strip().upper() or None
+    if asked is not None and asked not in BILLING_CURRENCIES:
+        raise HTTPException(status_code=422, detail="currency must be GHS or USD")
+    known = asked or (account.billing_currency or "").strip().upper() or None
+    currency = known or billing_currency(account)
     if code == "trial":
         if (plan_code or "").strip():
             raise HTTPException(status_code=422, detail="Trial does not use a priced package")
@@ -1985,18 +2029,31 @@ async def record_assigned_subscription_amount(
             plan = await _plan_by_code(db, chosen)
             require_plan_fits_industry(plan, tenant)
             expected = "year" if (term_unit or "") == "years" else "month"
+            if known is None:
+                currency = (plan.currency or "GHS").upper()
+            elif (plan.currency or "GHS").upper() != currency:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "PLAN_CURRENCY_MISMATCH",
+                        "message": f"This company is billed in {currency}. Choose a {currency} price or change the billing currency.",
+                    },
+                )
             if (plan.package_code or "") != code or plan.interval != expected:
                 raise HTTPException(
                     status_code=422,
                     detail="That package does not match the selected features and term",
                 )
         else:
-            plan = await plan_for_package(db, code, term_unit, tenant_industry(tenant))
+            plan = await plan_for_package(db, code, term_unit, tenant_industry(tenant), currency=currency)
             if plan is None:
-                raise HTTPException(status_code=422, detail="No billing price is configured for that package")
+                raise HTTPException(
+                    status_code=422, detail=f"No {currency} billing price is configured for that package"
+                )
         account.plan_id = plan.id
     account.price_override_amount = priced
     account.price_override_currency = currency
+    account.billing_currency = currency
     account.updated_at = _now()
     await db.flush()
     return account
@@ -2038,12 +2095,13 @@ def apply_assigned_amount_to_account_body(body: dict, account, tenant) -> dict:
 
 
 def _catalog_price(
-    plans: list, package_code: str, term_unit: str | None, industry: str | None = None
+    plans: list, package_code: str, term_unit: str | None, industry: str | None = None, currency: str = "GHS"
 ) -> tuple[float | None, str | None]:
     """Active catalog price for a package. Trial has no price. Missing plans stay blank."""
     code = (package_code or "").strip().lower()
     if code == "trial":
         return None, None
+    plans = [plan for plan in plans if (plan.currency or "GHS").upper() == currency]
     interval = "year" if (term_unit or "") == "years" else "month"
     matches = [
         plan
@@ -2095,8 +2153,10 @@ async def company_billing_roster(db: AsyncSession) -> list[dict]:
         usage = packages_svc.usage_snapshot(tenant)
         package_code = usage.get("package_code") or "trial"
         term_unit = usage.get("term_unit")
-        amount, currency = _catalog_price(list(plans), package_code, term_unit, tenant_industry(tenant))
         account = account_by_tenant.get(tenant.id)
+        amount, currency = _catalog_price(
+            list(plans), package_code, term_unit, tenant_industry(tenant), billing_currency(account)
+        )
         billed = plan_by_id.get(account.plan_id) if account and account.plan_id else None
         override = getattr(account, "price_override_amount", None) if account is not None else None
         if override is not None:

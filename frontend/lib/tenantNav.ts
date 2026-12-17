@@ -740,6 +740,7 @@ export const PLATFORM_CONSOLE_MODULES = new Set([
   'platform_tenants',
   'platform_staff',
   'platform_reports',
+  'platform_packages',
   'jobs',
   'notifications',
   'audit',
@@ -751,7 +752,10 @@ export const PLATFORM_CONSOLE_MODULES = new Set([
 export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Platform', '/platform', 'platform'],
   ['Tenants', '/platform/tenants', 'platform_tenants'],
+  ['Field marketing', '/platform/field-marketing', 'platform'],
+  ['CRM & WhatsApp', '/crm', 'platform'],
   ['Billing', '/platform/billing', 'platform'],
+  ['Packages', '/platform/packages', 'platform_packages'],
   ['Staff', '/platform/staff', 'platform_staff'],
   ['Reports', '/platform/reports', 'platform_reports'],
   ['Settings', '/platform/settings', 'platform'],
@@ -765,6 +769,23 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Privacy requests', '/platform/privacy', 'platform'],
   ['Legal documents', '/platform/legal', 'platform'],
 ];
+
+const PLATFORM_NAV_SECTIONS: { id: string; label: string; hrefs: string[] }[] = [
+  { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/packages', '/platform/reports', '/platform/staff'] },
+  { id: 'plat-care', label: 'Customer care', hrefs: ['/crm', '/platform/field-marketing', '/platform/support', '/platform/email', '/platform/privacy', '/platform/legal'] },
+  { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/jobs', '/platform/settings', '/audit'] },
+  { id: 'plat-account', label: 'My account', hrefs: ['/notifications', '/security'] },
+];
+
+/** The owner sidebar under headings. A link no section names stays listed under the last one. */
+export function platformNavSections(items: NavItem[]): { id: string; label: string; items: NavItem[] }[] {
+  const named = new Set(PLATFORM_NAV_SECTIONS.flatMap((section) => section.hrefs));
+  return PLATFORM_NAV_SECTIONS.map((section, index) => {
+    const picked = section.hrefs.flatMap((href) => items.filter((item) => item[1] === href));
+    if (index === PLATFORM_NAV_SECTIONS.length - 1) picked.push(...items.filter((item) => !named.has(item[1])));
+    return { id: section.id, label: section.label, items: picked };
+  }).filter((section) => section.items.length > 0);
+}
 
 const PLATFORM_OWNER_NAV_ROLES = new Set(['super_admin', 'platform_owner']);
 
@@ -788,6 +809,10 @@ export function platformNavItemsForRole(
     if (href === '/platform/email') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     // Deletion requests: the same people who can decide them (API also enforces this).
     if (href === '/platform/privacy') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
+    // The field team's records and locations: owner and platform admins only (API also enforces this).
+    if (href === '/platform/field-marketing') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
+    // Ribdigi House CRM: owner, platform admins and platform support (API also enforces this).
+    if (href === '/crm') return PLATFORM_SUPPORT_NAV_ROLES.has(role);
     // Public policy pages are edited by the same people (API also enforces this).
     if (href === '/platform/legal') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     if (module === 'support') return PLATFORM_SUPPORT_NAV_ROLES.has(role);
@@ -1142,6 +1167,7 @@ export const NAV_MODULE_BY_PATH: Record<string, string> = {
   '/platform/staff': 'platform_staff',
   '/platform/reports': 'platform_reports',
   '/platform/support': 'support',
+  '/platform/packages': 'platform_packages',
   '/platform': 'platform',
   '/dashboard': 'dashboard',
   '/company': 'company',
@@ -1198,6 +1224,10 @@ export function navModuleForPath(pathname: string): string | null {
 
 export function roleHomePath(role: string, industry?: string | null): string {
   const ind = normalizeIndustry(industry);
+  // Ribdigi House field marketers have their own app, outside the company workspace.
+  if (role === 'field_marketer') return '/field';
+  // Ribdigi House CRM staff work only in the CRM.
+  if (role.startsWith('crm_')) return '/crm';
   // A restaurant rings on its own till; the retail POS refuses restaurant companies.
   if (role === 'cashier') return ind === 'restaurant' ? '/restaurant/till' : '/pos';
   if (role === 'restaurant_waiter' || role === 'restaurant_cashier') return '/restaurant/till';

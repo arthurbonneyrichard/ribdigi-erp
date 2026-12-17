@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../../lib/api';
 import { CANNOT_PAY_NOTICE, CHECK_FAILED_NOTICE, useCanPaySuppliers } from '../../../../lib/useCanPaySuppliers';
 import { openDocumentPrint } from '../../../../lib/documentPrint';
+import { printMarketListSlip } from '../../../../lib/marketListSlip';
 import { dayAndTime, money, problem, type Row } from '../../../../lib/restaurantDesk';
 import '../restaurant-desk.css';
 
@@ -614,6 +615,19 @@ function OrderSheet({
                   >
                     Print list
                   </button>
+                  <button
+                    type="button"
+                    aria-label="Print market list on receipt printer"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await printMarketListSlip(po.id);
+                        return `Market list ${po.po_number} sent to the print window`;
+                      })
+                    }
+                  >
+                    Print 80 mm
+                  </button>
                   <button type="button" className="rd-primary" aria-label="Record what was bought" disabled={busy} onClick={() => onBought(po)}>
                     I bought these →
                   </button>
@@ -905,7 +919,9 @@ function MarketListSheet({
         po = (await api(`/purchasing/orders/${po.id}/amend`, { method: 'POST', body: JSON.stringify({ reason: 'Market day', due_date: day }) }))?.data || po;
       }
     } catch (err) {
-      setError(`The list was not saved: ${problem(err)}`);
+      const status = (err as { status?: number }).status;
+      const unsure = status === undefined || status >= 500;
+      setError(`${unsure ? 'Could not confirm that the list was saved' : 'The list was not saved'}: ${problem(err)}`);
       setBusy(false);
       return;
     }

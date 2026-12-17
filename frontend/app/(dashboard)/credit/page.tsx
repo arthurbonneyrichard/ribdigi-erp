@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import EmptyState from '../../../components/EmptyState';
 import PageHeader from '../../../components/PageHeader';
 import { api } from '../../../lib/api';
+import { isPackageLocked } from '../../../lib/packageLocks';
 import { normalizeIndustry } from '../../../lib/industries';
 import { getMe } from '../../../lib/meCache';
 import { isHotelIndustry } from '../../../lib/tenantNav';
@@ -217,7 +218,11 @@ export default function Page() {
       try {
         const get = paintGet.get;
         const [aging, cust, supp, settings, liquid, fx] = await Promise.all([
-          get(`/credit/aging?kind=${startKind}`),
+          // Ageing is a package feature; payments and rates on this page work without it.
+          get(`/credit/aging?kind=${startKind}`).catch((err) => {
+            if (isPackageLocked(err)) return { data: null };
+            throw err;
+          }),
           get('/customers').catch(() => ({ data: [] })),
           get('/suppliers').catch(() => ({ data: [] })),
           get('/credit/settings').catch(() => ({ data: {} })),

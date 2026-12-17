@@ -5,6 +5,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    StringConstraints,
     BaseModel,
     AfterValidator,
     BeforeValidator,
@@ -171,6 +172,11 @@ InvoicePrintFormatValue = Annotated[
     Literal["pdf", "text", "json", "html"],
     BeforeValidator(coerce_invoice_template_value),
 ]
+# Market list sheet: A4 page or narrow receipt-printer slip.
+MarketListPaperValue = Annotated[
+    Literal["a4", "80mm"],
+    BeforeValidator(coerce_receipt_paper_value),
+]
 # Purchase-order / document HTML print (BR-6.3) — omit → html; blank/invalid → 422.
 DocumentPrintFormatValue = Annotated[
     Literal["html", "pdf"],
@@ -267,6 +273,12 @@ PackageCodeValue = Annotated[
     Literal["trial", "starter", "professional", "enterprise"],
     BeforeValidator(coerce_package_code_value),
 ]
+# A package the platform owner added (app.packages_api); the service checks it exists and is on sale.
+CustomPackageCodeValue = Annotated[
+    str,
+    StringConstraints(pattern=r"^pkg_[a-z0-9_]{1,36}$"),
+    BeforeValidator(coerce_package_code_value),
+]
 
 # Keep aligned with app.barcodes.SYMBOLOGIES (Inventory barcode select).
 BarcodeSymbologyValue = Annotated[
@@ -305,6 +317,7 @@ NotificationCategoryValue = Annotated[
         "admin_password_reset",
         "hr",
         "fleet_document",
+        "field_marketing",
     ],
     BeforeValidator(coerce_package_code_value),
 ]
@@ -394,6 +407,13 @@ SystemRoleValue = Annotated[
         "platform_admin",
         "platform_support",
         "platform_finance",
+        "field_marketer",
+        "crm_manager",
+        "crm_supervisor",
+        "crm_sales",
+        "crm_support",
+        "crm_engineer",
+        "crm_marketing",
         "company_admin",
         "store_manager",
         "sales_officer",
@@ -981,7 +1001,7 @@ class TenantSubscriptionAssign(BaseModel):
 
     # BR-1.x / platform — schema Literal (+ strip/lower); blank/invalid → 422
     # (was free str; service still defense-in-depth vs VALID_PACKAGE_CODES)
-    package_code: PackageCodeValue
+    package_code: PackageCodeValue | CustomPackageCodeValue
     term_value: int = Field(..., ge=1, le=120)
     # BR-1.x / platform — schema Literal; omit → months; blank/invalid → 422
     term_unit: Literal["months", "years"] = "months"
@@ -1000,6 +1020,8 @@ class TenantSubscriptionAssign(BaseModel):
     amount: Annotated[float | None, BeforeValidator(_subscription_amount_in)] = None
     # Saved package code from POST /platform/billing/plans. Omit uses the catalog price row.
     plan_code: Annotated[str | None, BeforeValidator(_billing_plan_code_in)] = None
+    # The currency this company is billed in. Omit keeps it (a new company is billed in GHS).
+    billing_currency: Literal["GHS", "USD"] | None = None
 
     @model_validator(mode="after")
     def _paid_package_needs_positive_amount(self) -> TenantSubscriptionAssign:
@@ -4341,11 +4363,15 @@ JobNameValue = Annotated[
         "expire_ecommerce_reservations",
         "sync_ecommerce_connectors",
         "scan_hr_escalations",
+        "scan_field_marketing",
+        "house_crm_sweep",
         "sample_server_health",
         "hotel_daily_close",
         "sync_hotel_channels",
         "send_gym_renewal_reminders",
         "run_automation_rules",
+        "run_integrity_checks",
+        "scan_activity_controls",
     ],
     BeforeValidator(coerce_package_code_value),
 ]
@@ -4539,6 +4565,8 @@ AuditModuleValue = Annotated[
         "credit",
         "dashboard",
         "expenses",
+        "field_marketing",
+        "house_crm",
         "fmcg",
         "gym",
         "hotel",
@@ -8026,6 +8054,7 @@ class NotificationPreferencesMap(BaseModel):
     staff_account: NotificationChannelPrefs | None = None
     admin_password_reset: NotificationChannelPrefs | None = None
     hr: NotificationChannelPrefs | None = None
+    field_marketing: NotificationChannelPrefs | None = None
 
 
 class NotificationPreferencesUpdate(BaseModel):

@@ -120,6 +120,29 @@ PRINT_AGENT_PREFIX = "/api/v1/printers/agent/"
 PRINT_AGENT_PER_MINUTE = 1500
 
 
+# Routes a caller reaches without signing in: one bucket per address, whatever header is sent.
+OPEN_PATH_PREFIXES = (
+    "/api/v1/auth/",
+    "/api/v1/public/",
+    "/api/v1/storefront/",
+    "/api/v1/printers/agents/pair",
+    "/api/v1/printers/agent/",
+    "/api/v1/email/",
+    "/api/v1/legal/",
+    "/api/v1/hotel-calendar",
+    "/api/v1/hrm/rfid/punch",
+    "/api/v1/billing/webhooks/",
+)
+
+
+WHATSAPP_WEBHOOK_PATH = "/api/v1/public/whatsapp/webhook"
+WHATSAPP_WEBHOOK_PER_MINUTE = 1200
+# The shared inbox checks for new messages every few seconds and an office shares one address, so CRM
+# reads have their own allowance (about forty people at once). Every CRM route still needs a sign-in.
+CRM_PREFIX = "/api/v1/platform/crm/"
+CRM_READ_PER_MINUTE = 900
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         response = await call_next(request)
@@ -149,7 +172,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Sliding-window limiter keyed by client IP + route class + tenant scope.
 
-    Tenant scope uses ``X-Tenant-ID`` when present so API buckets are isolated
+    Tenant scope uses ``X-Tenant-ID`` on signed-in routes so API buckets are isolated
     per tenant on shared egress IPs (BR-18.1). Plan-tier caps remain deferred.
     """
 
@@ -164,12 +187,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             # The header is caller-controlled: on sign-in routes a new value per request would open
             # a fresh bucket each time, so every auth request from one IP shares one bucket.
             return "anon"
-        raw = (request.headers.get("x-tenant-id") or "").strip()
+        if any(request.url.path.startswith(p) for p in OPEN_PATH_PREFIXES):
+            # Nothing on these routes checks the header, so a new value must not mean a new bucket.
+            return "anon"
+        # Signed-in routes refuse a header that is not the token's company, but accept any letter
+        # case of it, so the case is folded here.
+        raw = (request.headers.get("x-tenant-id") or "").strip().lower()
         return raw or "anon"
 
     def _limit_for_path(self, path: str, method: str = "GET") -> int:
         if path.startswith(PRINT_AGENT_PREFIX):
             return PRINT_AGENT_PER_MINUTE
+        if path == WHATSAPP_WEBHOOK_PATH:
+            return WHATSAPP_WEBHOOK_PER_MINUTE
+        if path.startswith(CRM_PREFIX) and method.upper() in {"GET", "HEAD"}:
+            return CRM_READ_PER_MINUTE
         if any(path.startswith(p) for p in AUTH_PATH_PREFIXES):
             return settings.RATE_LIMIT_AUTH_PER_MINUTE
         if any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
@@ -207,11 +239,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path.startswith(PRINT_AGENT_PREFIX):
             # The tenant header means nothing here, so it cannot be used to open more buckets.
             kind, scope = "print-agent", "anon"
+        elif path == WHATSAPP_WEBHOOK_PATH:
+            # Meta delivers in bursts; every request must still carry a valid signature.
+            kind, scope = "whatsapp-webhook", "anon"
         elif any(path.startswith(p) for p in AUTH_PATH_PREFIXES):
             kind = "auth"
         elif any(path.startswith(p) for p in STOREFRONT_WRITE_PREFIXES + STOREFRONT_PUBLIC_PREFIXES):
             # Own bucket: shop visitors must not share a counter with staff using the ERP.
             kind = "storefront-read" if method in {"GET", "HEAD"} else "storefront-write"
+        elif path.startswith(CRM_PREFIX) and method in {"GET", "HEAD"}:
+            kind = "crm-read"
         elif method in {"GET", "HEAD"}:
             kind = "read"
         else:

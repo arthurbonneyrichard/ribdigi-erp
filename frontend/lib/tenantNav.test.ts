@@ -751,3 +751,14 @@ test('software owner sidebar keeps platform console items and role limits', () =
   assert.equal(support.includes('/platform/settings'), false);
   assert.equal(finance.includes('/platform/settings'), false);
 });
+
+test('Ribdigi House CRM: platform staff get the entry, finance does not, CRM staff land there', () => {
+  const perms = { platform: ['read'], platform_tenants: ['read'] };
+  for (const role of ['platform_owner', 'super_admin', 'platform_admin', 'platform_support']) {
+    assert.equal(platformNavItemsForRole(role, perms).some(([, href]) => href === '/crm'), true, role);
+  }
+  assert.equal(platformNavItemsForRole('platform_finance', perms).some(([, href]) => href === '/crm'), false);
+  for (const role of ['crm_manager', 'crm_supervisor', 'crm_sales', 'crm_support', 'crm_engineer']) {
+    assert.equal(roleHomePath(role), '/crm', role);
+  }
+});

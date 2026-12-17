@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import audit as audit_svc
 from app import pos_extras as svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.schemas import E164PhoneValue, IsoDateQueryValue, NonNegativeMoneyValue, PositiveMoneyValue, PositiveQtyValue, UuidIdValue
 from app.security import require_permission
 
@@ -134,6 +135,7 @@ async def pos_layaways(
 
 
 @router.post("/layaways")
+@idempotent("pos:/layaways")
 async def pos_layaway_open(
     payload: LayawayOpenBody,
     claims=Depends(require_permission("pos", "write")),
@@ -175,6 +177,7 @@ async def pos_layaway_get(
 
 
 @router.post("/layaways/{layaway_id}/payments")
+@idempotent("pos:/layaways/{id}/payments")
 async def pos_layaway_pay(
     layaway_id: UuidIdValue,
     payload: LayawayPayBody,
@@ -191,6 +194,7 @@ async def pos_layaway_pay(
 
 
 @router.post("/layaways/{layaway_id}/cancel")
+@idempotent("pos:/layaways/{id}/cancel")
 async def pos_layaway_cancel(
     layaway_id: UuidIdValue,
     payload: LayawayCancelBody,

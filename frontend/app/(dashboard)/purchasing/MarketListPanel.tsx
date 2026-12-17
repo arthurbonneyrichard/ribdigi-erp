@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import FormModal from '../../../components/FormModal';
 import { api } from '../../../lib/api';
 import { openDocumentPrint } from '../../../lib/documentPrint';
+import { printMarketListSlip } from '../../../lib/marketListSlip';
 import { CANNOT_PAY_NOTICE, CHECK_FAILED_NOTICE, useCanPaySuppliers } from '../../../lib/useCanPaySuppliers';
 
 type Party = { id: string; name: string; status?: string | null };
@@ -66,6 +67,16 @@ export default function MarketListPanel({
     }
   }
 
+  async function printSlip(po: Order) {
+    onError('');
+    try {
+      await printMarketListSlip(po.id);
+      onMessage(`Market list ${po.po_number} sent to the print window`);
+    } catch (err) {
+      onError(msg(err));
+    }
+  }
+
   return (
     <>
       <div className="purchase-ui-actions">
@@ -85,6 +96,9 @@ export default function MarketListPanel({
               </span>
               <button type="button" aria-label={`Print market list ${po.po_number}`} onClick={() => void print(po)}>
                 Print list
+              </button>
+              <button type="button" aria-label={`Print market list ${po.po_number} on receipt printer`} onClick={() => void printSlip(po)}>
+                Print 80 mm
               </button>
               <button type="button" className="btn-primary" aria-label={`Record market list ${po.po_number} as bought`} onClick={() => setBuying(po)}>
                 I bought these
@@ -194,7 +208,9 @@ function WriteList({
       }
       await onSaved(text);
     } catch (err) {
-      setError(`The list was not saved: ${msg(err)}`);
+      const status = (err as { status?: number }).status;
+      const unsure = status === undefined || status >= 500;
+      setError(`${unsure ? 'Could not confirm that the list was saved' : 'The list was not saved'}: ${msg(err)}`);
       onError('');
     } finally {
       setBusy(false);

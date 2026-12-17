@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.outbound import public_transport
 from app.honesty import require_honest_narrative
 from app.secret_keys import secret_fernet
 
@@ -253,7 +254,7 @@ async def check(db: AsyncSession, tenant_id: str, link_id: str, *, now: datetime
         else:
             password = _decrypt(link.password_enc or "")
             try:
-                async with httpx.AsyncClient(base_url=link.base_url, timeout=15, transport=transport) as client:
+                async with httpx.AsyncClient(base_url=link.base_url, timeout=15, transport=transport or public_transport()) as client:
                     auth = None
                     for path, prefix in (("/jwt-api-token-auth/", "JWT"), ("/api-token-auth/", "Token")):
                         r = await client.post(path, json={"username": link.username, "password": password})
@@ -296,7 +297,7 @@ async def sync_biotime(db: AsyncSession, tenant_id: str, link_id: str, *, user_i
     counts: dict[str, int] = {}
     password = _decrypt(link.password_enc or "")
     try:
-        async with httpx.AsyncClient(base_url=link.base_url, timeout=20, transport=transport) as client:
+        async with httpx.AsyncClient(base_url=link.base_url, timeout=20, transport=transport or public_transport()) as client:
             auth = None
             for path, prefix in (("/jwt-api-token-auth/", "JWT"), ("/api-token-auth/", "Token")):
                 r = await client.post(path, json={"username": link.username, "password": password})
@@ -376,8 +377,21 @@ def handshake_text(serial: str) -> str:
     ) + "\n"
 
 
+async def require_devices(db: AsyncSession, tenant_id: str) -> None:
+    """Devices push without a sign-in, so they check the company's package themselves.
+
+    A refused terminal keeps its records and sends them again, so nothing is lost on upgrading.
+    """
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant_id, "hr_advanced"):
+        holder = await db.get(m.Tenant, tenant_id)
+        raise entitlements.upgrade_error(getattr(holder, "industry", None), "hr_advanced")
+
+
 async def push_attlog(db: AsyncSession, link: m.HrmBiometricLink, body: str) -> dict:
     """ATTLOG lines: PIN<TAB>YYYY-MM-DD HH:MM:SS<TAB>state<TAB>verify…"""
+    await require_devices(db, link.tenant_id)
     zone = await _zone(db, link.tenant_id)
     counts: dict[str, int] = {}
     for line in (body or "").splitlines():

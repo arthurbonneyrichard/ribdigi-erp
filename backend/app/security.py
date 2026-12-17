@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app import models as m
-from app.rbac import has_permission, is_system_role, permissions_for_role, is_platform_role
+from app.rbac import INTERNAL_ONLY_ROLES, has_permission, is_system_role, permissions_for_role, is_platform_role
 from app.schemas import ApiKeyHeaderValue, UuidIdValue
 
 _BCRYPT_ROUNDS = 12  # same cost passlib used, so timing and existing hashes are unchanged
@@ -116,6 +116,9 @@ async def _claims_from_api_key(
     if tenant.status == "suspended":
         raise HTTPException(status_code=403, detail="Tenant suspended or missing")
 
+    from app import entitlements
+
+    await entitlements.load(db)
     claims = {
         "sub": f"apikey:{row.id}",
         "tenant_id": tenant_id,
@@ -129,6 +132,7 @@ async def _claims_from_api_key(
         "tenant_status": tenant.status,
         "read_only": tenants_svc.is_read_only(tenant),
         "package_code": getattr(tenant, "package_code", None) or "trial",
+        "feature_overrides": getattr(tenant, "feature_overrides", None),
         "enabled_modules": packages_svc.resolve_enabled_modules(tenant),
         "industry": packages_svc.canonicalize_industry(getattr(tenant, "industry", None)) or "",
         "branch_id": None,
@@ -143,6 +147,7 @@ async def _claims_from_api_key(
     request.state.user_id = claims["sub"]
     request.state.tenant_id = tenant_id
     request.state.api_key_id = row.id
+    await entitlements.enforce_request(db, request, claims)
     return claims
 
 
@@ -282,10 +287,18 @@ async def current_claims(
         ):
             raise HTTPException(status_code=403, detail="Tenant suspended or missing")
 
+    # Field marketers sit on Ribdigi House's own workspace and reach only their own screens.
+    if user.role in INTERNAL_ONLY_ROLES:
+        from app.field_access import enforce_field_paths
+        from app.house_crm_access import enforce_staff_paths, is_crm_staff_role
+
+        gate = enforce_staff_paths if is_crm_staff_role(user.role) else enforce_field_paths
+        gate(request.method, request.url.path, tenant)
+
     # Platform catalog roles: always use ROLE_PERMISSIONS. Persisted User.permissions
     # snapshots go stale when the catalog gains modules (e.g. platform_packages:write).
     data["role"] = user.role
-    if is_platform_role(user.role):
+    if is_platform_role(user.role) or user.role in INTERNAL_ONLY_ROLES:
         data["permissions"] = permissions_for_role(user.role)
     else:
         data["permissions"] = user.permissions or permissions_for_role(user.role)
@@ -293,14 +306,17 @@ async def current_claims(
     data["totp_enabled"] = bool(user.totp_enabled)
     data["tenant_status"] = tenant.status
     data["read_only"] = tenants_svc.is_read_only(tenant)
+    from app import entitlements
     from app import packages as packages_svc
 
+    await entitlements.load(db)
     data["package_code"] = getattr(tenant, "package_code", None) or "trial"
+    data["feature_overrides"] = getattr(tenant, "feature_overrides", None)
     data["enabled_modules"] = packages_svc.resolve_enabled_modules(tenant)
     data["industry"] = packages_svc.canonicalize_industry(getattr(tenant, "industry", None)) or ""
-    from app import restaurant_plan
-
-    data["package_locked_features"] = restaurant_plan.starter_locks(data["package_code"], data["industry"])
+    data["package_locked_features"] = entitlements.locked_features(
+        data["package_code"], data["industry"], data["feature_overrides"]
+    )
     data["branch_id"] = getattr(user, "branch_id", None)
     data["department_id"] = getattr(user, "department_id", None)
     from app import store_access as store_access_svc
@@ -332,6 +348,8 @@ async def current_claims(
         )
     request.state.user_id = user_id
     request.state.tenant_id = tenant_id
+    # Every signed-in route passes here, role-only ones included, so none can skip the package.
+    await entitlements.enforce_request(db, request, data)
     return data
 
 
@@ -414,7 +432,7 @@ def require_permission(module: str, action: str = "read"):
                 },
             )
         # Package + business-type feature gate (software-owner controlled modules)
-        if not is_platform_role(claims.get("role")):
+        if not is_platform_role(claims.get("role")) and claims.get("role") not in INTERNAL_ONLY_ROLES:
             from app import packages as packages_svc
 
             mod = (module or "").strip().lower()
@@ -445,6 +463,11 @@ def require_permission(module: str, action: str = "read"):
                 and not mod.startswith("platform_")
                 and mod not in enabled
             ):
+                from app import entitlements
+
+                for key, feature in entitlements.registry.FEATURES.items():
+                    if mod in feature.modules and not entitlements.claims_have(claims, key):
+                        raise entitlements.upgrade_error(industry, key)
                 raise HTTPException(
                     status_code=403,
                     detail={

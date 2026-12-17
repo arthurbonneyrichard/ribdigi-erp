@@ -48,6 +48,61 @@ async def _resolve_public(host: str, port: int) -> str:
     return infos[0][4][0]
 
 
+# The platform's own services. A company-chosen address must never reach them, whatever the host.
+BLOCKED_SERVICE_PORTS = frozenset({22, 2375, 2376, 3000, 5432, 5672, 6379, 8000, 9000, 9001, 11211, 15672, 27017})
+# Where a mail server listens.
+SMTP_PORTS = frozenset({25, 465, 587, 2525})
+
+
+def _allowed_lan() -> list:
+    """Private networks the operator lets companies print to (an on-premises install)."""
+    nets = []
+    for part in (settings.LAN_DEVICE_ALLOWLIST or "").split(","):
+        if part.strip():
+            nets.append(ipaddress.ip_network(part.strip(), strict=False))
+    return nets
+
+
+def _addresses(host: str, port: int) -> list[str]:
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise OSError("Address does not resolve") from exc
+    if not infos:
+        raise OSError("Address does not resolve")
+    return [info[4][0] for info in infos]
+
+
+def lan_device_address(host: str, port: int) -> str:
+    """The address to connect to for a receipt printer or cash drawer. OSError when not allowed.
+
+    On a hosted server a "private" address is the server's own network, not the shop's, so in
+    production only public addresses and the operator's allow-list are reached.
+    """
+    if int(port) in BLOCKED_SERVICE_PORTS:
+        raise OSError("That port is not allowed for a printer or drawer")
+    if not _production():
+        return host
+    allowed = _allowed_lan()
+    found = _addresses(host, port)
+    for raw in found:
+        ip = ipaddress.ip_address(raw)
+        if not ip.is_global and not any(ip in net for net in allowed):
+            raise OSError("That address is not allowed. Use the print agent for a printer in the shop.")
+    return found[0]
+
+
+def assert_company_smtp_target(host: str, port: int) -> None:
+    """A company's own mail server must be a public host on a mail port. OSError when not."""
+    if not _production():
+        return
+    if int(port) not in SMTP_PORTS:
+        raise OSError("Mail server port must be 25, 465, 587 or 2525")
+    for raw in _addresses(host, port):
+        if not ipaddress.ip_address(raw).is_global:
+            raise OSError("Mail server must be a public address")
+
+
 class _PublicOnlyBackend(httpcore.AsyncNetworkBackend):
     """Connects to the checked address. TLS still verifies the certificate against the original host name."""
 

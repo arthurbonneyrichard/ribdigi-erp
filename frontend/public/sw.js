@@ -1,6 +1,6 @@
 /* Ribdigi POS offline shell cache — application security only; not OS lockdown.
  * Never touches IndexedDB: queued sales survive every service-worker update. */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL = `ribdigi-pos-shell-${VERSION}`;
 const STATIC = `ribdigi-pos-static-${VERSION}`;
 const KEEP = new Set([SHELL, STATIC]);

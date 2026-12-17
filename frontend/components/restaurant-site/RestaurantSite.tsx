@@ -1043,6 +1043,7 @@ function BookingForm({
     if (!/^\+\d{8,15}$/.test(tel)) return setError('Add a phone number the restaurant can call, like 024 123 4567.');
     const when = `${date}T${time}`;
     if (new Date(when).getTime() < Date.now() - 60000) return setError('Pick a time that is still ahead.');
+    if (preOrder && bagLines.length > 12) return setError('You can order up to 12 different dishes ahead. Remove some and order them at the table.');
     setBusy(true);
     try {
       const row = await call(`/public/restaurant-site/${encodeURIComponent(site.slug)}/book`, {
@@ -1053,7 +1054,7 @@ function BookingForm({
           party_size: party,
           booked_for: when,
           notes: notes.trim() || null,
-          pre_order: preOrder ? bagLines.slice(0, 12).map((l) => ({ product_id: l.item.id, quantity: l.qty })) : [],
+          pre_order: preOrder ? bagLines.map((l) => ({ product_id: l.item.id, quantity: l.qty })) : [],
         }),
       });
       const nice = new Date(when).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

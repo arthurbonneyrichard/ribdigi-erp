@@ -64,7 +64,7 @@ judged for punctuality.
 
 ## Deploying
 
-`alembic upgrade head` (migration `20261204_0270`, adds `purchase_orders.sent_at` and
+`alembic upgrade head` (migration `20261217_0274`, adds `purchase_orders.sent_at` and
 `expected_date`) on the main database and every desk database, then restart the API and workers.
 Other unmerged work also starts from `0252`: the customer portal (`0253`, `0254`) and the
 enterprise controls pull request (`0260` to `0263`). Whichever merges later must point its first

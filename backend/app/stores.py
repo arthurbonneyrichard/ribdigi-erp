@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.schemas import validate_e164_phone_value
 from app.inventory import allocate_unlocated_stock, apply_warehouse_stock_change, get_or_create_warehouse_stock
@@ -612,6 +613,7 @@ async def create_transfer(
 
 
 async def submit_transfer(db: AsyncSession, *, tenant_id: str, transfer_id: str) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_SUBMITTABLE:
         raise HTTPException(status_code=409, detail=f"Cannot submit transfer in status {transfer.status}")
@@ -672,6 +674,7 @@ async def approve_transfer(
     transfer_id: str,
     actor_role: str | None = None,
 ) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_APPROVABLE:
         raise HTTPException(status_code=409, detail=f"Cannot approve transfer in status {transfer.status}")
@@ -760,6 +763,7 @@ async def reject_transfer(
     reason: str | None = None,
     actor_role: str | None = None,
 ) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_APPROVABLE:
         raise HTTPException(status_code=409, detail=f"Cannot reject transfer in status {transfer.status}")
@@ -786,6 +790,7 @@ async def reject_transfer(
 async def ship_transfer(
     db: AsyncSession, *, tenant_id: str, user_id: str, transfer_id: str
 ) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_SHIPPABLE:
         raise HTTPException(status_code=409, detail=f"Cannot ship transfer in status {transfer.status}")
@@ -852,6 +857,7 @@ async def ship_transfer(
 async def receive_transfer(
     db: AsyncSession, *, tenant_id: str, user_id: str, transfer_id: str
 ) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_RECEIVABLE:
         raise HTTPException(status_code=409, detail=f"Cannot receive transfer in status {transfer.status}")
@@ -899,6 +905,7 @@ async def cancel_transfer(
     transfer_id: str,
     reason: str | None = None,
 ) -> m.StockTransfer:
+    await lock_row(db, m.StockTransfer, transfer_id, tenant_id)
     transfer = await get_transfer(db, tenant_id, transfer_id)
     if transfer.status not in TRANSFER_CANCELLABLE:
         raise HTTPException(status_code=409, detail=f"Cannot cancel transfer in status {transfer.status}")

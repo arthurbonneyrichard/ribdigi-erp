@@ -30,7 +30,7 @@ def _env(data, message: str = "OK"):
 
 
 def _like(q: str) -> str:
-    safe = q.replace("\\", "\\\\").replace("%", "\%").replace("_", "\_")
+    safe = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{safe}%"
 
 

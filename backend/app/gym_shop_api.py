@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import gym as base
 from app import gym_shop as svc
 from app.db import get_db
+from app.idempotency import idempotent
 from app.schemas import NonNegativeMoneyValue, PositiveMoneyValue, UuidIdValue
 from app.security import require_permission
 
@@ -125,6 +126,7 @@ async def sales(claims=Read, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/sales/{sale_id}/refund")
+@idempotent("gym:/sales/{id}/refund")
 async def sale_refund(sale_id: UuidIdValue, payload: RefundBody, claims=Write, db: AsyncSession = Depends(get_db)):
     base.job(claims, "correct")  # a refund is a manager's decision
     data = await svc.refund(db, claims["tenant_id"], sale_id, items=payload.items, method=payload.method, user_id=claims.get("sub"))

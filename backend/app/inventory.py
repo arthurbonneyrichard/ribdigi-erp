@@ -43,7 +43,8 @@ async def get_or_create_warehouse_stock(
                 m.WarehouseStock.warehouse_id == warehouse_id,
                 m.WarehouseStock.product_id == product_id,
             )
-            .with_for_update()
+            .with_for_update(of=m.WarehouseStock)
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if row:
@@ -256,7 +257,8 @@ async def apply_stock_change(
     result = await db.execute(
         select(m.Product)
         .where(m.Product.id == product_id, m.Product.tenant_id == tenant_id)
-        .with_for_update()
+        .with_for_update(of=m.Product)
+        .execution_options(populate_existing=True)
     )
     product = result.scalar_one_or_none()
     if not product:

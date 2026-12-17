@@ -18,6 +18,7 @@ from app.email_design import EmailDesignPreview, EmailDesignUpdate
 
 from app import models as m
 from app.db import get_db
+from app.idempotency import idempotent
 from app.inventory import apply_line_items_stock, apply_stock_change
 from app.rbac import (
     RECORD_SCOPE_KEY,
@@ -32,6 +33,7 @@ from app.rbac import (
     serialize_user,
 )
 from app import custom_roles as custom_roles_svc
+from app import entitlements
 from app import org_units as org_units_svc
 from app import api_keys as api_keys_svc
 from app import webhooks as webhooks_svc
@@ -63,6 +65,8 @@ from app import notifications as notifications_svc
 from app import audit as audit_svc
 from app.middleware import client_ip_from_request
 from app import auth_guard
+from app import user_guard
+from app.locks import lock_row
 from app import backup as backup_svc
 from app import tenants as tenants_svc
 from app import packages as packages_svc
@@ -159,6 +163,7 @@ from app.schemas import (
     ReceiptPaperValue,
     InvoicePrintFormatValue,
     DocumentPrintFormatValue,
+    MarketListPaperValue,
     ReceiptPrintFormatValue,
     ReceiptChannelValue,
     E164PhoneValue,
@@ -409,6 +414,8 @@ from app import hotel_jobs as hotel_jobs_mod
 from app import fmcg as fmcg_svc
 from app import pharmacy as pharmacy_svc
 from app.rbac import (
+    HOUSE_CRM_ROLES,
+    INTERNAL_ONLY_ROLES,
     PLATFORM_ROLES,
     can_assign_company_admin,
     is_platform_owner_role,
@@ -437,12 +444,14 @@ from app import retail_offers_api as retail_offers_api_mod
 from app import billing_api as billing_api_mod
 from app import restaurant_api as restaurant_api_mod
 
-from app import restaurant_plan as restaurant_plan_mod  # noqa: E402
+from app import entitlements  # noqa: E402
 
-_plan_gate = [Depends(restaurant_plan_mod.restaurant_package_gate)]
-api.include_router(commerce_extras_api_mod.router, dependencies=_plan_gate)
+api.include_router(commerce_extras_api_mod.router)
 api.include_router(billing_api_mod.router)
-api.include_router(restaurant_api_mod.router, dependencies=_plan_gate)
+from app import packages_api as packages_api_mod  # noqa: E402
+
+api.include_router(packages_api_mod.router)
+api.include_router(restaurant_api_mod.router)
 api.include_router(restaurant_api_mod.public_router)
 api.include_router(restaurant_api_mod.order_public_router)
 api.include_router(restaurant_api_mod.site_public_router)
@@ -465,13 +474,13 @@ api.include_router(hotel_channels_api_mod.public_router)
 from app import till_payments_api as till_payments_api_mod  # noqa: E402
 
 for _till_router in till_payments_api_mod.ROUTERS:
-    api.include_router(_till_router, dependencies=_plan_gate)
+    api.include_router(_till_router)
 from app import pos_extras_api as pos_extras_api_mod  # noqa: E402
 
-api.include_router(pos_extras_api_mod.router, dependencies=_plan_gate)
+api.include_router(pos_extras_api_mod.router)
 api.include_router(pos_extras_api_mod.serial_router)
-api.include_router(retail_offers_api_mod.router, dependencies=_plan_gate)
-api.include_router(retail_offers_api_mod.scale_router, dependencies=_plan_gate)
+api.include_router(retail_offers_api_mod.router)
+api.include_router(retail_offers_api_mod.scale_router)
 from app import bakery_api as bakery_api_mod  # noqa: E402
 from app import fmcg_orders as fmcg_orders_svc  # noqa: E402
 from app import fmcg_orders_api as fmcg_orders_api_mod  # noqa: E402
@@ -528,6 +537,18 @@ api.include_router(gym_crm_api_mod.router)
 api.include_router(pharmacy_api_mod.router)
 api.include_router(wholesale_docs_api_mod.router)
 api.include_router(automation_api_mod.router)
+from app import integrity_api as integrity_api_mod  # noqa: E402
+
+api.include_router(integrity_api_mod.router)
+from app import controls_api as controls_api_mod  # noqa: E402
+
+api.include_router(controls_api_mod.router)
+
+from app import party_import_api as party_import_api_mod  # noqa: E402
+from app import approvals_api as approvals_api_mod  # noqa: E402
+
+api.include_router(party_import_api_mod.router)
+api.include_router(approvals_api_mod.router)
 api.include_router(global_search_mod.router)
 api.include_router(cost_centres_api_mod.router)
 api.include_router(crm_api_mod.router)
@@ -566,7 +587,7 @@ from app import fmcg_field_api as fmcg_field_api_mod  # noqa: E402
 api.include_router(fmcg_field_api_mod.router)
 from app import restaurant_tips_api as restaurant_tips_api_mod  # noqa: E402
 
-api.include_router(restaurant_tips_api_mod.router, dependencies=_plan_gate)
+api.include_router(restaurant_tips_api_mod.router)
 from app import hrm_documents_api as hrm_documents_api_mod  # noqa: E402
 
 api.include_router(hrm_documents_api_mod.router)
@@ -589,7 +610,7 @@ api.include_router(hotel_booking_api_mod.router)
 api.include_router(hotel_booking_api_mod.public_router)
 from app import online_alerts_api as online_alerts_api_mod
 
-api.include_router(online_alerts_api_mod.router, dependencies=_plan_gate)
+api.include_router(online_alerts_api_mod.router)
 from app import support_api as support_api_mod
 
 api.include_router(support_api_mod.router)
@@ -602,6 +623,26 @@ api.include_router(platform_monitor_api_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
+from app import field_marketing_api as field_marketing_api_mod  # noqa: E402
+
+api.include_router(field_marketing_api_mod.me_router)
+api.include_router(field_marketing_api_mod.admin_router)
+from app import house_crm_api as house_crm_api_mod  # noqa: E402
+
+api.include_router(house_crm_api_mod.router)
+api.include_router(house_crm_api_mod.webhook_router)
+from app import house_crm_sales_api as house_crm_sales_api_mod  # noqa: E402
+
+api.include_router(house_crm_sales_api_mod.router)
+from app import house_crm_marketing_api as house_crm_marketing_api_mod  # noqa: E402
+
+api.include_router(house_crm_marketing_api_mod.router)
+from app import error_log_api as error_log_api_mod
+
+api.include_router(error_log_api_mod.router)
+from app import system_health_api as system_health_api_mod
+
+api.include_router(system_health_api_mod.router)
 from app import legal_api as legal_api_mod  # noqa: E402
 
 api.include_router(legal_api_mod.router)
@@ -1563,7 +1604,13 @@ async def tenant_assign_subscription(
             term_unit=payload.term_unit,
             amount=data["amount"],
             plan_code=data.get("plan_code"),
+            currency=data.get("billing_currency"),
         )
+    elif data.get("billing_currency"):
+        from app import saas_billing as billing_svc
+
+        account = await billing_svc.get_or_create_account(db, tenant)
+        account.billing_currency = data["billing_currency"]
     await audit_svc.record_event(
         db,
         tenant_id=claims["tenant_id"],
@@ -3140,17 +3187,26 @@ async def auth_2fa_confirm(
     )
 
 
+async def _refuse_if_locked(db: AsyncSession, user: m.User, request: Request) -> None:
+    if auth_guard.is_locked(user):
+        await auth_guard.register_blocked_locked(db, user, request=request)
+        raise HTTPException(status_code=401, detail="This account is locked for a while after wrong tries.")
+
+
 @api.post("/auth/2fa/backup-codes")
 async def auth_2fa_regenerate_backup_codes(
     payload: TwoFactorConfirm,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
     user = await db.get(m.User, claims["sub"])
     if not user.totp_enabled:
         raise HTTPException(status_code=400, detail="Enable 2FA first")
+    await _refuse_if_locked(db, user, request)
     ok = await totp_svc.verify_user_second_factor(db, user, payload.code)
     if not ok:
+        await auth_guard.register_failure(db, user, request=request, reason="second_factor", action="2fa_failed")
         raise HTTPException(status_code=401, detail="Invalid 2FA code")
     codes = await totp_svc.replace_backup_codes(db, user)
     await audit_svc.record_event(
@@ -3169,6 +3225,7 @@ async def auth_2fa_regenerate_backup_codes(
 @api.post("/auth/2fa/disable")
 async def auth_2fa_disable(
     payload: TwoFactorDisable,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3180,10 +3237,13 @@ async def auth_2fa_disable(
             status_code=400,
             detail="2FA cannot be disabled for this role",
         )
+    await _refuse_if_locked(db, user, request)
     if not await asyncio.to_thread(verify_password, payload.password, user.password_hash):
+        await auth_guard.register_failure(db, user, request=request, reason="password")
         raise HTTPException(status_code=401, detail="Invalid password")
     ok = await totp_svc.verify_user_second_factor(db, user, payload.code)
     if not ok:
+        await auth_guard.register_failure(db, user, request=request, reason="second_factor", action="2fa_failed")
         raise HTTPException(status_code=401, detail="Invalid 2FA code")
     await totp_svc.disable_2fa(db, user)
     await audit_svc.record_event(
@@ -3234,7 +3294,14 @@ async def refresh(payload: RefreshRequest, request: Request, db: AsyncSession = 
     if not user or not user.is_active or user.tenant_id != session.tenant_id:
         raise HTTPException(status_code=401, detail="Invalid session user")
 
-    session.revoked_at = datetime.utcnow()
+    # Rotate exactly once: a second request holding the same token finds it already taken.
+    claimed = await db.execute(
+        update(m.AuthSession)
+        .where(m.AuthSession.id == session.id, m.AuthSession.revoked_at.is_(None))
+        .values(revoked_at=datetime.utcnow())
+    )
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
     # A till-only hold survives the token refresh; only a full sign-in lifts it.
     access, refresh_raw = await create_session(
         db, user=user, request=request, till_only=bool(getattr(session, "till_only", False))
@@ -3350,6 +3417,7 @@ async def revoke_session(
 @api.post("/auth/change-password")
 async def change_password(
     payload: ChangePasswordRequest,
+    request: Request,
     claims=Depends(current_claims),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3357,9 +3425,11 @@ async def change_password(
     user = await db.get(m.User, claims["sub"])
     if not user or user.tenant_id != claims["tenant_id"]:
         raise HTTPException(status_code=404, detail="User not found")
+    await _refuse_if_locked(db, user, request)
     if not await asyncio.to_thread(
         verify_password, payload.current_password, user.password_hash
     ):
+        await auth_guard.register_failure(db, user, request=request, reason="change_password")
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     validate_password_strength(payload.new_password, role=user.role)
     if payload.new_password == payload.current_password:
@@ -3526,8 +3596,14 @@ async def password_reset(payload: PasswordResetConfirm, request: Request, db: As
     if not user:
         raise HTTPException(status_code=400, detail="Invalid reset token")
     validate_password_strength(payload.new_password, role=user.role)
+    claimed = await db.execute(
+        update(m.AuthToken)
+        .where(m.AuthToken.id == row.id, m.AuthToken.used_at.is_(None))
+        .values(used_at=datetime.utcnow())
+    )
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
     user.password_hash = hash_password(payload.new_password)
-    row.used_at = datetime.utcnow()
     # The emailed link proves the owner: lift any lockout so they can sign in with the new password.
     auth_guard.clear_after_password_reset(user)
     await _optional_login_step(
@@ -3731,9 +3807,13 @@ async def me(request: Request, claims=Depends(current_claims), db: AsyncSession 
             "record_scope": record_scope_from_permissions(user.role, perms if isinstance(perms, dict) else None),
             "package_code": claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
             "enabled_modules": live_modules,
-            "package_locked_features": restaurant_plan_mod.starter_locks(
+            "package_name": entitlements.package_name(
+                claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial")
+            ),
+            "package_locked_features": entitlements.locked_features(
                 claims.get("package_code") or (getattr(tenant, "package_code", None) if tenant else "trial"),
                 live_industry,
+                getattr(tenant, "feature_overrides", None) if tenant else None,
             ),
             "industry": live_industry,
             "industry_raw": (str(raw_industry).strip() if raw_industry else None) or None,
@@ -3823,6 +3903,10 @@ async def _get_tenant_user(
         raise HTTPException(status_code=404, detail="User not found")
     if actor_role is not None and not is_platform_role(actor_role) and is_platform_role(user.role):
         raise HTTPException(status_code=404, detail="User not found")
+    if user.role in HOUSE_CRM_ROLES:
+        raise HTTPException(status_code=409, detail="This account is CRM staff. Manage it under CRM team.")
+    if user.role in INTERNAL_ONLY_ROLES:
+        raise HTTPException(status_code=409, detail="This account is a field marketer. Manage it under Field marketing.")
     return user
 
 
@@ -4353,6 +4437,7 @@ async def user_unlock(
 ):
     """Lift a sign-in lockout early. Only inside the admin's own company (404 otherwise)."""
     user = await _get_tenant_user(db, claims["tenant_id"], user_id, actor_role=claims.get("role"))
+    user_guard.assert_may_manage(claims, user)
     state = await auth_guard.unlock_account(
         db,
         user,
@@ -4448,6 +4533,11 @@ async def users_import(
         actor_role=claims.get("role"),
     )
     prepared = report.pop("_prepared", [])
+    for item in prepared:
+        user_guard.assert_covers(claims, item["role"], None)
+        user_guard.assert_scope(claims, item["role"], None)
+    if prepared:
+        await user_guard.assert_store_grant(db, claims, [])
     if dry_run:
         return env(report, "Validation complete — no users created")
 
@@ -4606,6 +4696,8 @@ async def add_user(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         role_perms = dict(role_perms)
         role_perms[RECORD_SCOPE_KEY] = scope
+    user_guard.assert_covers(claims, role_key, role_perms)
+    user_guard.assert_scope(claims, role_key, role_perms)
     user = m.User(
         tenant_id=claims["tenant_id"],
         email=payload.email,
@@ -4636,6 +4728,7 @@ async def add_user(
         store_ids=list(payload.store_ids or []),
         actor_user_id=claims.get("sub"),
     )
+    await user_guard.assert_store_grant(db, claims, store_ids)
 
     await audit_svc.record_event(
         db,
@@ -4671,6 +4764,7 @@ async def confirm_user_email(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
     user.email_verified = True
     await audit_svc.record_event(
         db,
@@ -4700,6 +4794,21 @@ async def update_user(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
+    user_guard.assert_not_own_access(
+        claims,
+        user,
+        changes_access=bool(
+            payload.record_scope is not None
+            or payload.clear_branch
+            or payload.clear_department
+            or payload.branch_id is not None
+            or payload.department_id is not None
+            or payload.clear_store
+            or payload.store_id is not None
+            or payload.store_ids is not None
+        ),
+    )
     changes: dict = {}
 
     if payload.full_name is not None:
@@ -4731,6 +4840,9 @@ async def update_user(
             )
         if user.id == claims["sub"] and role_key != user.role:
             raise HTTPException(status_code=400, detail="Cannot change your own role")
+        if role_key != user.role:
+            user_guard.assert_covers(claims, role_key, role_perms)
+            user_guard.assert_scope(claims, role_key, role_perms)
         if role_key == "company_admin" and not can_assign_company_admin(claims.get("role")):
             raise HTTPException(
                 status_code=403,
@@ -4784,6 +4896,7 @@ async def update_user(
             scope = normalize_record_scope(payload.record_scope)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        user_guard.assert_scope(claims, user.role, {RECORD_SCOPE_KEY: scope})
         perms = dict(user.permissions or permissions_for_role(user.role))
         if perms.get(RECORD_SCOPE_KEY) != scope:
             perms[RECORD_SCOPE_KEY] = scope
@@ -4826,6 +4939,7 @@ async def update_user(
             )
             if pruned is not None:
                 changes["store_ids"] = [r.store_id for r in pruned]
+                await user_guard.assert_store_grant(db, claims, changes["store_ids"])
 
     if payload.clear_store or payload.store_id is not None or payload.store_ids is not None:
         from app import store_access as store_access_svc
@@ -4836,6 +4950,7 @@ async def update_user(
             desired_stores = store_access_svc.merge_store_ids(payload.store_id, list(payload.store_ids))
         else:
             desired_stores = [payload.store_id] if payload.store_id else []
+        await user_guard.assert_store_grant(db, claims, desired_stores)
         rows = await store_access_svc.replace_memberships(
             db,
             tenant_id=claims["tenant_id"],
@@ -4879,6 +4994,7 @@ async def deactivate_user(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, user)
+    user_guard.assert_may_manage(claims, user)
     if user.id == claims["sub"]:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
     await user_accounts_svc.require_remaining_company_admin(
@@ -4923,6 +5039,9 @@ async def delete_user_account(
         db, claims["tenant_id"], user_id, actor_role=claims.get("role")
     )
     await _reject_user_outside_actor_stores(db, claims, target)
+    # Platform accounts keep their own answer from delete_tenant_user.
+    if not is_platform_role(target.role):
+        user_guard.assert_may_manage(claims, target)
     snapshot = await user_accounts_svc.delete_tenant_user(
         db,
         tenant_id=claims["tenant_id"],
@@ -4958,12 +5077,42 @@ async def dashboard(
         user_id=claims["sub"],
         store_id=store_id,
     )
-    return env(
-        await build_dashboard(
+    from app import cache as cache_svc
+    from app.db import current_desk
+
+    async def _load():
+        return await build_dashboard(
             db,
             claims["tenant_id"],
             store_id=scope["store_id"],
             store_ids=scope["store_ids"],
+        )
+
+    desk = current_desk()
+    tenant_id = claims["tenant_id"]
+
+    async def _refresh():
+        # Runs after the request has ended, so it opens its own session on the same desk database.
+        from app.db import SessionLocal, on_desk
+
+        with on_desk(desk):
+            async with SessionLocal() as bg_db:
+                return await build_dashboard(
+                    bg_db, tenant_id, store_id=scope["store_id"], store_ids=scope["store_ids"]
+                )
+
+    # Key carries tenant, desk database and the exact store scope this user may see, so one
+    # user's narrower view is never served to another. Short TTL: figures may trail by seconds.
+    return env(
+        await cache_svc.get_or_set(
+            claims["tenant_id"],
+            "dashboard",
+            (current_desk(), scope["store_id"], sorted(scope["store_ids"]) if scope["store_ids"] is not None else None),
+            int(settings.DASHBOARD_CACHE_TTL_SECONDS),
+            _load,
+            lock_wait_seconds=25.0,
+            stale_seconds=int(settings.DASHBOARD_STALE_SECONDS),
+            refresh_loader=_refresh,
         )
     )
 
@@ -4990,7 +5139,7 @@ async def products(
         params["rx"] = bool(rx_only)
     q_clean = (q or "").strip()
     if q_clean:
-        extra_parts.append("(name ILIKE :q OR sku ILIKE :q OR COALESCE(barcode, '') ILIKE :q)")
+        extra_parts.append("(name ILIKE :q OR sku ILIKE :q OR barcode ILIKE :q)")
         params["q"] = f"%{q_clean}%"
     extra = " AND ".join(extra_parts)
     from app import schema_compat
@@ -5039,7 +5188,7 @@ async def add_product(
     db: AsyncSession = Depends(get_db),
 ):
     if payload.tracks_serials:
-        restaurant_plan_mod.require_serials_allowed(claims)
+        entitlements.require(claims, "serials")
     data = payload.model_dump()
     category_id, brand_id, unit_id, category_label = await catalog_meta_svc.resolve_product_refs(
         db,
@@ -5310,7 +5459,7 @@ async def patch_product(
     db: AsyncSession = Depends(get_db),
 ):
     if payload.tracks_serials:
-        restaurant_plan_mod.require_serials_allowed(claims)
+        entitlements.require(claims, "serials")
     product = (
         await db.execute(
             select(m.Product).where(
@@ -6315,6 +6464,7 @@ async def cancel_stock_count(
 
 
 @api.post("/inventory/adjust/{product_id}")
+@idempotent("/inventory/adjust/{id}")
 async def adjust(
     product_id: UuidIdValue,
     payload: StockAdjust,
@@ -6322,51 +6472,20 @@ async def adjust(
     db: AsyncSession = Depends(get_db),
 ):
     """Coded stock adjustment (BR-5.2): damage | theft | expiry | found | lost."""
-    from app.inventory import STOCK_ADJUSTMENT_REASONS
+    from app import limited_actions
 
-    reason = (payload.reason or "").strip().lower()
-    if reason not in STOCK_ADJUSTMENT_REASONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reason must be one of {sorted(STOCK_ADJUSTMENT_REASONS)}",
-        )
-    from app import store_access as store_access_svc
+    await limited_actions.check_stock_adjust(db, claims, payload)
+    if money_json(payload.quantity) < 0:
+        from app import controls as controls_svc
 
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id or None,
-    )
-    product = await apply_stock_change(
-        db,
-        tenant_id=claims["tenant_id"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        movement_type="adjustment",
-        user_id=claims["sub"],
-        notes=payload.notes,
-        reason=reason,
-        warehouse_id=payload.warehouse_id or None,
-        allow_negative=True,
-        reference_type="stock_adjustment",
-    )
-    from app import accounting as accounting_svc
-
-    await accounting_svc.post_stock_adjustment_journal(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=product_id,
-        quantity_delta=money_json(payload.quantity),
-        reason=reason,
-    )
+        await controls_svc.require_stock_write_off(db, claims, product_id, abs(money_json(payload.quantity)))
+    product = await limited_actions.stock_adjust(db, claims, product_id, payload)
     await db.commit()
     return env(
         {
             "product_id": product.id,
             "stock_qty": money_json(product.stock_qty),
-            "reason": reason,
+            "reason": (payload.reason or "").strip().lower(),
             "warehouse_id": payload.warehouse_id or None,
         },
         "Stock adjusted",
@@ -6374,6 +6493,7 @@ async def adjust(
 
 
 @api.post("/inventory/stock-in")
+@idempotent("/inventory/stock-in")
 async def stock_in(
     payload: StockMove,
     claims=Depends(require_permission("inventory", "write")),
@@ -6437,6 +6557,7 @@ async def stock_in(
 
 
 @api.post("/inventory/opening-stock")
+@idempotent("/inventory/opening-stock")
 async def opening_stock_post(
     payload: OpeningStockCreate,
     claims=Depends(require_permission("inventory", "write")),
@@ -6490,64 +6611,22 @@ async def opening_stock_list(
 
 
 @api.post("/inventory/stock-out")
+@idempotent("/inventory/stock-out")
 async def stock_out(
     payload: StockOut,
     claims=Depends(require_permission("inventory", "write")),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.inventory import STOCK_OUT_REFERENCE_TYPES
+    from app import limited_actions
 
-    # Defense in depth — schema Literal already rejects omit/blank/invalid
-    ref = (payload.reference_type or "").strip().lower()
-    if ref not in STOCK_OUT_REFERENCE_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"reference_type must be one of {sorted(STOCK_OUT_REFERENCE_TYPES)}",
-        )
-    # OpenAPI StockMovementReferenceIdValue → 422; catalog also defends → 400.
-    from app.honesty import optional_honest_narrative
-
-    ref_id = optional_honest_narrative(
-        payload.reference_id, label="stock movement reference id", max_length=36
-    )
-    from app import store_access as store_access_svc
-
-    await store_access_svc.require_location_warehouse(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        warehouse_id=payload.warehouse_id,
-    )
-    result = await catalog_svc.stock_out_with_batch(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        product_id=payload.product_id,
-        quantity=money_json(payload.quantity),
-        unit_id=payload.unit_id,
-        notes=payload.notes,
-        warehouse_id=payload.warehouse_id,
-        variant_id=payload.variant_id,
-        batch_id=payload.batch_id,
-        reference_type=ref,
-        reference_id=ref_id,
-    )
-    result["reference_type"] = ref
-    result["reference_id"] = ref_id
-    # Sales/transfers are booked by their own documents; every other manual
-    # stock-out is a write-off/internal use and must relieve GL inventory.
+    ref, ref_id = await limited_actions.check_stock_out(db, claims, payload)
     if ref not in {"sale", "transfer"}:
-        from app import accounting as accounting_svc
+        from app import controls as controls_svc
 
-        await accounting_svc.post_stock_adjustment_journal(
-            db,
-            tenant_id=claims["tenant_id"],
-            user_id=claims["sub"],
-            product_id=payload.product_id,
-            quantity_delta=-money_json(result.get("quantity_base") or 0),
-            reason=f"stock_out_{ref}",
-            variant_id=payload.variant_id,
+        await controls_svc.require_stock_write_off(
+            db, claims, payload.product_id, money_json(payload.quantity), unit_id=payload.unit_id
         )
+    result = await limited_actions.stock_out(db, claims, payload, ref, ref_id)
     await db.commit()
     return env(result, "Stock out recorded")
 
@@ -7191,6 +7270,8 @@ async def add_customer(
     from app import customers as customers_svc
 
     data = _normalize_party_profile(payload.model_dump(), kind="customer")
+    if data.get("credit_limit"):
+        entitlements.require(claims, "customer_credit")
     await _ensure_party_code_unique(db, claims["tenant_id"], data.get("code"))
     party, group = await customers_svc.create_customer(db, claims, data)
     await webhooks_svc.emit_event(
@@ -7221,6 +7302,10 @@ async def patch_customer(
     data = _normalize_party_profile(payload.model_dump(exclude_unset=True), kind="customer")
     data.pop("tenant_id", None)
     data.pop("company_id", None)
+    # Keeping or clearing a limit already there needs no package; setting a new one does.
+    limit = data.get("credit_limit")
+    if limit and float(limit) != float(party.credit_limit or 0):
+        entitlements.require(claims, "customer_credit")
     _tenant_id, company_id, _party_cols = await customers_svc.ownership_from_auth(db, claims)
     if "customer_group_id" in data:
         group_id = data["customer_group_id"]
@@ -7672,6 +7757,7 @@ async def tx_add(kind: str, payload: TransactionCreate, claims: dict, db: AsyncS
         from app.credit import claims_may_override_credit, enforce_customer_credit_limit
         from app.sales import require_active_customer
 
+        await lock_row(db, m.Party, payload.party_id, claims["tenant_id"])
         party = await require_active_customer(db, claims["tenant_id"], payload.party_id)
         tx_override_info = enforce_customer_credit_limit(
             party,
@@ -7753,7 +7839,10 @@ async def sale(
 
 @api.get("/sales/invoices")
 async def list_sales_invoices(
+    response: Response,
     status: Annotated[SalesInvoiceStatusValue | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     claims=Depends(require_permission("sales", "read")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -7781,8 +7870,14 @@ async def list_sales_invoices(
             )
         else:
             stmt = stmt.where(m.SalesInvoice.status == wanted)
-    rows = (await db.execute(stmt)).scalars().all()
-    return env([await sales_svc.serialize_invoice(db, inv) for inv in rows])
+    # Newest first, bounded: a company with hundreds of thousands of invoices must not be able to
+    # pull them all in one request. X-Has-More tells the screen there are older rows to page to.
+    rows = (await db.execute(stmt.limit(limit + 1).offset(offset))).scalars().all()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    response.headers["X-Result-Limit"] = str(limit)
+    response.headers["X-Has-More"] = "true" if more else "false"
+    return env(await sales_svc.serialize_invoices(db, list(rows)))
 
 
 @api.get("/sales/made")
@@ -8086,6 +8181,7 @@ async def update_purchasing_settings(
 
 
 @api.post("/sales/invoices")
+@idempotent("/sales/invoices")
 async def create_sales_invoice(
     payload: SalesInvoiceCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -8275,6 +8371,7 @@ async def print_sales_invoice(
 
 
 @api.post("/sales/invoices/{invoice_id}/post")
+@idempotent("/sales/invoices/{id}/post")
 async def post_sales_invoice(
     invoice_id: UuidIdValue,
     payload: CreditLimitOverrideBody | None = None,
@@ -9037,6 +9134,7 @@ async def list_sales_returns(
 
 
 @api.post("/sales/returns")
+@idempotent("/sales/returns")
 async def create_sales_return(
     payload: SalesReturnCreate,
     claims=Depends(require_permission("sales", "write")),
@@ -9140,6 +9238,7 @@ async def send_sales_return(
 
 
 @api.post("/sales/returns/{return_id}/post")
+@idempotent("/sales/returns/{id}/post")
 async def post_sales_return(
     return_id: UuidIdValue,
     payload: SalesReturnPost = SalesReturnPost(),
@@ -9200,6 +9299,7 @@ async def cancel_sales_return(
 
 
 @api.post("/sales/payments")
+@idempotent("/sales/payments")
 async def record_sales_payment(
     payload: CustomerPaymentCreate,
     claims=Depends(current_claims),
@@ -9879,10 +9979,11 @@ async def print_purchase_order(
 @api.get("/purchasing/orders/{po_id}/market-list")
 async def print_market_list(
     po_id: UuidIdValue,
+    paper: Annotated[MarketListPaperValue, Query()] = "a4",
     claims=Depends(require_permission("purchasing", "read")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Printable shopping sheet (HTML) for buying the items yourself. Does not change status."""
+    """Printable shopping sheet (HTML) for buying the items yourself, on A4 or 80mm. Does not change status."""
     po = await purchasing_svc.get_po(db, claims["tenant_id"], po_id)
     assert_record_access(claims, po.created_by)
     data = await purchasing_svc.serialize_po(db, po)
@@ -9898,7 +9999,8 @@ async def print_market_list(
         ).scalars().all()
         labels = {p.id: (p.name or p.sku or p.id) for p in rows}
     store_name = await purchasing_svc.po_print_store_name(db, tenant_id=claims["tenant_id"], warehouse_id=po.warehouse_id)
-    html_page = purchasing_svc.market_list_print_html(
+    render = purchasing_svc.market_list_thermal_html if paper == "80mm" else purchasing_svc.market_list_print_html
+    html_page = render(
         data,
         supplier_name=supplier.name,
         company_name=tenant.company_name or "",
@@ -10010,6 +10112,7 @@ async def list_grns(
 
 
 @api.post("/purchasing/grn")
+@idempotent("/purchasing/grn")
 async def create_grn(
     payload: GrnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10174,6 +10277,7 @@ async def list_purchase_returns(
 
 
 @api.post("/purchasing/returns")
+@idempotent("/purchasing/returns")
 async def create_purchase_return(
     payload: PurchaseReturnCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10273,6 +10377,7 @@ async def send_purchase_return(
 
 
 @api.post("/purchasing/returns/{return_id}/post")
+@idempotent("/purchasing/returns/{id}/post")
 async def post_purchase_return(
     return_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10348,6 +10453,7 @@ async def list_purchase_invoices(
 
 
 @api.post("/purchasing/invoices")
+@idempotent("/purchasing/invoices")
 async def create_purchase_invoice(
     payload: PurchaseInvoiceCreate,
     claims=Depends(require_permission("purchasing", "write")),
@@ -10510,6 +10616,7 @@ async def purchase_invoice_ocr_suggest(
 
 
 @api.post("/purchasing/invoices/{invoice_id}/approve")
+@idempotent("/purchasing/invoices/{id}/approve")
 async def approve_purchase_invoice(
     invoice_id: UuidIdValue,
     claims=Depends(require_permission("purchasing", "write")),
@@ -11642,6 +11749,7 @@ async def _pos_sale_impl_body(payload: PosSaleCreate, claims: dict, db: AsyncSes
     if payload.party_id:
         from app.sales import require_active_customer
 
+        await lock_row(db, m.Party, payload.party_id, claims["tenant_id"])
         party = await require_active_customer(db, claims["tenant_id"], payload.party_id)
         customer_name = party.name
 
@@ -12399,6 +12507,7 @@ async def pos_sale_returnable(
 
 
 @api.post("/pos/sales/{sale_id}/returns")
+@idempotent("/pos/sales/{id}/returns")
 async def pos_sale_return(
     sale_id: UuidIdValue,
     payload: PosTillReturnCreate,
@@ -12419,8 +12528,18 @@ async def pos_sale_return(
         refund_method=payload.refund_method,
         notes=payload.notes,
     )
+    from app import controls as controls_svc
+
+    try:
+        await controls_svc.require_within_limit(
+            db, claims, "refund_limit", money_json(ret.total_amount), "refund"
+        )
+    except HTTPException:
+        await db.rollback()
+        raise
     await db.commit()
     data = await serialize_return(db, ret)
+    data["gift_card_restored"] = money_json(getattr(ret, "gift_card_restored", 0) or 0)
     session = await db.get(m.PosSession, ret.session_id) if ret.session_id else None
     if session is not None:
         data["session"] = await pos_svc.serialize_session(db, session)
@@ -12985,6 +13104,7 @@ async def expenses(
 
 
 @api.post("/expenses")
+@idempotent("/expenses")
 async def add_expense(
     payload: ExpenseCreate,
     claims=Depends(require_permission("expenses", "write")),
@@ -13198,6 +13318,7 @@ async def delete_expense_attachment(
 
 
 @api.post("/expenses/{expense_id}/approve")
+@idempotent("/expenses/{id}/approve")
 async def approve_expense(
     expense_id: UuidIdValue,
     payload: ExpenseDecision = ExpenseDecision(),
@@ -13408,6 +13529,7 @@ async def coa_opening_status(
 
 
 @api.post("/accounting/opening-balances")
+@idempotent("/accounting/opening-balances")
 async def coa_opening_post(
     payload: OpeningBalanceCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -13458,6 +13580,7 @@ async def list_cash_transfers(
 
 
 @api.post("/accounting/transfers")
+@idempotent("/accounting/transfers")
 async def create_cash_transfer(
     payload: CashTransferCreate,
     claims=Depends(require_permission("accounting", "write")),
@@ -14098,22 +14221,21 @@ async def list_journals(
 
 
 @api.post("/accounting/journal-entries")
+@idempotent("/accounting/journal-entries")
 async def create_journal(
     payload: JournalCreate,
     claims=Depends(require_permission("accounting", "write")),
     db: AsyncSession = Depends(get_db),
 ):
     from app import accounting as accounting_svc
+    from app import controls as controls_svc
 
-    entry = await accounting_svc.post_journal_entry(
-        db,
-        tenant_id=claims["tenant_id"],
-        user_id=claims["sub"],
-        description=payload.description,
-        reference=payload.reference,
-        entry_date=reports_svc.parse_date(payload.entry_date),
-        lines=[ln.model_dump() for ln in payload.lines],
+    await controls_svc.require_within_limit(
+        db, claims, "journal_limit", sum(money_json(ln.debit or 0) for ln in payload.lines), "journal entry"
     )
+    from app import limited_actions
+
+    entry = await limited_actions.journal(db, claims, payload)
     await db.commit()
     return env(await accounting_svc.serialize_journal(db, entry), "Journal entry posted")
 
@@ -15846,7 +15968,7 @@ async def print_customer_credit_statement(
 async def send_customer_credit_statement(
     customer_id: UuidIdValue,
     to: Annotated[EmailStr | None, Query()] = None,
-    claims=Depends(require_permission("credit", "read")),
+    claims=Depends(require_permission("credit", "write")),
     db: AsyncSession = Depends(get_db),
 ):
     """Email the statement of account with the PDF attached. Optional Query `to` ∈ EmailStr; omit → customer email."""
@@ -16010,6 +16132,7 @@ async def customer_outstanding(
 
 
 @api.post("/customers/{customer_id}/payments")
+@idempotent("/customers/{id}/payments")
 async def customer_payment_alias(
     customer_id: UuidIdValue,
     payload: CustomerPaymentCreate,
@@ -16134,6 +16257,7 @@ async def supplier_payment_schedule(
 
 
 @api.post("/suppliers/{supplier_id}/payments")
+@idempotent("/suppliers/{id}/payments")
 async def supplier_payment(
     supplier_id: UuidIdValue,
     payload: SupplierPaymentCreate,

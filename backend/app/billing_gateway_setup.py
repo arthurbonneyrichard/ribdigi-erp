@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import datetime
 
@@ -214,7 +215,7 @@ async def test_gateway(db: AsyncSession, *, actor: dict, request: Request) -> di
         provider=row.provider, mode=row.mode, secret=secret, base_url=row.api_base_url
     )
     probe = getattr(gateway, "test_connection", None)
-    ok, message = probe() if callable(probe) else (False, "provider_not_supported")
+    ok, message = await asyncio.to_thread(probe) if callable(probe) else (False, "provider_not_supported")
     row.last_test_ok = bool(ok)
     row.last_test_at = _now()
     row.last_test_message = message[:80]

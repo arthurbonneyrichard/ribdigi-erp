@@ -28,6 +28,15 @@ logger = logging.getLogger(__name__)
 
 # In-memory outbox for tests / development inspection
 _DEV_OUTBOX: list[dict[str, Any]] = []
+_DEV_OUTBOX_LIMIT = 200
+
+
+def _remember(record: dict[str, Any]) -> None:
+    """Development and tests can read what was sent. Production keeps nothing: bodies hold links."""
+    if (settings.APP_ENV or "").strip().lower() == "production":
+        return
+    _DEV_OUTBOX.append(record)
+    del _DEV_OUTBOX[:-_DEV_OUTBOX_LIMIT]
 
 # Platform sender names that should be shown as the Ribdigi House logo, not text.
 _PLATFORM_BRAND_ALIASES = frozenset(
@@ -657,6 +666,10 @@ def _smtp_send_sync(msg: EmailMessage, cfg: SmtpConfig) -> None:
     timeout = float(settings.SMTP_TIMEOUT_SECONDS)
     user = (cfg.username or "").strip() or None
     password = cfg.password or None
+    if cfg.source == "tenant":
+        from app.outbound import assert_company_smtp_target
+
+        assert_company_smtp_target(host, port)
 
     if cfg.use_ssl:
         context = ssl.create_default_context()
@@ -731,18 +744,26 @@ async def send_email(
     }
 
     if mode == "console":
-        _DEV_OUTBOX.append(record)
+        _remember(record)
         logger.info("EMAIL console to=%s subject=%s", recipients, subject)
         return EmailResult(sent=True, mode="console", recipients=recipients)
 
     try:
         await asyncio.to_thread(_smtp_send_sync, msg, c)
-        _DEV_OUTBOX.append({**record, "delivered": True})
+        _remember({**record, "delivered": True})
         return EmailResult(sent=True, mode="smtp", recipients=recipients)
     except Exception as exc:
         logger.exception("SMTP send failed")
-        _DEV_OUTBOX.append({**record, "delivered": False, "error": str(exc)})
-        return EmailResult(sent=False, mode="smtp", recipients=recipients, error=str(exc)[:500])
+        _remember({**record, "delivered": False, "error": str(exc)})
+        error = str(exc)[:500]
+        if c.source == "tenant":
+            # The company chose the address, so the reply must not describe what is listening there.
+            error = (
+                "The mail server refused the username or password."
+                if isinstance(exc, smtplib.SMTPAuthenticationError)
+                else "Could not send through your mail server. Check the host, port and security settings."
+            )
+        return EmailResult(sent=False, mode="smtp", recipients=recipients, error=error)
 
 
 def verification_link(token: str) -> str:

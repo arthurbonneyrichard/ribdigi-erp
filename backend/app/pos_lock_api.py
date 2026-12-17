@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import pos_lock as lock_svc
 from app.db import get_db
 from app.schemas import FiniteMoneyValue, UuidIdValue
+from app import models as m
+from app import user_guard
 from app.security import current_claims, require_permission
 
 router = APIRouter(tags=["pos-lock"])
@@ -161,6 +163,13 @@ async def pos_kiosk_close(
     return _env(data, "Kiosk mode closed")
 
 
+async def _assert_may_manage_passcode(db: AsyncSession, claims: dict, user_id: str) -> None:
+    """A passcode lets its holder act as that person at the till, so it follows account rules."""
+    target = await db.get(m.User, user_id)
+    if target is not None and target.tenant_id == claims["tenant_id"]:
+        user_guard.assert_may_manage(claims, target)
+
+
 @router.get("/users/pos-passcodes")
 async def pos_passcode_list(
     claims=Depends(require_permission("users", "read")),
@@ -176,6 +185,7 @@ async def pos_passcode_set(
     claims=Depends(require_permission("users", "write")),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_may_manage_passcode(db, claims, user_id)
     data = await lock_svc.set_passcode(
         db, tenant_id=claims["tenant_id"], admin_id=claims["sub"], user_id=user_id, passcode=payload.passcode
     )
@@ -189,6 +199,7 @@ async def pos_passcode_active(
     claims=Depends(require_permission("users", "write")),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_may_manage_passcode(db, claims, user_id)
     data = await lock_svc.set_passcode_active(
         db, tenant_id=claims["tenant_id"], admin_id=claims["sub"], user_id=user_id, is_active=payload.is_active
     )

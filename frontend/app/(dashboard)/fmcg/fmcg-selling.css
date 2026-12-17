@@ -5,13 +5,13 @@
   --fs-bg:#F4F8EF;--fs-panel:#FFFFFF;--fs-ink:#10211B;--fs-muted:#4D5D56;--fs-line:#DFEBD3;--fs-soft:#F7FAF3;
   --fs-brand:#4AB012;--fs-deep:#006B2E;--fs-forest:#003D1F;--fs-tint:#E8F4DD;--fs-bar:#006B2E;
   --fs-gold:#8A6414;--fs-gold-tint:#FBF1DC;--fs-bad:#8A2A12;--fs-bad-tint:#FCE7E2;
-  --fs-shadow:0 1px 2px rgba(0,61,31,.05),0 10px 30px -18px rgba(0,61,31,.28);
+  --fs-shadow:0 1px 2px rgba(0,61,31,.05);
   --fs-ring:0 0 0 3px rgba(74,176,18,.28);
   display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:24px;background:var(--fs-bg);color:var(--fs-ink)
 }
 [data-theme="dark"] .main .fmcg-sell{
-  --fs-bg:var(--ws-page,#0F1A14);--fs-panel:var(--ws-card,#16241C);--fs-ink:var(--ws-text,#E8F2E4);--fs-muted:var(--ws-muted,#A3B8AB);--fs-line:var(--ws-line,#2A3D31);--fs-soft:var(--ws-panel,#132019);
-  --fs-brand:#7BD14A;--fs-deep:#7BD14A;--fs-forest:#A5E37E;--fs-tint:var(--ws-panel,#1E3326);--fs-bar:#4AB012;
+  --fs-bg:var(--ws-page,#0B0C0B);--fs-panel:var(--ws-card,#161816);--fs-ink:var(--ws-text,#E8F2E4);--fs-muted:var(--ws-muted,#C4C7C0);--fs-line:var(--ws-line,#30332E);--fs-soft:var(--ws-panel,#161816);
+  --fs-brand:#7BD14A;--fs-deep:#7BD14A;--fs-forest:#A5E37E;--fs-tint:var(--ws-panel,#222421);--fs-bar:#4AB012;
   --fs-gold:#E7C36B;--fs-gold-tint:#33291A;--fs-bad:#F2A08C;--fs-bad-tint:#3A1F19;
   --fs-shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -18px rgba(0,0,0,.6)
 }
@@ -25,7 +25,7 @@
 .main .fmcg-sell button:focus-visible,.main .fmcg-sell a:focus-visible{outline:none;box-shadow:var(--fs-ring)}
 .main .fmcg-sell button:disabled{opacity:.45;cursor:not-allowed}
 .main .fmcg-sell button.fs-primary{background:linear-gradient(135deg,#006B2E,#0A813B);border-color:#006B2E;color:#fff}
-[data-theme="dark"] .main .fmcg-sell button.fs-primary{background:#7BD14A;border-color:#7BD14A;color:#0F1A14}
+[data-theme="dark"] .main .fmcg-sell button.fs-primary{background:#7BD14A;border-color:#7BD14A;color:#0B0C0B}
 .main .fmcg-sell button.fs-danger{color:var(--fs-bad);border-color:var(--fs-bad-tint);background:transparent}
 .main .fmcg-sell button.fs-danger:hover:not(:disabled){background:var(--fs-bad-tint);border-color:var(--fs-bad)}
 .main .fmcg-sell input,.main .fmcg-sell select,.main .fmcg-sell textarea{min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--fs-line);background:var(--fs-soft);color:var(--fs-ink);font:inherit;width:100%;box-sizing:border-box;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
@@ -36,7 +36,7 @@
 /* Screen header */
 .main .fmcg-sell .fs-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 20px;border-radius:20px;background:linear-gradient(120deg,var(--fs-panel) 55%,var(--fs-tint));border:1px solid var(--fs-line);box-shadow:var(--fs-shadow)}
 .main .fmcg-sell .fs-head-ico{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#006B2E,#0A813B);color:#fff;flex:0 0 52px}
-[data-theme="dark"] .main .fmcg-sell .fs-head-ico{background:var(--ws-panel,#1E3326);color:#A5E37E}
+[data-theme="dark"] .main .fmcg-sell .fs-head-ico{background:var(--ws-panel,#222421);color:#A5E37E}
 .main .fmcg-sell .fs-head-text{flex:1 1 260px;min-width:0}
 .main .fmcg-sell .fs-head p{margin:4px 0 0;color:var(--fs-muted)}
 .main .fmcg-sell .fs-head-status{display:flex;gap:8px;flex-wrap:wrap}
@@ -98,7 +98,7 @@
 .main .fmcg-sell .fs-banner{margin:0;padding:12px 16px;border-radius:14px;font-weight:700;background:var(--fs-tint);border:1px solid var(--fs-brand);color:var(--fs-ink)}
 .main .fmcg-sell .fs-banner.bad{background:var(--fs-bad-tint);border-color:var(--fs-bad);color:var(--fs-bad)}
 .main .fmcg-sell .fs-veil{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,26,14,.5);backdrop-filter:blur(3px)}
-.main .fmcg-sell .fs-dialog{width:min(460px,100%);display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:22px;background:var(--fs-panel);border:1px solid var(--fs-line);box-shadow:0 30px 60px -20px rgba(0,26,14,.45)}
+.main .fmcg-sell .fs-dialog{width:min(460px,100%);display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:22px;background:var(--fs-panel);border:1px solid var(--fs-line);box-shadow:none}
 .main .fmcg-sell .fs-dialog h2{font-size:20px}
 .main .fmcg-sell .fs-dialog p{margin:0}
 .main .fmcg-sell .fs-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--fs-line)}
@@ -113,7 +113,7 @@
 .main .fmcg-sell button.fs-item.in{border:2px solid var(--fs-brand);background:var(--fs-tint)}
 .main .fmcg-sell .fs-item small{color:var(--fs-muted);font-weight:600}
 .main .fmcg-sell .fs-count{position:absolute;top:10px;right:10px;min-width:28px;height:28px;padding:0 6px;border-radius:999px;display:grid;place-items:center;background:var(--fs-deep);color:#fff;font-size:13px;font-weight:800}
-[data-theme="dark"] .main .fmcg-sell .fs-count{color:#0F1A14}
+[data-theme="dark"] .main .fmcg-sell .fs-count{color:#0B0C0B}
 .main .fmcg-sell .fs-basket{position:sticky;top:12px}
 .main .fmcg-sell .fs-qty button{min-height:32px;min-width:32px;padding:0;border-radius:10px;font-size:18px;line-height:1}
 .main .fmcg-sell .fs-qty b{min-width:22px;text-align:center}
@@ -144,7 +144,7 @@
 .main .fmcg-sell .fs-bagnum > div{display:flex;flex-direction:column}
 .main .fmcg-sell .fs-bagbar b{font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .main .fmcg-sell .fs-linkbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;background:linear-gradient(135deg,#006B2E,#0A813B);color:#fff;font-weight:700;text-decoration:none}
-[data-theme="dark"] .main .fmcg-sell .fs-linkbtn{background:#7BD14A;color:#0F1A14}
+[data-theme="dark"] .main .fmcg-sell .fs-linkbtn{background:#7BD14A;color:#0B0C0B}
 
 /* Report */
 .main .fmcg-sell .fs-report{gap:16px}

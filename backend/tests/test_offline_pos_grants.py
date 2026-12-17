@@ -144,7 +144,7 @@ async def test_grant_is_server_issued_device_bound_and_allocates_stock(client, d
     assert "credit_sale" in grant["allowed_actions"]
     assert "resolve_conflicts" not in grant["allowed_actions"]
     alloc = {a["product_id"]: a for a in grant["allocations"]}
-    assert alloc[seed["p1"].id]["allocated_qty"] == 5
+    assert alloc[seed["p1"].id]["allocated_qty"] == 2
     assert grant["recent_changes_notice"]
 
     status = await ac.post(
@@ -238,7 +238,7 @@ async def test_revalidate_after_expiry_supersedes_grant_and_old_queue_syncs(clie
     old = await db_session.get(m.OfflineGrant, first["grant_id"], populate_existing=True)
     assert old.revoked_at is not None and old.revoke_reason == "superseded"
     alloc = {a["product_id"]: a for a in second["allocations"]}
-    assert alloc[seed["p1"].id]["allocated_qty"] == 4
+    assert alloc[seed["p1"].id]["allocated_qty"] == 1
 
     synced = await ac.post("/api/v1/pos/sales", headers=cashier, json=queued)
     assert synced.status_code == 200, synced.text
@@ -291,16 +291,16 @@ async def test_failed_retry_never_duplicates_sale_payment_or_stock(client, db_se
 async def test_two_offline_devices_cannot_oversell_and_conflict_is_visible(client, db_session):
     ac, seed = client
     admin = await _super(ac, seed)
-    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=10)
+    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=25)
     cashier = await _cashier(ac)
     session_id = await _open_shift(ac, cashier, admin)
     a = await _authorize(ac, cashier, "dev-multi-aaaa1", store_id)
     b = await _authorize(ac, cashier, "dev-multi-bbbb1", store_id)
     a_alloc = {x["product_id"]: x["allocated_qty"] for x in a["allocations"]}[seed["p1"].id]
     b_alloc = {x["product_id"]: x["allocated_qty"] for x in b["allocations"]}[seed["p1"].id]
-    assert a_alloc == 5
-    assert b_alloc == 2
-    assert a_alloc + b_alloc <= 10
+    assert a_alloc == 5  # a fifth of 25
+    assert b_alloc == 4  # a fifth of the 20 left
+    assert a_alloc + b_alloc <= 25
 
     # A third, online till cannot take stock held for the offline devices.
     online = await ac.post(
@@ -311,7 +311,7 @@ async def test_two_offline_devices_cannot_oversell_and_conflict_is_visible(clien
             "device_id": "dev-online-c0001",
             "payment_method": "cash",
             "status": "completed",
-            "items": [{"product_id": seed["p1"].id, "quantity": 4}],
+            "items": [{"product_id": seed["p1"].id, "quantity": 17}],
         },
     )
     assert online.status_code == 409, online.text
@@ -321,12 +321,12 @@ async def test_two_offline_devices_cannot_oversell_and_conflict_is_visible(clien
     ok_a = await ac.post("/api/v1/pos/sales", headers=cashier, json=sale_a)
     assert ok_a.status_code == 200, ok_a.text
 
-    sale_b = _sale(session_id, "cr-multi-b-000001", "dev-multi-bbbb1", b["grant_id"], seed["p1"].id, qty=4)
+    sale_b = _sale(session_id, "cr-multi-b-000001", "dev-multi-bbbb1", b["grant_id"], seed["p1"].id, qty=5)
     over = await ac.post("/api/v1/pos/sales", headers=cashier, json=sale_b)
     assert over.status_code == 409, over.text
     assert over.json()["detail"]["code"] == "ALLOCATION_EXCEEDED"
     assert await _count_sales(db_session, "cr-multi-b-000001") == 0
-    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 5
+    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 20
 
     cashier_override = dict(sale_b, allocation_override=True)
     still = await ac.post("/api/v1/pos/sales", headers=cashier, json=cashier_override)
@@ -344,21 +344,21 @@ async def test_two_offline_devices_cannot_oversell_and_conflict_is_visible(clien
     sale_b["resolution_event_id"] = event["id"]
     ok_b = await ac.post("/api/v1/pos/sales", headers=cashier, json=sale_b)
     assert ok_b.status_code == 200, ok_b.text
-    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 1
+    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 15
 
     # Physical stock is never driven negative: a further oversell stays a conflict.
-    sale_b2 = _sale(session_id, "cr-multi-b-000002", "dev-multi-bbbb1", b["grant_id"], seed["p1"].id, qty=3)
+    sale_b2 = _sale(session_id, "cr-multi-b-000002", "dev-multi-bbbb1", b["grant_id"], seed["p1"].id, qty=16)
     blocked = await ac.post("/api/v1/pos/sales", headers=cashier, json=sale_b2)
     assert blocked.status_code == 409
     assert blocked.json()["detail"]["code"] in {"STOCK_CONFLICT", "ALLOCATION_EXCEEDED"}
-    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 1
+    assert await _warehouse_qty(db_session, store_id, seed["p1"].id) == 15
 
 
 @pytest.mark.asyncio
 async def test_offline_credit_and_bank_tenders_sync_once_gift_card_blocked(client, db_session):
     ac, seed = client
     admin = await _super(ac, seed)
-    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=10)
+    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=25)
     cashier = await _cashier(ac)
     session_id = await _open_shift(ac, cashier, admin)
     grant = await _authorize(ac, cashier, "dev-tender-0001", store_id)
@@ -623,21 +623,44 @@ async def test_reservation_of_device_not_seen_for_hours_stops_blocking(client, d
     """A browser or phone that stopped checking in no longer holds stock back from other tills."""
     ac, seed = client
     admin = await _super(ac, seed)
-    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=10, code="OFFST")
+    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=100, code="OFFST")
     cashier = await _cashier(ac)
     a = await _authorize(ac, cashier, "dev-stale-aaaa1", store_id)
-    assert {x["product_id"]: x["allocated_qty"] for x in a["allocations"]}[seed["p1"].id] == 5
+    assert {x["product_id"]: x["allocated_qty"] for x in a["allocations"]}[seed["p1"].id] == 20
 
-    # Device A was seen just now: B only gets half of what A left free.
+    # Device A was seen just now: B only gets a fifth of what A left free.
     b = await _authorize(ac, cashier, "dev-stale-bbbb1", store_id)
-    assert {x["product_id"]: x["allocated_qty"] for x in b["allocations"]}[seed["p1"].id] == 2
+    assert {x["product_id"]: x["allocated_qty"] for x in b["allocations"]}[seed["p1"].id] == 16
 
-    # A stops checking in (abandoned browser). After the stale window its 5 units are free again.
+    # A stops checking in (abandoned browser). After the stale window its 20 units are free again.
     dev_a = (
         await db_session.execute(select(m.PosDevice).where(m.PosDevice.device_id == "dev-stale-aaaa1"))
     ).scalar_one()
     dev_a.last_seen_at = datetime.utcnow() - timedelta(hours=5)
     await db_session.commit()
     c = await _authorize(ac, cashier, "dev-stale-cccc1", store_id)
-    # Free = 10 on hand - 2 held by B (A no longer counts) = 8; half of that is 4.
-    assert {x["product_id"]: x["allocated_qty"] for x in c["allocations"]}[seed["p1"].id] == 4
+    # Free = 100 on hand - 16 held by B (A no longer counts) = 84; a fifth of that is 16 (12 if A still counted).
+    assert {x["product_id"]: x["allocated_qty"] for x in c["allocations"]}[seed["p1"].id] == 16
+
+
+@pytest.mark.asyncio
+async def test_offline_catalog_carries_wholesale_tiers_only_for_wholesale(client, db_session):
+    ac, seed = client
+    admin = await _super(ac, seed)
+    store_id = await _store_with_stock(ac, db_session, seed, admin, qty=10, code="OFFW")
+    db_session.add(m.ProductPriceTier(
+        tenant_id=seed["t1"].id, product_id=seed["p1"].id, min_qty=10, unit_price=7))
+    await db_session.commit()
+
+    retail = await ac.get(f"/api/v1/pos/offline/catalog?store_id={store_id}", headers=await _cashier(ac))
+    assert retail.status_code == 200, retail.text
+    assert not retail.json()["data"].get("wholesale_tiers")
+
+    await set_tenant_industry(db_session, seed["t1"], "wholesale")
+    r = await ac.get(f"/api/v1/pos/offline/catalog?store_id={store_id}", headers=await _cashier(ac))
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    assert data["wholesale_tiers"] is True
+    rows = {p["name"]: p for p in data["products"]}
+    tiers = rows["Alpha Widget"].get("price_tiers") or rows["Alpha Widget"].get("tiers")
+    assert tiers and tiers[0]["min_qty"] == 10 and tiers[0]["unit_price"] == 7

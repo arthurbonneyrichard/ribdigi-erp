@@ -283,6 +283,10 @@ async def dispatch(
                 tenant = await db.get(m.Tenant, tenant_id)
                 if tenant is None:
                     return
+                from app import entitlements
+
+                if not await entitlements.allowed_for(db, tenant, "order_alerts"):
+                    return
                 if not alerts_of(tenant)["orders" if kind == "order" else "bookings"]:
                     return
                 try:

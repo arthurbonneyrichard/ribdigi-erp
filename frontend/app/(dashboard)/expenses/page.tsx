@@ -114,7 +114,7 @@ export default function Page() {
     { min_amount: number; roles: string[]; label: string; step?: number }[]
   >([]);
   const [categoryId, setCategoryId] = useState('');
-  const [amount, setAmount] = useState('50');
+  const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [payee, setPayee] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');

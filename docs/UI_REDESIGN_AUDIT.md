@@ -73,3 +73,22 @@ Hotel, restaurant, bakery, distribution, gym and HR dashboards now use the retai
 ## Open decisions
 
 1. Promote to `production` (this deploys the live site).
+
+## Screen-by-screen check (4 Dec)
+
+Every sidebar screen of retail, hotel, restaurant, bakery, distribution, gym, HR and the owner console was captured with a company admin (or platform owner) in light and dark at 1400 px and 390 px (564 captures; code at `main` 72c04f1949, local SQLite demo data). Automated checks (sideways overflow, unstyled controls, contrast on solid backgrounds, light boxes in dark theme) plus a review of contact sheets (not every capture was opened at full size). The screens already follow the workspace design, so no redesign was made; these faults were fixed:
+
+| Fault | Fix |
+|---|---|
+| Owner console banners: quick links, Refresh and Export CSV were white on white (light theme) | `workspace.css` |
+| Privacy requests empty state unreadable in dark theme | `workspace.css` |
+| Tab and chip counts hard to read (1.15 and 1.69 to 1) | `workspace.css` |
+| Subscription plan name dark on the green plan card | `workspace.css` |
+| Server health alert count at 4.27 to 1 | `monitor.css` |
+| Restaurant Staff on phones: role names printed over their descriptions | `restaurant-desk.css`, one class in `staff/page.tsx` |
+| Restaurant End of day on phones: Print ran off the screen | `restaurant-desk.css` |
+| Notifications on phones: alert text squeezed to one word a line | `notify-ui.css` |
+
+Left to the parallel branch `a11y-mobile-2026-12-04`: the empty Search button on phones, the till on phones, keyboard behaviour.
+
+Not covered: staff-role views, dialogs and drawers, screens not in the sidebar, pharmacy and wholesale companies, public shop/menu/booking pages, tablet widths, real devices.

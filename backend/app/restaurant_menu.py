@@ -100,8 +100,15 @@ async def ensure_menu(db: AsyncSession, tenant: m.Tenant) -> m.RestaurantMenuSet
     if row is not None:
         return row
     row = m.RestaurantMenuSettings(tenant_id=tenant.id, public_token=_new_token(), updated_at=_now())
-    db.add(row)
-    await db.flush()
+    # The menu screen asks more than once, so another request may be making the menu right now.
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        existing = await _settings_row(db, tenant.id)
+        if existing is None:
+            raise
+        return existing
     sections: dict[str, m.RestaurantMenuCategory] = {}
     dishes = sorted(await _sellable_dishes(db, tenant), key=lambda p: (_section_for(p).casefold(), p.name.casefold()))
     for position, product in enumerate(dishes[:MAX_ITEMS]):
@@ -525,6 +532,10 @@ async def _published_menu(db: AsyncSession, token: str) -> tuple[m.RestaurantMen
     ).scalar_one_or_none()
     tenant = await db.get(m.Tenant, row.tenant_id) if row is not None else None
     if row is None or tenant is None or not row.is_published or tenant.status == "suspended":
+        raise HTTPException(status_code=404, detail="This menu is not available")
+    from app import entitlements
+
+    if not await entitlements.allowed_for(db, tenant, "digital_menu"):
         raise HTTPException(status_code=404, detail="This menu is not available")
     return row, tenant
 

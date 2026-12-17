@@ -129,6 +129,18 @@ def email_status(tenant: m.Tenant | None = None) -> dict[str, Any]:
 def apply_email_settings_update(tenant: m.Tenant, payload: dict[str, Any]) -> dict[str, Any]:
     """Merge PATCH fields into tenant.email_settings. Password encrypted; never returned."""
     current = _raw_settings(tenant)
+    old_host = str(current.get("host") or "").strip().lower()
+    new_host = str(payload.get("host") or "").strip().lower()
+    if (
+        old_host
+        and new_host
+        and new_host != old_host
+        and current.get("password_enc")
+        and not str(payload.get("password") or "")
+        and not payload.get("clear_password")
+    ):
+        # Otherwise the saved password would be sent to whatever server is typed next.
+        raise HTTPException(status_code=400, detail="Enter the SMTP password again for the new mail server")
     if "host" in payload and payload["host"] is not None:
         # OpenAPI SmtpHostValue → 422; service defense-in-depth → 400.
         try:

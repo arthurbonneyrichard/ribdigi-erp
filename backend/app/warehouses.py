@@ -151,6 +151,33 @@ async def require_active_warehouse(
     return row
 
 
+async def require_warehouse_headroom(db: AsyncSession, tenant_id: str) -> None:
+    """Without extra warehouses in the package: one, or one per store the company already runs."""
+    from sqlalchemy import func
+
+    from app import entitlements
+
+    if await entitlements.allowed_for(db, tenant_id, "multi_warehouse"):
+        return
+    active = (
+        await db.execute(
+            select(func.count()).select_from(m.Warehouse).where(
+                m.Warehouse.tenant_id == tenant_id, m.Warehouse.is_active.is_(True)
+            )
+        )
+    ).scalar_one()
+    stores = (
+        await db.execute(
+            select(func.count()).select_from(m.Store).where(
+                m.Store.tenant_id == tenant_id, m.Store.is_active.is_(True)
+            )
+        )
+    ).scalar_one()
+    if int(active or 0) >= max(1, int(stores or 0)):
+        holder = await db.get(m.Tenant, tenant_id)
+        raise entitlements.upgrade_error(getattr(holder, "industry", None), "multi_warehouse")
+
+
 async def create_warehouse(
     db: AsyncSession,
     *,
@@ -182,6 +209,7 @@ async def create_warehouse(
         raise HTTPException(status_code=400, detail="capacity must be >= 0")
     linked_store = await _assert_store(db, tenant_id, store_id)
     await _assert_store_warehouse_unique(db, tenant_id, linked_store)
+    await require_warehouse_headroom(db, tenant_id)
     row = m.Warehouse(
         tenant_id=tenant_id,
         name=name_clean,
@@ -241,6 +269,8 @@ async def update_warehouse(
             raise HTTPException(status_code=400, detail="capacity must be >= 0")
         row.capacity = capacity
     if is_active is not None:
+        if is_active and not row.is_active:
+            await require_warehouse_headroom(db, tenant_id)
         row.is_active = bool(is_active)
     await db.flush()
     return row

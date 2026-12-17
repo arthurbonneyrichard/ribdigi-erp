@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import ops_status
 from app import models as m
 from app.db import SessionLocal
 
@@ -245,6 +246,10 @@ async def job_scan_ai_security_alerts() -> dict:
     from app import ai_security as ai_security_svc
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "ai"):
+            return {"created": 0, "updated": 0, "notified": 0, "enabled": False}
         summary = await ai_security_svc.scan_tenant(
             db, tenant_id=tenant_id, actor_user_id=SYSTEM_USER_ID, notify=True
         )
@@ -263,6 +268,10 @@ async def job_send_weekly_ai_insight_digest() -> dict:
     from app import ai_digest as ai_digest_svc
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "ai"):
+            return {"skipped": True, "reason": "not_in_package"}
         return await ai_digest_svc.send_tenant_digest(
             db,
             tenant_id=tenant_id,
@@ -302,6 +311,10 @@ async def job_sync_ecommerce_connectors() -> dict:
     from sqlalchemy import select
 
     async def work(db: AsyncSession, tenant_id: str) -> dict:
+        from app import entitlements
+
+        if not await entitlements.allowed_for(db, tenant_id, "online_store"):
+            return {"skipped": True, "reason": "not_in_package"}
         retried = await connectors_svc.retry_failed_syncs(db, tenant_id)
         tenant = await ecom.get_tenant(db, tenant_id)
         due = (
@@ -463,7 +476,74 @@ async def job_run_automation_rules() -> dict:
     return await _for_each_tenant(work)
 
 
+async def job_scan_field_marketing() -> dict:
+    """Field team reminders, missed visits, forgotten check-outs and location retention."""
+    from app import field_jobs
+
+    async with SessionLocal() as db:
+        try:
+            outcome = await field_jobs.scan(db)
+            await db.commit()
+            return {"ok": True, **outcome}
+        except Exception:  # noqa: BLE001
+            logger.exception("Field marketing scan failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+
+
+async def job_house_crm_sweep() -> dict:
+    """WhatsApp retries and files, overdue tickets, due campaigns and automation rules."""
+    from app import house_crm_automation, house_crm_campaigns, house_crm_erp, house_crm_inbox, house_crm_tickets
+
+    async with SessionLocal() as db:
+        try:
+            events = await house_crm_inbox.retry_events(db)
+            media = await house_crm_inbox.keep_pending_media(db)
+            overdue = await house_crm_tickets.alert_overdue(db)
+            await db.commit()
+        except Exception:  # noqa: BLE001
+            logger.exception("House CRM sweep failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+    result: dict = {"ok": True, "events": events, "media": media, "overdue": overdue}
+    # Each in its own session, so a failure in one does not hold back the other.
+    steps = (("campaign_sent", house_crm_campaigns.run_due), ("automation_runs", house_crm_automation.run_due), ("access_expired", house_crm_erp.close_expired))
+    for key, step in steps:
+        async with SessionLocal() as db:
+            try:
+                result[key] = await step(db)
+            except Exception:  # noqa: BLE001
+                logger.exception("House CRM sweep step %s failed", key)
+                await db.rollback()
+                result.update(ok=False, error="job_failed")
+    return result
+
+
+async def job_run_integrity_checks() -> dict:
+    """Check each company's books and stock, report errors, tidy old retry keys. Never repairs."""
+    from app import integrity as integrity_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await integrity_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
+async def job_scan_activity_controls() -> dict:
+    """Raise review alerts for each company. Never acts against anyone."""
+    from app import controls as controls_svc
+
+    async def work(db: AsyncSession, tenant_id: str) -> dict:
+        return await controls_svc.nightly(db, tenant_id)
+
+    return await _for_each_tenant(work)
+
+
 JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
+    "house_crm_sweep": job_house_crm_sweep,
+    "scan_field_marketing": job_scan_field_marketing,
+    "scan_activity_controls": job_scan_activity_controls,
+    "run_integrity_checks": job_run_integrity_checks,
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "scan_low_stock": job_scan_low_stock,
@@ -489,6 +569,13 @@ JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
     "sync_hotel_channels": job_sync_hotel_channels,
     "send_gym_renewal_reminders": job_send_gym_renewal_reminders,
 }
+
+
+# Every scheduled and manual run records whether it worked. The Celery tasks look these functions up by
+# name when they run, so replacing the module attribute covers them too.
+for _name, _job in list(JOB_HANDLERS.items()):
+    JOB_HANDLERS[_name] = ops_status.tracked(_name, _job)
+    globals()[_job.__name__] = JOB_HANDLERS[_name]
 
 
 async def run_job(name: str) -> dict:

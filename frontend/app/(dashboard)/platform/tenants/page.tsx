@@ -7,12 +7,13 @@ import PageSkeleton from '../../../../components/PageSkeleton';
 import EmptyState from '../../../../components/EmptyState';
 import FormModal from '../../../../components/FormModal';
 import RowActions from '../../../../components/RowActions';
-import { Avatar, Drawer, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords } from '../../../../components/PlatformUi';
+import { Avatar, Drawer, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords, isCustomerCompany } from '../../../../components/PlatformUi';
 import { api } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import { getPrefetched } from '../../../../lib/prefetchCache';
 import { formatNumber } from '../../../../lib/format';
 import { AmountField } from '../../../../components/AmountField';
+import PackagePreview from '../../../../components/PackagePreview';
 import { industryAllowsModule } from '../../../../lib/industryModules';
 import { INDUSTRIES, PROVISION_INDUSTRIES, industryLabel } from '../../../../lib/industries';
 import { subscriptionAmountLabel, subscriptionAmountToSend } from '../../../../lib/platformBilling';
@@ -171,6 +172,7 @@ export default function PlatformTenantsPage() {
     start_at: '',
     max_stores_override: '' as string,
     amount: '',
+    billing_currency: '',
   });
   const [planAmounts, setPlanAmounts] = useState<Record<string, { amount: number | null; currency: string | null }>>({});
   const [moduleDraft, setModuleDraft] = useState<string[]>([]);
@@ -238,7 +240,9 @@ export default function PlatformTenantsPage() {
     setMeRole(role);
     const summary = new Map((directory.data || []).map((row: TenantRow) => [row.id, row]));
     setTenants(
-      (res.data || []).map((row: TenantRow) => ({ ...row, ...(summary.get(row.id) || {}) }))
+      (res.data || [])
+        .filter(isCustomerCompany)
+        .map((row: TenantRow) => ({ ...row, ...(summary.get(row.id) || {}) }))
     );
     setPackages(pkgs.data?.packages || []);
     setPackageable(pkgs.data?.packageable_modules || []);
@@ -255,7 +259,16 @@ export default function PlatformTenantsPage() {
     // The console links here with ?status=grace and similar.
     const wanted = new URLSearchParams(window.location.search).get('status') || '';
     if (['active', 'trial', 'grace', 'suspended', 'quiet'].includes(wanted)) setFilter(wanted);
+    const sought = new URLSearchParams(window.location.search).get('q') || '';
+    if (sought) setSearch(sought);
     refresh().catch((err) => setError(err.message || 'Failed to load tenants'));
+    // The top-bar Search can pick a company while this page is already open.
+    const onSought = (event: Event) => {
+      setSearch(String((event as CustomEvent).detail || ''));
+      setFilter('all');
+    };
+    window.addEventListener('ribdigi:company-search', onSought);
+    return () => window.removeEventListener('ribdigi:company-search', onSought);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -272,6 +285,7 @@ export default function PlatformTenantsPage() {
       term_value: sel.subscription?.term_value || 12,
       term_unit: sel.subscription?.term_unit || 'months',
       start_at: '',
+      billing_currency: '',
       amount: billed?.amount == null ? '' : formatNumber(billed.amount, prefs),
       max_stores_override:
         sel.max_stores_override != null
@@ -538,6 +552,7 @@ export default function PlatformTenantsPage() {
         amount: parsed.amount,
       };
       if (subForm.start_at.trim()) body.start_at = subForm.start_at.trim();
+      if (subForm.billing_currency) body.billing_currency = subForm.billing_currency;
       if (subForm.max_stores_override.trim() !== '') {
         body.max_stores_override = Number(subForm.max_stores_override);
       }
@@ -547,7 +562,7 @@ export default function PlatformTenantsPage() {
       });
       const shown = subscriptionAmountLabel(
         parsed.amount,
-        planAmounts[selected.slug]?.currency || selected.currency,
+        subForm.billing_currency || planAmounts[selected.slug]?.currency || 'GHS',
         formatNumber(parsed.amount, prefs),
       );
       setMessage(
@@ -623,13 +638,6 @@ export default function PlatformTenantsPage() {
     );
   }
 
-  function applyPackageModules(code: string) {
-    const pkg = packages.find((p) => p.code === code);
-    if (pkg) {
-      setModuleDraft(pkg.modules.filter((mod) => industryAllowsModule(selected?.industry, mod)));
-    }
-  }
-
   async function resetTenantAdminPassword(row?: TenantRow) {
     const target = row || selected;
     if (!target) return;
@@ -693,6 +701,7 @@ export default function PlatformTenantsPage() {
           kicker="Software owner"
           kickerClassName="plat-kicker"
           title="Tenants"
+        icon="home"
           subtitle="Create a workspace and manage its subscription, stores, and account. Paid self-serve checkout is not live — this page assigns entitlements only."
           subtitleClassName="plat-sub"
           actions={
@@ -762,7 +771,7 @@ export default function PlatformTenantsPage() {
             />
           ) : (
             <div className="plat-table-wrap is-open">
-              <table className="table">
+              <table className="table plat-tenant-table">
                 <thead>
                   <tr>
                     <th>Tenant</th>
@@ -787,7 +796,7 @@ export default function PlatformTenantsPage() {
                             <Avatar name={t.company_name} />
                             <div>
                               <div className="plat-co">{t.company_name}</div>
-                              <span className="plat-small">{t.slug}</span>
+                              <span className="plat-small plat-clip" title={t.slug}>{t.slug}</span>
                             </div>
                           </div>
                         </td>
@@ -801,11 +810,11 @@ export default function PlatformTenantsPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="plat-hide-sm">
+                        <td className="plat-hide-sm" style={{ whiteSpace: 'nowrap' }}>
                           {t.subscription?.package_name || plainWords(t.package_code) || '—'}
                           <span className="plat-small">{industryLabel(t.industry)}</span>
                         </td>
-                        <td className="plat-hide-md">
+                        <td className="plat-hide-md" style={{ whiteSpace: 'nowrap' }}>
                           {t.store_count ?? 0} {t.store_count === 1 ? 'store' : 'stores'}
                           <span className="plat-small">
                             {t.store_mode === 'multi' ? 'Multi-store' : 'Single store'}
@@ -1276,7 +1285,6 @@ export default function PlatformTenantsPage() {
                       onChange={(e) => {
                         const package_code = e.target.value;
                         setSubForm((f) => ({ ...f, package_code }));
-                        applyPackageModules(package_code);
                       }}
                       aria-label="Subscription package"
                     >
@@ -1287,11 +1295,24 @@ export default function PlatformTenantsPage() {
                       ))}
                     </select>
                   </label>
+                  <PackagePreview slug={selected.slug} packageCode={subForm.package_code} />
+                  <label>
+                    <span>Billing currency</span>
+                    <select
+                      aria-label="Billing currency"
+                      value={subForm.billing_currency}
+                      onChange={(e) => setSubForm((f) => ({ ...f, billing_currency: e.target.value, amount: '' }))}
+                    >
+                      <option value="">Keep ({planAmounts[selected.slug]?.currency || 'GHS'})</option>
+                      <option value="GHS">GHS (cedis)</option>
+                      <option value="USD">USD (dollars)</option>
+                    </select>
+                  </label>
                   <label>
                     <span>Amount</span>
                     <AmountField
                       aria-label="Subscription amount"
-                      currency={planAmounts[selected.slug]?.currency || selected.currency}
+                      currency={subForm.billing_currency || planAmounts[selected.slug]?.currency || 'GHS'}
                       inputMode="decimal"
                       value={subForm.amount}
                       onChange={(e) => setSubForm((f) => ({ ...f, amount: e.target.value }))}
@@ -1384,7 +1405,7 @@ export default function PlatformTenantsPage() {
                     </div>
                     <p className="plat-hint">
                       Package max stores: {assignPackage?.max_stores ?? '—'} (blank override = catalog /
-                      unlimited for Enterprise).
+                      unlimited for Gold).
                     </p>
                   </fieldset>
                   <div className="plat-form-actions">

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row, lock_with_party
 from app.document_display import enrich_document_items
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
 from app.tax import resolve_product_tax
@@ -154,8 +155,46 @@ async def _party_name(db: AsyncSession, party_id: str | None) -> str | None:
     return party.name if party else None
 
 
-async def serialize_invoice(db: AsyncSession, invoice: m.SalesInvoice) -> dict:
-    items = await list_invoice_items(db, invoice.tenant_id, invoice.id)
+async def serialize_invoices(db: AsyncSession, invoices: list[m.SalesInvoice]) -> list[dict]:
+    """List serializer: two batched queries instead of two per invoice."""
+    if not invoices:
+        return []
+    by_invoice: dict[str, list[m.SalesInvoiceItem]] = {inv.id: [] for inv in invoices}
+    tenant_ids = {inv.tenant_id for inv in invoices}
+    ids = list(by_invoice)
+    for start in range(0, len(ids), 5000):  # keep the IN list well under driver limits
+        chunk = ids[start : start + 5000]
+        rows = (
+            await db.execute(
+                select(m.SalesInvoiceItem).where(
+                    m.SalesInvoiceItem.tenant_id.in_(tenant_ids),
+                    m.SalesInvoiceItem.sales_invoice_id.in_(chunk),
+                )
+            )
+        ).scalars().all()
+        for row in rows:
+            by_invoice[row.sales_invoice_id].append(row)
+    party_ids = {inv.customer_id for inv in invoices if inv.customer_id}
+    names: dict[str, str | None] = {}
+    if party_ids:
+        for pid, name in (
+            await db.execute(select(m.Party.id, m.Party.name).where(m.Party.id.in_(party_ids)))
+        ).all():
+            names[pid] = name
+    return [
+        await serialize_invoice(db, inv, items=by_invoice[inv.id], party_names=names) for inv in invoices
+    ]
+
+
+async def serialize_invoice(
+    db: AsyncSession,
+    invoice: m.SalesInvoice,
+    *,
+    items: list[m.SalesInvoiceItem] | None = None,
+    party_names: dict[str, str | None] | None = None,
+) -> dict:
+    if items is None:
+        items = await list_invoice_items(db, invoice.tenant_id, invoice.id)
     status = invoice.status
     if status not in {"draft", "cancelled"}:
         status = invoice_payment_status(
@@ -179,7 +218,9 @@ async def serialize_invoice(db: AsyncSession, invoice: m.SalesInvoice) -> dict:
         "id": invoice.id,
         "invoice_number": invoice.invoice_number,
         "customer_id": invoice.customer_id,
-        "customer_name": await _party_name(db, invoice.customer_id),
+        "customer_name": (
+            party_names.get(invoice.customer_id) if party_names is not None else await _party_name(db, invoice.customer_id)
+        ),
         "store_id": invoice.store_id,
         "cost_centre_id": getattr(invoice, "cost_centre_id", None),
         "status": status,
@@ -677,6 +718,7 @@ async def post_sales_invoice(
     override_reason: str | None = None,
     credit_override_allowed: bool = False,
 ) -> m.SalesInvoice:
+    await lock_with_party(db, m.SalesInvoice, invoice_id, tenant_id, "customer_id")
     invoice = await get_invoice(db, tenant_id, invoice_id)
     await db.refresh(invoice, with_for_update=True)  # serialise concurrent post/approve (no double booking)
     if invoice.status != "draft":
@@ -924,6 +966,7 @@ async def cancel_sales_invoice(
     invoice_id: str,
     reason: str | None = None,
 ) -> m.SalesInvoice:
+    await lock_row(db, m.SalesInvoice, invoice_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="cancel reason")
     invoice = await get_invoice(db, tenant_id, invoice_id)
     if invoice.status != "draft":
@@ -963,6 +1006,8 @@ async def record_customer_payment(
     currency: str | None = None,
     exchange_rate: float | None = None,
 ) -> m.CustomerPayment:
+    await lock_row(db, m.Party, customer_id, tenant_id)
+    await lock_row(db, m.SalesInvoice, sales_invoice_id, tenant_id)
     from app.expenses import normalize_expense_payment_method
 
     amount = money_json(amount)
@@ -990,6 +1035,7 @@ async def record_customer_payment(
 
     if sales_invoice_id:
         invoice = await get_invoice(db, tenant_id, sales_invoice_id)
+        await db.refresh(invoice)  # a caller may have read it before the lock above
         if invoice.customer_id != customer_id:
             raise HTTPException(status_code=400, detail="Invoice does not belong to this customer")
         if invoice.status not in SALES_INVOICE_OPEN:
@@ -1031,6 +1077,8 @@ async def record_customer_payment(
                     m.SalesInvoice.status.in_(list(SALES_INVOICE_OPEN)),
                 )
                 .order_by(m.SalesInvoice.due_date.asc(), m.SalesInvoice.posted_at.asc())
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
             )
         ).scalars().all()
         remaining = amount

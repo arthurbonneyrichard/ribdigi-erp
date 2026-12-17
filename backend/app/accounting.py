@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app import schema_compat
 from app.doc_numbers import next_journal_entry_number
 from app.honesty import money_json, optional_honest_narrative, require_honest_narrative
@@ -386,6 +387,7 @@ async def unpost_journal_entry(
     reason: str | None = None,
 ) -> m.JournalEntry:
     """Reverse a posted manual journal within the current fiscal period (BR-10.2)."""
+    await lock_row(db, m.JournalEntry, entry_id, tenant_id)
     reason_s = require_honest_narrative(reason, label="unpost reason")
 
     entry = await get_journal_entry(db, tenant_id, entry_id)

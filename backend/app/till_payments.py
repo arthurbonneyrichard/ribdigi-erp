@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
+from app.locks import lock_row
 from app.config import settings
 from app.honesty import money_json
 
@@ -220,6 +221,7 @@ async def claim(db: AsyncSession, *, tenant_id: str, reference: str, amount: flo
     if not str(reference or "").startswith("till_"):
         return  # a typed MoMo transaction ID from the customer's phone, recorded as it is
     row = await _intent(db, tenant_id, reference)
+    await lock_row(db, m.TillPaymentIntent, row.id, tenant_id)
     if row.status != "success":
         row = await check(db, tenant_id=tenant_id, reference=reference)
     if row.status != "success":

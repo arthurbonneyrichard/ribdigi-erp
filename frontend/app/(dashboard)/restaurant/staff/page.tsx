@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../../lib/api';
+import { dialogKeys } from '../../../../lib/dialogKeys';
 import { initials, problem, type Row } from '../../../../lib/restaurantDesk';
 import CashierPasscodes from '../../../../components/CashierPasscodes';
 import '../restaurant-desk.css';
@@ -50,6 +51,7 @@ export default function RestaurantStaffPage() {
   const [showInactive, setShowInactive] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
   const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
   const [notice, setNotice] = useState('');
   const [sheet, setSheet] = useState<{ kind: 'person'; row?: Row } | { kind: 'department'; row?: Row } | null>(null);
 
@@ -67,7 +69,8 @@ export default function RestaurantStaffPage() {
       setShifts((s?.data || []).filter((x: Row) => x.status === 'open'));
       setError('');
     } catch (err) {
-      setError(problem(err));
+      if ((err as { status?: number })?.status === 403) setDenied(true);
+      else setError(problem(err));
     }
   }, []);
 
@@ -120,6 +123,21 @@ export default function RestaurantStaffPage() {
     } catch (err) {
       setError(problem(err));
     }
+  }
+
+  // Reached by address by someone who cannot manage staff: say so, rather than show empty lists and buttons that fail.
+  if (denied) {
+    return (
+      <div className="rdesk">
+        <header className="rd-head">
+          <div>
+            <h1>Staff</h1>
+            <p>Only the owner or admin can see and change staff. Ask them if someone needs adding or a new password.</p>
+          </div>
+        </header>
+        <Link className="rd-linkish" href="/restaurant">Back to the dashboard</Link>
+      </div>
+    );
   }
 
   return (
@@ -183,7 +201,7 @@ export default function RestaurantStaffPage() {
             <div className="rd-panel-head">
               <h2>Who can do what</h2>
             </div>
-            <ul className="rd-docs rd-sheet-list">
+            <ul className="rd-docs rd-sheet-list rd-roles">
               {ROLE_INFO.filter(([key]) => roleKeys.has(key) || key === 'company_admin').map(([key, label, what]) => (
                 <li key={key}>
                   <span><strong>{label}</strong></span>
@@ -339,14 +357,14 @@ function PersonSheet({
   }
 
   return (
-    <div className="rd-scrim" role="dialog" aria-modal="true" aria-label={row ? `Edit ${row.full_name}` : 'New staff member'} onClick={onClose}>
+    <div className="rd-scrim" role="dialog" ref={dialogKeys} aria-modal="true" aria-label={row ? `Edit ${row.full_name}` : 'New staff member'} onClick={onClose}>
       <aside className="rd-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="rd-drawer-head">
           <div>
             <h2>{row ? row.full_name : 'New staff member'}</h2>
             <p>{row ? row.email : 'They sign in with this email and the first password you give them.'}</p>
           </div>
-          <button type="button" className="rd-link" onClick={onClose}>Close</button>
+          <button data-dialog-close type="button" className="rd-link" onClick={onClose}>Close</button>
         </div>
         <div className="rd-form-grid">
           <label className="rd-span">
@@ -438,14 +456,14 @@ function DepartmentSheet({ row, taken, onClose, onDone }: { row?: Row; taken: st
   }
 
   return (
-    <div className="rd-scrim" role="dialog" aria-modal="true" aria-label={row ? `Rename ${row.name}` : 'New department'} onClick={onClose}>
+    <div className="rd-scrim" role="dialog" ref={dialogKeys} aria-modal="true" aria-label={row ? `Rename ${row.name}` : 'New department'} onClick={onClose}>
       <aside className="rd-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="rd-drawer-head">
           <div>
             <h2>{row ? `Rename ${row.name}` : 'New department'}</h2>
             <p>Group staff, like Kitchen, Bar or Floor.</p>
           </div>
-          <button type="button" className="rd-link" onClick={onClose}>Close</button>
+          <button data-dialog-close type="button" className="rd-link" onClick={onClose}>Close</button>
         </div>
         <div className="rd-form-grid">
           <label className="rd-span">

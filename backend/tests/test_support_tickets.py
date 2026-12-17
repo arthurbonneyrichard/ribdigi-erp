@@ -575,6 +575,8 @@ async def test_starter_hides_purchasing_category(client):
     async with factory() as db:
         tenant = await db.get(m.Tenant, seed["t1"].id)
         tenant.package_code = "starter"
+        # Retail and restaurant Starter include purchasing now; other desks keep it for Professional.
+        tenant.industry = "hotel"
         await db.commit()
     cashier = await _login(ac, "cashier@alpha.example.com")
     meta = await ac.get("/api/v1/support/categories", headers=cashier)

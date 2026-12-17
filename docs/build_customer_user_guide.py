@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "frontend" / "guides" / "RIBDIGI-ERP-Customer-User-Guide.pdf"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+if not Path(FONT).exists():  # Windows build machine: Arial has the same coverage this guide needs
+    FONT = "C:/Windows/Fonts/arial.ttf"
+    FONT_B = "C:/Windows/Fonts/arialbd.ttf"
 LOGO_COVER = Path(__file__).resolve().parent / "assets" / "ribdigi-erp-logo-cover.jpg"
 LOGO_PNG = Path(__file__).resolve().parent / "assets" / "ribdigi-erp-logo.png"
 LOGO_FALLBACK = ROOT / "frontend" / "public" / "brand" / "logo-full.png"
@@ -158,8 +161,9 @@ def build() -> None:
 
     pdf.h1("2. After you sign in")
     pdf.bullets([
-        "The left menu is your navigation. Only modules included in your package, your role, "
-        "and your company's business type appear.",
+        "The left menu is your navigation. What appears depends on your role and your company's business type. "
+        "A feature your package does not include shows a lock: opening it says which package has it, "
+        "and a company administrator can ask to upgrade. Your records are never deleted.",
         "Hotel and FMCG are industry modules. A Hotel company does not see FMCG routes and schemes. "
         "An FMCG company does not see Hotel rooms and reservations. Retail and other types use the shared core only.",
         "The top bar shows notifications, your name, theme (light or dark), and Log out.",
@@ -323,7 +327,7 @@ def build() -> None:
         "such as trial balance, where your package includes them. Ribdigi ERP records how the customer "
         "paid. It does not receive, hold, or settle funds."
     )
-    pdf.p("Open Multi-Store when the company has more than one shop. The package limits how many stores you can create.")
+    pdf.p("Open Multi-Store when the company has more than one shop. Every package is for one store; a company that already has more keeps the number it has, and extra warehouses and stock transfers come with Professional.")
     pdf.steps([
         "Create a branch if you group shops, then a department if you use departments.",
         "New store: code, name, address, and phone. Click Create store.",

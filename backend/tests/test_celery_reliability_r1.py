@@ -21,6 +21,7 @@ EVIDENCE_FILE = EVIDENCE_DIR / "celery_reliability_r1.json"
 CHECKLIST = ROOT / "ops" / "celery" / "celery-reliability-checklist.json"
 
 EXPECTED_HANDLERS = {
+    "house_crm_sweep",
     "scan_low_stock",
     "scan_payment_due",
     "scan_quotation_expiry",
@@ -45,6 +46,9 @@ EXPECTED_HANDLERS = {
     "sample_server_health",
     "send_gym_renewal_reminders",
     "run_automation_rules",
+    "scan_field_marketing",
+    "run_integrity_checks",
+    "scan_activity_controls",
 }
 
 

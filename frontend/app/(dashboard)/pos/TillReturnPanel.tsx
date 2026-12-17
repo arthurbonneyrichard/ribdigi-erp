@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApprovalAsk, ApprovalQueue, SendForApproval, approvalAsk } from '../../../components/Approvals';
 import { api } from '../../../lib/api';
 import { formatWhen } from '../../../lib/format';
 
@@ -89,6 +90,13 @@ export function TillReturnPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [ask, setAsk] = useState<ApprovalAsk | null>(null);
+  const [sent, setSent] = useState('');
+  // A changed return is a different request: drop the offer to send the old one.
+  useEffect(() => {
+    setAsk(null);
+  }, [open, receipt, qty, shelf, picked, reason, refund]);
+  useEffect(() => setSent(''), [open]);
   // Only the newest search may fill the list (an earlier, slower one must not overwrite it).
   const searchSeq = useRef(0);
 
@@ -175,29 +183,42 @@ export function TillReturnPanel({
     setBusy(true);
     setError('');
     try {
+      const refundBody = {
+        items: chosen.map((line) => ({
+          product_id: line.product_id,
+          variant_id: line.variant_id,
+          quantity: qty[lineKey(line)],
+          restock: shelf[lineKey(line)] !== false,
+          ...(line.tracks_serials ? { serials: picked[lineKey(line)] || [] } : {}),
+        })),
+        reason,
+        // A walk-in gift card sale goes back onto the card; the server picks that.
+        refund_method: !receipt.customer_id && receipt.payment_method === 'gift_card' ? null : refund,
+      };
       const r = await api(`/pos/sales/${receipt.id}/returns`, {
         method: 'POST',
-        body: JSON.stringify({
-          items: chosen.map((line) => ({
-            product_id: line.product_id,
-            variant_id: line.variant_id,
-            quantity: qty[lineKey(line)],
-            restock: shelf[lineKey(line)] !== false,
-            ...(line.tracks_serials ? { serials: picked[lineKey(line)] || [] } : {}),
-          })),
-          reason,
-          refund_method: refund,
-        }),
+        body: JSON.stringify(refundBody),
+      }).catch((e) => {
+        setAsk(approvalAsk(e, `/pos/sales/${receipt.id}/returns/approval-request`, { refund: refundBody }));
+        throw e;
       });
       const done = r.data || {};
       const amount = Number(done.total_amount || refundTotal);
-      onDone({
-        message:
-          refund === 'store_credit'
-            ? `Return ${done.return_number} saved. ${money(amount)} added to the customer's store credit.`
-            : `Return ${done.return_number} saved. Refund ${money(amount)} — ${REFUND_LABELS[refund] || refund}.`,
-        session: done.session,
-      });
+      // Say what was really paid back: money still owed on the receipt is cancelled, not refunded.
+      const paidBack = Number(done.refunded_amount || 0);
+      const how = String(done.refund_payment_method || '');
+      const toCard = Number(done.gift_card_restored || 0);
+      let outcome: string;
+      if (toCard > 0 && paidBack - toCard > 0.004) {
+        outcome = `Refund ${money(paidBack - toCard)} — ${REFUND_LABELS[how] || how}. ${money(toCard)} went back onto the gift card.`;
+      } else if (paidBack > 0) {
+        const rest = amount - paidBack;
+        outcome = `Refund ${money(paidBack)} — ${how === 'gift_card' ? 'Back to the gift card' : REFUND_LABELS[how] || how}.`;
+        if (rest > 0.004) outcome += ` ${money(rest)} taken off what the customer owes.`;
+      } else {
+        outcome = `${money(amount)} taken off the customer's account. Do not hand out money.`;
+      }
+      onDone({ message: `Return ${done.return_number} saved. ${outcome}`, session: done.session });
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'The return could not be saved.');
@@ -225,6 +246,20 @@ export function TillReturnPanel({
 
         {!receipt ? (
           <>
+            {sent ? <p className="tpos-banner" role="status">{sent}</p> : null}
+            <ApprovalQueue
+              till
+              onGiven={(data) => {
+                const amount = Number(data?.refunded_amount || 0);
+                onDone({
+                  message: data?.refund_payment_method
+                    ? `Return ${data.return_number} saved. Give the customer ${money(amount)} — ${REFUND_LABELS[data.refund_payment_method] || data.refund_payment_method}.`
+                    : `Return ${data.return_number} saved as store credit.`,
+                  session: data?.session,
+                });
+                onClose();
+              }}
+            />
             <form
               className="pos-return-find"
               onSubmit={(e) => {
@@ -368,6 +403,7 @@ export function TillReturnPanel({
                 {error}
               </p>
             ) : null}
+            <SendForApproval ask={ask} onSent={() => { setReceipt(null); setError(''); setSent('Sent for approval. Give nothing back until it shows as approved.'); }} />
             <button
               type="button"
               className="tpos-btn tpos-btn-primary pos-return-submit"

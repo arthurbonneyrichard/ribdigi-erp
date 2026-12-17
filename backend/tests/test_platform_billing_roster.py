@@ -53,9 +53,9 @@ async def test_finance_sees_company_plans_without_secrets(client, db_session):
     assert "Beta Co" in rows
     assert "Ribdigi House" not in rows
     alpha = rows["Alpha Co"]
-    assert alpha["plan"] == "Professional"
-    assert alpha["package_code"] == "professional"
-    assert alpha["amount"] == 599.0
+    assert alpha["plan"] == "Gold"
+    assert alpha["package_code"] == "enterprise"
+    assert alpha["amount"] == 229.0
     assert alpha["currency"] == "GHS"
     assert alpha["status"] == "active"
     assert "id" not in alpha
@@ -95,7 +95,7 @@ async def test_assign_package_updates_the_list_and_does_not_pay(client, db_sessi
     assert assigned.status_code == 200, assigned.text
     listed = await ac.get("/api/v1/platform/billing/companies", headers=owner)
     alpha = next(row for row in listed.json()["data"] if row["slug"] == "alpha")
-    assert alpha["plan"] == "Starter"
+    assert alpha["plan"] == "Bronze"
     assert alpha["package_code"] == "starter"
     assert alpha["amount"] == 149.0
     assert alpha["term_value"] == 6
@@ -140,7 +140,7 @@ async def test_assigned_amount_is_listed_and_only_that_tenant_sees_it(client, db
     assert assigned.status_code == 200, assigned.text
     listed = await ac.get("/api/v1/platform/billing/companies", headers=owner)
     alpha = next(row for row in listed.json()["data"] if row["slug"] == "alpha")
-    assert alpha["plan"] == "Starter"
+    assert alpha["plan"] == "Bronze"
     assert alpha["amount"] == 321.0
     assert alpha["term_value"] == 6
     assert "paid" not in listed.text.lower()

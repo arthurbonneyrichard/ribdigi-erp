@@ -121,6 +121,9 @@ async def punch(db: AsyncSession, reader: m.HrmRfidReader, *, card_uid: str, ref
         raise HTTPException(status_code=422, detail="The tap time is too old or in the future")
     reader.last_seen_at = now
     tenant_id = reader.tenant_id
+    from app.hrm_biometric import require_devices
+
+    await require_devices(db, tenant_id)
     ext = f"rfid:{reader.id[:8]}:{ref}"[:80]
     if (await db.execute(select(m.HrmClockEvent.id).where(m.HrmClockEvent.tenant_id == tenant_id, m.HrmClockEvent.external_ref == ext))).first():
         return {"result": "duplicate"}

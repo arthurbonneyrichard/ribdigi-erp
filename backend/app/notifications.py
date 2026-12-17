@@ -37,6 +37,7 @@ DEFAULT_PREFERENCES = {
     "staff_account": {"dashboard": True, "email": False, "sms": False},
     "admin_password_reset": {"dashboard": True, "email": True, "sms": False},
     "hr": {"dashboard": True, "email": False, "sms": False},
+    "field_marketing": {"dashboard": True, "email": False, "sms": False},
 }
 
 VALID_CATEGORIES = set(DEFAULT_PREFERENCES.keys())
@@ -316,10 +317,14 @@ async def create_notification(
 
 def audience_for_role(role: str | None) -> str | None:
     """Platform staff see platform-audience events only. Tenant roles are unscoped."""
-    from app.rbac import is_platform_role
+    from app.rbac import INTERNAL_ONLY_ROLES, is_platform_role
 
     if is_platform_role(role):
         return "platform"
+    # Field marketers share the platform workspace: only notes addressed to them, never
+    # the workspace-wide ones (billing, provisioning, server health).
+    if (role or "") in INTERNAL_ONLY_ROLES:
+        return "own"
     return None
 
 
@@ -370,7 +375,9 @@ async def list_notifications(
     stmt = select(m.Notification).where(m.Notification.tenant_id == tenant_id)
     if audience == "platform":
         stmt = stmt.where(m.Notification.category.in_(tuple(PLATFORM_AUDIENCE_CATEGORIES)))
-    if user_id:
+    if audience == "own":
+        stmt = stmt.where(m.Notification.user_id == (user_id or ""))
+    elif user_id:
         stmt = stmt.where(
             or_(m.Notification.user_id == user_id, m.Notification.user_id.is_(None))
         )
@@ -436,7 +443,7 @@ async def mark_read(
             )
         )
     ).scalar_one_or_none()
-    if not note or not _visible_to_audience(note, audience):
+    if not note or not _visible_to_audience(note, audience) or (audience == "own" and note.user_id != user_id):
         raise HTTPException(status_code=404, detail="Notification not found")
     if user_id and note.user_id and note.user_id != user_id:
         raise HTTPException(status_code=403, detail="Notification belongs to another user")
@@ -461,7 +468,7 @@ async def mark_unread(
             )
         )
     ).scalar_one_or_none()
-    if not note or not _visible_to_audience(note, audience):
+    if not note or not _visible_to_audience(note, audience) or (audience == "own" and note.user_id != user_id):
         raise HTTPException(status_code=404, detail="Notification not found")
     if user_id and note.user_id and note.user_id != user_id:
         raise HTTPException(status_code=403, detail="Notification belongs to another user")
@@ -503,9 +510,11 @@ async def notify_low_stock_if_needed(
     tenant_id: str,
     product: m.Product,
 ) -> m.Notification | None:
+    from app.catalog import is_service_item
+
     stock = money_json(product.stock_qty)
     reorder = money_json(product.reorder_level)
-    if stock > reorder:
+    if stock > reorder or is_service_item(product):
         return None
     # Avoid duplicate unread low-stock alerts for same product. Duplicates can already exist (scans, older
     # rows), so take the first instead of insisting on one: a stock move must never fail over an alert.

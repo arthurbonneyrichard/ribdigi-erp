@@ -115,7 +115,7 @@ async def test_platform_reports_export_csv(client, report):
     assert lines, "CSV must at least carry a header row"
     if report == "packages":
         assert lines[0].startswith("package_code")
-        assert any("professional" in line for line in lines[1:])
+        assert any("enterprise" in line for line in lines[1:])
     if report == "subscriptions":
         assert "company_name" in lines[0]
         assert any("Alpha Co" in line for line in lines[1:])

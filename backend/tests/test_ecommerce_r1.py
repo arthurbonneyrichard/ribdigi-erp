@@ -84,11 +84,13 @@ async def test_package_and_role_gates(client, db_session, seeded):
     tenant.enabled_modules = None
     await db_session.commit()
     admin = await _login_admin(ac)
-    blocked = await ac.get("/api/v1/ecommerce", headers=admin)
+    assert (await ac.get("/api/v1/ecommerce", headers=admin)).status_code == 200  # still readable
+    blocked = await ac.patch("/api/v1/ecommerce/design", headers=admin, json={})
     assert blocked.status_code == 403, blocked.text
-    assert blocked.json()["detail"]["code"] == "PACKAGE_FEATURE_DISABLED"
+    assert blocked.json()["detail"]["code"] == "PACKAGE_UPGRADE_REQUIRED"
+    assert blocked.json()["detail"]["upgrade_to"] == "enterprise"
 
-    tenant.package_code = "professional"
+    tenant.package_code = "enterprise"
     tenant.industry = "hotel"
     await db_session.commit()
     hotel_admin = await _login_admin(ac)

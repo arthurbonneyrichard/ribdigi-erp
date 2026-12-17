@@ -783,6 +783,11 @@ def test_hotel_sidebar_omits_unrelated_industry_features():
     assert "rest-floor-actions" in tables_desk
     assert "Drag a table to place it on the floor." in tables_desk
     assert 'aria-label="Restaurant floor map"' in tables_desk
+    assert 'aria-label="Restaurant floor height"' in tables_desk
+    assert 'aria-label="Make the floor bigger"' in tables_desk
+    assert 'Show the floor full screen' in tables_desk
+    assert 'aria-label="Restaurant table size"' in tables_desk
+    assert 'aria-label="Fit all tables on the floor"' in tables_desk
     assert "Place table ${row.code} on the floor" in tables_desk
     assert "Hold table ${row.code}" in tables_desk
     assert "Save table ${row.code}" in tables_desk

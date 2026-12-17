@@ -209,4 +209,4 @@ async def price_sheet(db: AsyncSession, tenant_id: str) -> dict:
             and not default.is_reverse_charge
         ):
             service_tax = money_json(default.rate or 0)
-    return {"service_percent": money_json(service), "service_tax_percent": service_tax, "items": items}
+    return {"service_percent": money_json(service), "service_tax_percent": service_tax, "items": items, "happy_now": restaurant_svc.happy_hours_running(tenant)}
