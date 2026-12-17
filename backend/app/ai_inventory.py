@@ -188,6 +188,12 @@ async def build_product_forecasts(
         reorder_qty_map[str(pid)] = max(money_json(rq or 0), reorder_qty_map.get(str(pid), 0.0))
 
     lead = money_json(default_lead_days())
+    measured: dict[str, int] = {}
+    tenant = await db.get(m.Tenant, tenant_id)
+    if tenant is not None and (tenant.industry or "").strip().lower() in ("retail", "wholesale"):
+        from app import supplier_performance as performance_svc
+
+        measured = await performance_svc.product_lead_days(db, tenant_id)
     cover = money_json(cover_days())
     lb_f = money_json(lb)
     half_f = money_json(half)
@@ -205,7 +211,7 @@ async def build_product_forecasts(
         rec = _recommended_qty(
             stock=stock,
             velocity=velocity,
-            lead=lead,
+            lead=money_json(measured.get(pid, lead)),
             cover=cover,
             reorder_level=money_json(p.reorder_level or 0),
             reorder_qty=rq,
@@ -234,7 +240,8 @@ async def build_product_forecasts(
                 "forecast_demand_30": money_json(round(money_json(velocity) * 30, 3)),
                 "forecast_demand_90": money_json(round(money_json(velocity) * 90, 3)),
                 "recommended_order_qty": money_json(rec),
-                "lead_time_days": lead,
+                "lead_time_days": money_json(measured.get(pid, lead)),
+                **({"lead_time_source": "supplier deliveries"} if pid in measured else {}),
                 "cover_days": cover,
                 "confidence": money_json(conf),
                 "seasonality": season,

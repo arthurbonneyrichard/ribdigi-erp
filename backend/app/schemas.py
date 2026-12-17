@@ -3261,6 +3261,8 @@ class PurchaseOrderCreate(BaseModel):
     # omit/`null` → no ship-to; blank/`!!!`/`http://…` → **422** (was free `str`;
     # blank silent→null; garbage could persist). Same AddressValue as Party/Store.
     delivery_address: AddressValue | None = None
+    # When the supplier says it will arrive; used to judge punctuality. Not printed.
+    expected_date: IsoDateQueryValue | None = None
     items: list[PurchaseOrderItemCreate] = Field(min_length=1)
 
 
@@ -3289,6 +3291,8 @@ class PurchaseOrderAmend(BaseModel):
     delivery_address: AddressValue | None = None
     due_date: IsoDateQueryValue | None = None
     clear_due_date: bool = False
+    expected_date: IsoDateQueryValue | None = None
+    clear_expected_date: bool = False
     reason: PurchaseOrderAmendReasonValue
     notify_supplier: bool = False
     to: EmailStr | None = None

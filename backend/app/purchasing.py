@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 import html
 from typing import Any
 
@@ -224,6 +224,7 @@ def _po_header_snapshot(po: m.PurchaseOrder) -> dict:
         "notes": po.notes,
         "delivery_address": getattr(po, "delivery_address", None),
         "due_date": po.due_date.isoformat() if po.due_date else None,
+        "expected_date": po.expected_date.isoformat() if po.expected_date else None,
         "subtotal": money_json(po.subtotal),
         "tax_amount": money_json(po.tax_amount),
         "total_amount": money_json(po.total_amount),
@@ -282,6 +283,8 @@ async def serialize_po(db: AsyncSession, po: m.PurchaseOrder) -> dict:
         "paid_amount": money_json(po.paid_amount),
         "balance_due": max(money_json(po.total_amount) - money_json(po.paid_amount), 0),
         "due_date": po.due_date,
+        "sent_at": po.sent_at,
+        "expected_date": po.expected_date.isoformat() if po.expected_date else None,
         "notes": po.notes,
         "delivery_address": getattr(po, "delivery_address", None),
         "emailed_at": po.emailed_at,
@@ -321,6 +324,7 @@ async def create_purchase_order(
     warehouse_id: str | None = None,
     notes: str | None = None,
     delivery_address: str | None = None,
+    expected_date: date | None = None,
 ) -> m.PurchaseOrder:
     if not items:
         raise HTTPException(status_code=400, detail="Purchase order requires at least one line item")
@@ -397,6 +401,7 @@ async def create_purchase_order(
         delivery_address=optional_honest_narrative(
             delivery_address, label="purchase order delivery address", max_length=500
         ),
+        expected_date=expected_date,
         created_by=user_id,
     )
     db.add(po)
@@ -478,6 +483,8 @@ async def send_purchase_order(
         raise HTTPException(status_code=502, detail=result.error or "Email send failed")
 
     now = datetime.utcnow()
+    if po.status != "sent":
+        po.sent_at = po.sent_at or now  # emailing it again is not a new order
     po.status = "sent"
     po.due_date = po.due_date or default_due_date(terms_days=party_terms_days(supplier))
     po.emailed_at = now
@@ -513,6 +520,7 @@ async def issue_purchase_order(
 
     supplier = await get_supplier(db, tenant_id, po.supplier_id)
     now = datetime.utcnow()
+    po.sent_at = po.sent_at or now
     po.status = "sent"
     po.due_date = po.due_date or default_due_date(terms_days=party_terms_days(supplier))
     po.updated_at = now
@@ -562,6 +570,8 @@ async def amend_purchase_order(
     delivery_address: str | None = None,
     due_date: datetime | None = None,
     clear_due_date: bool = False,
+    expected_date: date | None = None,
+    clear_expected_date: bool = False,
     reason: str | None = None,
     notify_supplier: bool = False,
     notify_to: str | None = None,
@@ -591,6 +601,8 @@ async def amend_purchase_order(
         or delivery_address is not None
         or due_date is not None
         or clear_due_date
+        or expected_date is not None
+        or clear_expected_date
     )
     items_touched = items is not None
     if not header_touched and not items_touched:
@@ -687,6 +699,10 @@ async def amend_purchase_order(
         po.due_date = None
     elif due_date is not None:
         po.due_date = due_date
+    if clear_expected_date:
+        po.expected_date = None
+    elif expected_date is not None:
+        po.expected_date = expected_date
 
     new_items = await list_po_items(db, tenant_id, po.id)
     after = {

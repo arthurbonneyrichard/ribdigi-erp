@@ -9688,6 +9688,7 @@ async def create_purchase_order(
         notes=payload.notes,
         delivery_address=payload.delivery_address,
         items=[i.model_dump() for i in payload.items],
+        expected_date=_calendar_day(payload.expected_date),
     )
     await webhooks_svc.emit_event(
         db,
@@ -9704,6 +9705,40 @@ async def create_purchase_order(
     )
     await db.commit()
     return env(await purchasing_svc.serialize_po(db, po), "Purchase order created")
+
+
+def _calendar_day(value):
+    parsed = reports_svc.parse_date(value)
+    return parsed.date() if isinstance(parsed, datetime) else parsed
+
+
+@api.get("/purchasing/supplier-performance")
+async def purchasing_supplier_performance(
+    supplier_id: Annotated[UuidIdValue | None, Query()] = None,
+    from_date: Annotated[IsoDateQueryValue | None, Query()] = None,
+    to_date: Annotated[IsoDateQueryValue | None, Query()] = None,
+    store_id: Annotated[UuidIdValue | None, Query()] = None,
+    warehouse_id: Annotated[UuidIdValue | None, Query()] = None,
+    claims=Depends(require_permission("purchasing", "read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delivery times and completeness per supplier, limited to the stores this person may see."""
+    from app import store_access as store_access_svc
+    from app import supplier_performance as performance_svc
+
+    scope = await store_access_svc.report_store_kwargs(
+        db, tenant_id=claims["tenant_id"], user_id=claims["sub"], store_id=store_id
+    )
+    location = await reports_svc._resolve_purchase_location_filters(
+        db, claims["tenant_id"], warehouse_id=warehouse_id, store_id=scope["store_id"],
+        limit_store_ids=scope["store_ids"],
+    )
+    return env(
+        await performance_svc.report(
+            db, claims, supplier_id=supplier_id, from_date=_calendar_day(from_date),
+            to_date=_calendar_day(to_date), warehouse_ids=location[4],
+        )
+    )
 
 
 @api.get("/purchasing/orders/{po_id}")
@@ -9894,6 +9929,8 @@ async def amend_purchase_order(
         notes=payload.notes,
         delivery_address=payload.delivery_address,
         due_date=reports_svc.parse_date(payload.due_date),
+        expected_date=_calendar_day(payload.expected_date),
+        clear_expected_date=payload.clear_expected_date,
         clear_due_date=payload.clear_due_date,
         reason=payload.reason,
         notify_supplier=payload.notify_supplier,

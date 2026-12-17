@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import FormModal from '../../../components/FormModal';
 import PageHeader from '../../../components/PageHeader';
 import PartyContactsPanel from '../../../components/PartyContactsPanel';
+import SupplierPerformance, { showsSupplierPerformance } from '../../../components/SupplierPerformance';
 import AttachmentPreview from '../../../components/AttachmentPreview';
 import RowActions, { type RowActionItem } from '../../../components/RowActions';
 import StatusChip from '../../../components/StatusChip';
@@ -308,6 +309,7 @@ type PurchaseOrder = {
   can_cancel?: boolean;
   amendments?: PoAmendment[];
   emailed_at?: string | null;
+  expected_date?: string | null;
   emailed_to?: string | null;
   delivery?: { to?: string; mode?: string };
   created_at?: string;
@@ -451,6 +453,7 @@ export default function Page() {
   const [hideWarehouseUx, setHideWarehouseUx] = useState(false);
   const [hotelOps, setHotelOps] = useState(false);
   const [restaurantOps, setRestaurantOps] = useState(false);
+  const [deliveryTracking, setDeliveryTracking] = useState(false);
   const storeWarehouses = useMemo(
     () => warehouses.filter((w: any) => !w.store_id || !storeId || String(w.store_id) === String(storeId)),
     [warehouses, storeId],
@@ -461,6 +464,7 @@ export default function Page() {
         setHideWarehouseUx(!tenantIsMultiStore(r.data));
         setHotelOps(isHotelIndustry(r.data?.industry));
         setRestaurantOps(normalizeIndustry(r.data?.industry) === 'restaurant');
+        setDeliveryTracking(showsSupplierPerformance(normalizeIndustry(r.data?.industry)));
       })
       .catch(() => undefined);
   }, []);
@@ -523,6 +527,9 @@ export default function Page() {
   const [poLines, setPoLines] = useState<PoLineDraft[]>(() => [emptyPoLine()]);
   const [poDeliveryAddress, setPoDeliveryAddress] = useState('');
   const [poNotes, setPoNotes] = useState('');
+  const [poExpected, setPoExpected] = useState('');
+  // Only what was typed, and for which order: untouched means leave the saved date alone.
+  const [amendExpected, setAmendExpected] = useState<{ id: string; value: string } | null>(null);
   const [amendLines, setAmendLines] = useState<AmendLineDraft[]>(() => [emptyAmendLine()]);
   const [amendNotes, setAmendNotes] = useState('');
   const [amendDeliveryAddress, setAmendDeliveryAddress] = useState('');
@@ -731,6 +738,7 @@ export default function Page() {
           // null when blank so Create does not 422 (AddressValue).
           delivery_address: poDeliveryAddress.trim() || null,
           notes: poNotes.trim() || null,
+          expected_date: poExpected || null,
           warehouse_id: warehouseId.trim() || null,
           items: lines.map((line) => ({
             product_id: line.productId.trim(),
@@ -750,6 +758,7 @@ export default function Page() {
       );
       setPoDeliveryAddress('');
       setPoNotes('');
+      setPoExpected('');
       setWarehouseId('');
       setPoLines([emptyPoLine()]);
       await refresh();
@@ -868,6 +877,7 @@ export default function Page() {
     setAmendNotes(po.notes || '');
     setAmendDeliveryAddress(po.delivery_address || '');
     setAmendDueDate(po.due_date ? String(po.due_date).slice(0, 10) : '');
+    setAmendExpected(null);
     setAmendReason('');
     setAmendNotify(po.status === 'sent');
   }
@@ -886,6 +896,7 @@ export default function Page() {
       setError(hotelOps ? 'Add at least one supply before saving the amendment' : restaurantOps ? 'Add at least one ingredient before saving the amendment' : 'Add at least one product before saving the amendment');
       return;
     }
+    const typedExpected = amendExpected?.id === selected.id ? amendExpected.value : null;
     try {
       const r = await api(`/purchasing/orders/${selected.id}/amend`, {
         method: 'POST',
@@ -898,6 +909,9 @@ export default function Page() {
             : {}),
           // Omit blank due date so Amend does not 422 (IsoDateQueryValue); leave prior.
           ...(amendDueDate.trim() ? { due_date: amendDueDate.trim() } : {}),
+          ...(typedExpected
+            ? { expected_date: typedExpected }
+            : typedExpected === '' && selected.expected_date ? { clear_expected_date: true } : {}),
           notify_supplier: amendNotify,
           ...(amendNotify && amendEmailTo.trim()
             ? { to: amendEmailTo.trim() }
@@ -915,6 +929,7 @@ export default function Page() {
       const rev = r.data?.revision_no ?? r.data?.amendment?.revision_no;
       setMessage(r.message || `Amended ${r.data.po_number} (rev.${rev})`);
       setAmendReason('');
+      setAmendExpected(null);
       await refresh();
       setSelected(r.data);
       if (r.data?.items) setAmendLines(amendLinesFromPo(r.data));
@@ -2604,6 +2619,7 @@ export default function Page() {
           />
       </div>
         ) : null}
+        {deliveryTracking ? <SupplierPerformance reloadKey={tab} /> : null}
         </>
       )}
       {tab === 'orders' && (
@@ -2683,6 +2699,7 @@ export default function Page() {
           supplierId ||
             poNotes.trim() ||
             poDeliveryAddress.trim() ||
+            poExpected ||
             poLines.some((line) => line.productId.trim()),
         )}
         onClose={() => setPoCreateOpen(false)}
@@ -2716,6 +2733,17 @@ export default function Page() {
             aria-label="PO notes"
             title="Optional notes"
           />
+          {deliveryTracking ? (
+            <label className="field">
+              <span>Expected delivery (optional)</span>
+              <input
+                type="date"
+                value={poExpected}
+                onChange={(e) => setPoExpected(e.target.value)}
+                aria-label="PO expected delivery date"
+              />
+            </label>
+          ) : null}
           {!hideWarehouseUx ? (
           <label className="field">
             <span>{hotelOps ? 'Location' : restaurantOps ? 'Warehouse (store context)' : 'Warehouse (store context)'}</span>
@@ -3115,6 +3143,9 @@ export default function Page() {
                   </span>
                 </p>
               )}
+              {deliveryTracking && selected.expected_date ? (
+                <p style={{ marginTop: 0 }}>Expected delivery: {formatDate(selected.expected_date)}</p>
+              ) : null}
               {selected.notes && (
                 <p className="muted" style={{ marginTop: 0, whiteSpace: 'pre-wrap' }}>
                   Notes: {selected.notes}
@@ -3563,6 +3594,17 @@ export default function Page() {
                     value={amendDueDate}
                     onChange={(e) => setAmendDueDate(e.target.value)}
                   />
+                  {deliveryTracking ? (
+                    <label className="field">
+                      <span>Expected delivery</span>
+                      <input
+                        type="date"
+                        value={amendExpected?.id === selected.id ? amendExpected!.value : selected.expected_date || ''}
+                        onChange={(e) => setAmendExpected({ id: selected.id, value: e.target.value })}
+                        aria-label="PO amend expected delivery date"
+                      />
+                    </label>
+                  ) : null}
                   <input
                     value={amendReason}
                     onChange={(e) => setAmendReason(e.target.value)}

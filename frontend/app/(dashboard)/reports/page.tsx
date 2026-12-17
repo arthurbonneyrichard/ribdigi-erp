@@ -28,6 +28,7 @@ import { useStoreContext } from '../../../lib/storeContext';
 import OfflineProvisionalNotice from '../../../components/OfflineProvisionalNotice';
 import EmptyState from '../../../components/EmptyState';
 import PageHeader from '../../../components/PageHeader';
+import SupplierPerformance, { showsSupplierPerformance } from '../../../components/SupplierPerformance';
 import CashierPerformance from '../../../components/CashierPerformance';
 import './report-ui.css';
 
@@ -3219,6 +3220,10 @@ export default function Page() {
             </tbody>
           </table>
           </div>
+          {showsSupplierPerformance(normalizeIndustry(industry)) ? (
+            <SupplierPerformance fromDate={fromDate} toDate={toDate} storeId={storeId}
+              warehouseId={warehouseId} reloadKey={data} />
+          ) : null}
           </>
           )}
         </>

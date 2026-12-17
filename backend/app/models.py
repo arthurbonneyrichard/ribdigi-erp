@@ -946,6 +946,10 @@ class PurchaseOrder(Base):
     total_amount: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     paid_amount: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     due_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When the order first went to the supplier, and when they said it would arrive.
+    # ``due_date`` above is the payment date, filled from payment terms.
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     emailed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
