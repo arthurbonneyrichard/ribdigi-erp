@@ -440,3 +440,45 @@ test('queued sale is read back from the till journal after IndexedDB is cleared'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('inside the desktop app the sale is copied to its local database and restored after site data is cleared', async () => {
+  const store = new Map<string, Record<string, unknown>>();
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = {
+    ribdigiDesktop: {
+      isDesktop: true,
+      version: '0.1.0',
+      getAppInfo: async () => ({ name: 'x', version: '0.1.0', platform: 'win32' }),
+      journalPut: async (rec: Record<string, unknown>) => {
+        store.set(String(rec.client_request_id), JSON.parse(JSON.stringify(rec)));
+        return { ok: true };
+      },
+      journalList: async (tenantId: string, userId: string) => ({
+        ok: true,
+        records: [...store.values()].filter((r) => r.tenant_id === tenantId && r.user_id === userId),
+      }),
+    },
+  };
+  try {
+    await saveOfflineGrant(envelope());
+    const queued = await queueSale(2);
+    const savedTotal = queued.payload.total;
+    assert.equal(store.size, 1, 'the desktop database received the sale');
+    const copy = JSON.stringify([...store.values()]);
+    assert.equal(copy.includes('payload_enc'), false);
+    assert.equal(copy.includes('password'), false);
+    await dropDb(QUEUE_DB);
+    await dropDb(KEY_DB);
+    assert.equal((await listQueuedSales()).length, 0);
+    assert.equal(await restoreQueuedSalesFromTill('other-company', 'u1'), 0);
+    assert.equal(await restoreQueuedSalesFromTill('t1', 'u1'), 1);
+    const rows = await listQueuedSales();
+    assert.equal(rows[0].client_request_id, queued.client_request_id);
+    assert.equal(rows[0].state, 'pending');
+    assert.equal(rows[0].payload.total, savedTotal);
+  } finally {
+    g.window = before;
+    if (before === undefined) delete g.window;
+  }
+});

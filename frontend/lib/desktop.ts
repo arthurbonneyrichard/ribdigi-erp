@@ -7,6 +7,9 @@ type RibdigiDesktopBridge = {
   isDesktop: true;
   version: string;
   getAppInfo: () => Promise<{ name: string; version: string; platform: string }>;
+  /** Durable copy of a queued sale in the desktop's local database. */
+  journalPut?: (record: unknown) => Promise<{ ok: boolean; code?: string; message?: string }>;
+  journalList?: (tenantId: string, userId: string) => Promise<{ ok: boolean; records: unknown[] }>;
 };
 
 function bridge(): RibdigiDesktopBridge | null {
@@ -24,4 +27,12 @@ export function appVersionLabel(webLabel: string): string {
   const b = bridge();
   const v = b && typeof b.version === 'string' ? b.version.replace(/[^0-9A-Za-z.+-]/g, '').slice(0, 30) : '';
   return v && v !== 'unknown' ? `desktop-${v}` : webLabel;
+}
+
+/** The desktop's local sales database, when this page runs inside Ribdigi ERP Desktop. */
+export function desktopJournal(): Required<Pick<RibdigiDesktopBridge, 'journalPut' | 'journalList'>> | null {
+  const b = bridge();
+  return b && typeof b.journalPut === 'function' && typeof b.journalList === 'function'
+    ? { journalPut: b.journalPut, journalList: b.journalList }
+    : null;
 }

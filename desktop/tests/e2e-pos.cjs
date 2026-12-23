@@ -7,6 +7,7 @@ const L = require('./e2e-lib.cjs');
 
 (async () => {
   const cred = L.credentials();
+  await L.waitPortFree();
   const profile = L.newProfile();
   const child = L.launch(profile, ['--pos']);
   let c;

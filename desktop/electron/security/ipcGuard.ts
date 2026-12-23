@@ -1,10 +1,12 @@
 /**
  * IPC allow-list. Only channels listed here exist; every handler also checks who is asking.
- * Phase 2 exposes exactly one read-only channel.
+ * Channels: app info (read-only) and the offline sales journal (save one sale, list this person's sales).
  */
 
 export const IPC_CHANNELS = {
   appInfo: 'ribdigi:app-info',
+  journalPut: 'ribdigi:journal-put',
+  journalList: 'ribdigi:journal-list',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

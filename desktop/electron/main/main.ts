@@ -1,9 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, utilityProcess } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, type DesktopConfig } from '../services/config';
 import { startLocalServer, type ChildHandle, type Launcher, type LocalServer } from '../services/localServer';
+import { OfflineStore } from '../storage/database';
+import { loadOrCreateKey } from '../storage/keystore';
+import { logLine } from '../services/log';
 import { loadSettings, resolveStartMode, saveSettings, type AppMode } from '../services/settings';
 import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
 import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
@@ -19,6 +22,21 @@ function webRoot(): string {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'web')
     : path.join(__dirname, '..', '..', '..', 'resources', 'web');
+}
+
+/** Chromium saves safeStorage's master key into "Local State" a few seconds after first use. */
+async function masterKeySaved(userData: string, timeoutMs = 60000): Promise<boolean> {
+  const file = path.join(userData, 'Local State');
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    try {
+      if (fs.readFileSync(file, 'utf8').includes('encrypted_key')) return true;
+    } catch {
+      /* not written yet */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
 }
 
 /** Electron's own utility process: no RunAsNode fuse needed. */
@@ -70,6 +88,7 @@ function start(): void {
   const windows: Partial<Record<AppMode, BrowserWindow>> = {};
   let server: LocalServer | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
+  let store: OfflineStore | null = null;
 
   const rememberMode = (mode: AppMode) => {
     try {
@@ -136,6 +155,51 @@ function start(): void {
       });
   }
 
+  /** Opens the offline sales database. A failure is reported and the till keeps its browser queue. */
+  async function openLocalDatabase(): Promise<void> {
+    const dir = path.join(app.getPath('userData'), 'offline-store');
+    try {
+      const key = await loadOrCreateKey(dir, {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        seal: (plain) => safeStorage.encryptString(plain.toString('base64')),
+        unseal: (sealed) => Buffer.from(safeStorage.decryptString(sealed), 'base64'),
+        whenDurable: () => masterKeySaved(app.getPath('userData')),
+      });
+      const opened = OfflineStore.open(dir, key);
+      store = opened.store;
+      logLine(path.join(app.getPath('userData'), 'logs'), 'info', `local database opened${opened.quarantined ? ` (damaged file moved to ${opened.quarantined}, restored from ${opened.restoredFrom})` : ''}`);
+      store.purgeSynced();
+      store.backup();
+      const timer = setInterval(() => {
+        try {
+          store?.backup();
+        } catch {
+          /* next round tries again */
+        }
+      }, 6 * 60 * 60 * 1000);
+      timer.unref();
+      if (opened.quarantined) {
+        void dialog.showMessageBox({
+          type: 'warning',
+          title: APP_NAME,
+          message: 'The local sales database was damaged.',
+          detail: opened.restoredFrom
+            ? `It was restored from the backup ${opened.restoredFrom}. The damaged file was kept as ${opened.quarantined}. Sales saved after that backup may need to be checked.`
+            : `A new database was started. The damaged file was kept as ${opened.quarantined}. Contact support before deleting it.`,
+        });
+      }
+    } catch (err) {
+      store = null;
+      logLine(path.join(app.getPath('userData'), 'logs'), 'error', `local database not opened: ${(err as Error).message}`);
+      void dialog.showMessageBox({
+        type: 'warning',
+        title: APP_NAME,
+        message: 'The local sales database could not be opened.',
+        detail: `Offline sales are still saved in the browser part of the app, but not in the protected local database. ${(err as Error).message}`,
+      });
+    }
+  }
+
   app.on('second-instance', (_event, argv) => {
     const wanted: AppMode | null = argv.includes('--pos') ? 'pos' : argv.includes('--erp') ? 'erp' : null;
     if (wanted) {
@@ -157,6 +221,25 @@ function start(): void {
     return { name: APP_NAME, version: app.getVersion(), platform: process.platform };
   });
 
+  const trusted = (event: Electron.IpcMainInvokeEvent) => {
+    const frame = event.senderFrame;
+    return isTrustedSender(frame?.url, frame?.parent === null, config.allowedOrigins);
+  };
+
+  ipcMain.handle(IPC_CHANNELS.journalPut, (event, record: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!store) return { ok: false, code: 'STORE_UNAVAILABLE', message: 'The local database is not available' };
+    return store.putSale(record);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.journalList, (event, tenantId: unknown, userId: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!store || typeof tenantId !== 'string' || typeof userId !== 'string' || !tenantId || !userId) {
+      return { ok: false, records: [] };
+    }
+    return { ok: true, records: store.listSales(tenantId, userId) };
+  });
+
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-navigate', (event, url) => {
       if (!isAllowedNavigation(url, config.allowedOrigins)) {
@@ -171,7 +254,16 @@ function start(): void {
     contents.on('will-attach-webview', (event) => event.preventDefault());
   });
 
-  app.on('before-quit', () => server?.stop());
+  app.on('before-quit', () => {
+    server?.stop();
+    try {
+      store?.backup();
+      store?.close();
+    } catch {
+      /* closing must never block quitting */
+    }
+    store = null;
+  });
 
   app.whenReady().then(async () => {
     // The shell grants no browser permission. Later phases allow specific ones deliberately.
@@ -179,6 +271,8 @@ function start(): void {
     session.defaultSession.setPermissionCheckHandler(() => false);
     // The API records the user agent per device, so desktop tills are recognisable.
     session.defaultSession.setUserAgent(`${session.defaultSession.getUserAgent()} RibdigiDesktop/${app.getVersion()}`);
+
+    void openLocalDatabase(); // the windows do not wait for it; the store is simply unavailable until it is open
 
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([

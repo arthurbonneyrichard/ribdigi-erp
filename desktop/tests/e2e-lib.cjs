@@ -101,4 +101,15 @@ async function signIn(c, cred) {
   await waitFor(c, `location.pathname !== '/'`, 'redirect after sign-in', 20000);
 }
 
-module.exports = { ORIGIN, sleep, credentials, newProfile, launch, pageSocket, cdp, waitFor, fill, signIn };
+/** The previous run's local server may still be shutting down; the app refuses a port that is taken. */
+async function waitPortFree(timeoutMs = 30000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const busy = await fetch(ORIGIN + '/', { signal: AbortSignal.timeout(800) }).then(() => true).catch(() => false);
+    if (!busy) return;
+    await sleep(500);
+  }
+  throw new Error('port 47831 stayed busy');
+}
+
+module.exports = { waitPortFree, ORIGIN, sleep, credentials, newProfile, launch, pageSocket, cdp, waitFor, fill, signIn };
