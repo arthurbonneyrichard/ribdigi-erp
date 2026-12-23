@@ -15,9 +15,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { decryptText, encryptText } from './crypto';
-import { payloadHash, validateSale, type SaleRecord, type SaleState } from './validate';
+import { payloadHash, STATES, validateSale, type SaleRecord, type SaleState } from './validate';
 
 export const SYNCED_RETENTION_DAYS = 30;
+export type SaleOutcome = {
+  state?: SaleState;
+  retry_count?: number;
+  synced_at?: string | null;
+  server_sale_id?: string | null;
+  server_reference?: string | null;
+  last_attempt_at?: string | null;
+  next_retry_at?: string | null;
+  last_error_code?: string | null;
+  last_error_message?: string | null;
+  sync_event_id?: string | null;
+  conflict?: unknown;
+};
 export const BACKUPS_TO_KEEP = 7;
 export const MAX_CATALOG_BYTES = 16 * 1024 * 1024;
 const DB_NAME = 'offline.db';
@@ -359,6 +372,38 @@ export class OfflineStore {
       .prepare("SELECT * FROM offline_sales WHERE state IN ('pending', 'needs_attention') ORDER BY created_at")
       .all() as Row[];
     return rows.map((r) => this.reveal(r));
+  }
+
+  /** Sales this person still has to send (not yet attempted or waiting to retry), oldest first. */
+  listToSend(tenantId: string, userId: string): Array<SaleRecord & Record<string, unknown>> {
+    const rows = this.db
+      .prepare("SELECT * FROM offline_sales WHERE tenant_h = ? AND user_h = ? AND state = 'pending' ORDER BY created_at")
+      .all(hid(this.key, tenantId), hid(this.key, userId)) as Row[];
+    return rows.map((r) => this.reveal(r));
+  }
+
+  /**
+   * Records what happened when a sale was sent. Never touches the items, prices or totals, and a synced sale is final.
+   * Returns false when the sale is unknown or already synced.
+   */
+  updateOutcome(clientRequestId: string, patch: SaleOutcome): boolean {
+    const row = this.db.prepare('SELECT * FROM offline_sales WHERE client_request_id = ?').get(clientRequestId) as Row | undefined;
+    if (!row || row.state === 'synced') return false;
+    const rec = JSON.parse(decryptText(this.key, String(row.record_enc))) as SaleRecord;
+    const state = patch.state ?? (row.state as SaleState);
+    if (!STATES.includes(state)) return false;
+    rec.state = state;
+    rec.retry_count = patch.retry_count ?? rec.retry_count;
+    if (patch.synced_at !== undefined) rec.synced_at = patch.synced_at;
+    if (patch.server_sale_id !== undefined) rec.server_sale_id = patch.server_sale_id;
+    if (patch.server_reference !== undefined) rec.server_reference = patch.server_reference;
+    for (const k of ['last_attempt_at', 'next_retry_at', 'last_error_code', 'last_error_message', 'sync_event_id', 'conflict'] as const) {
+      if (patch[k] !== undefined) rec.extra[k] = patch[k];
+    }
+    this.db
+      .prepare('UPDATE offline_sales SET state = ?, retry_count = ?, updated_at = ?, synced_at = ?, record_enc = ? WHERE client_request_id = ?')
+      .run(rec.state, rec.retry_count, this.now().toISOString(), rec.synced_at, encryptText(this.key, JSON.stringify(rec)), clientRequestId);
+    return true;
   }
 
   counts(): Record<string, number> {

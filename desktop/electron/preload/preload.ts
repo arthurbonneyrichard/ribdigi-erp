@@ -10,6 +10,9 @@ const JOURNAL_LIST_CHANNEL = 'ribdigi:journal-list';
 const CACHE_PUT_CHANNEL = 'ribdigi:cache-put';
 const CACHE_GET_CHANNEL = 'ribdigi:cache-get';
 const CACHE_CLEAR_CHANNEL = 'ribdigi:cache-clear';
+const SYNC_SET_AUTH_CHANNEL = 'ribdigi:sync-set-auth';
+const SYNC_STATUS_CHANNEL = 'ribdigi:sync-status';
+const SYNC_KICK_CHANNEL = 'ribdigi:sync-kick';
 const VERSION_ARG = '--ribdigi-app-version=';
 
 const versionArg = process.argv.find((a) => a.startsWith(VERSION_ARG));
@@ -31,6 +34,11 @@ const api = Object.freeze({
   cacheGet: (scope: string): Promise<{ ok: boolean; found: boolean; cached_at?: string; count?: number; data?: string }> =>
     ipcRenderer.invoke(CACHE_GET_CHANNEL, scope),
   cacheClear: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(CACHE_CLEAR_CHANNEL),
+  /** Hands the background sync the signed-in person's current access token (kept in memory only), or null on sign-out. */
+  syncSetAuth: (auth: { accessToken: string; tenantId: string; userId: string; operatorToken: string | null; tillLocked: boolean } | null): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke(SYNC_SET_AUTH_CHANNEL, auth),
+  syncStatus: (): Promise<{ ok: boolean; status?: Record<string, unknown> }> => ipcRenderer.invoke(SYNC_STATUS_CHANNEL),
+  syncKick: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(SYNC_KICK_CHANNEL),
 });
 
 contextBridge.exposeInMainWorld('ribdigiDesktop', api);

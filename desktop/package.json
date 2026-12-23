@@ -8,9 +8,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.cjs",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test dist/tests/security.test.js dist/tests/localServer.test.js dist/tests/pos.test.js dist/tests/storage.test.js",
+    "test": "npm run build && node --test dist/tests/security.test.js dist/tests/localServer.test.js dist/tests/pos.test.js dist/tests/storage.test.js dist/tests/sync.test.js",
     "stage-web": "node scripts/stage-web.cjs",
-    "e2e": "node tests/e2e-login.cjs && node tests/e2e-pos.cjs && node tests/e2e-store.cjs && node tests/e2e-offline.cjs",
+    "e2e": "node tests/e2e-login.cjs && node tests/e2e-pos.cjs && node tests/e2e-store.cjs && node tests/e2e-offline.cjs && node tests/e2e-sync.cjs",
     "smoke": "node tests/smoke.cjs",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder --win nsis"

@@ -20,7 +20,7 @@ import {
   type PassphraseCiphertext,
 } from './deviceCrypto';
 import { fetchOutsideJournal, mirrorSaleToOutsideJournal } from './posOfflineJournal';
-import { desktopCatalogCache, desktopJournal } from './desktop';
+import { desktopCatalogCache, desktopJournal, desktopSync } from './desktop';
 import { clearOfflineVerifier, isTillLocked } from './posLock';
 import { appVersionLabel } from './desktop';
 
@@ -600,6 +600,45 @@ export async function listQueuedSales(): Promise<QueuedSale[]> {
   for (const row of rows) out.push(await revealRecord(row));
   out.sort((a, b) => a.created_at.localeCompare(b.created_at));
   return out;
+}
+
+/**
+ * Inside the desktop app a background sync may have sent (or flagged) a sale while this page was closed.
+ * Bring the browser queue in line with what the desktop database recorded, so the screen shows the truth
+ * and the page does not send the same sale again. Returns how many records changed.
+ */
+export async function adoptDesktopOutcomes(tenantId: string, userId: string): Promise<number> {
+  if (!desktopJournal() || !tenantId || !userId) return 0;
+  let changed = 0;
+  const remote = await fetchOutsideJournal(tenantId, userId);
+  if (!remote.length) return 0;
+  const byId = new Map(remote.map((r) => [r.client_request_id, r as QueuedSale & Record<string, unknown>]));
+  for (const rec of await listQueuedSales()) {
+    const theirs = byId.get(rec.client_request_id);
+    if (!theirs || !isUnsynced(rec.state)) continue;
+    if (theirs.state === 'synced') {
+      rec.state = 'synced';
+      rec.synced_at = (theirs.synced_at as string | null) || new Date().toISOString();
+      rec.server_sale_id = (theirs.server_sale_id as string | null) ?? rec.server_sale_id;
+      rec.server_reference = (theirs.server_reference as string | null) ?? rec.server_reference;
+      rec.last_error_code = null;
+      rec.last_error_message = null;
+      rec.next_retry_at = null;
+      rec.conflict = null;
+    } else if (theirs.state === 'needs_attention' && rec.state !== 'needs_attention') {
+      rec.state = 'needs_attention';
+      rec.last_error_code = (theirs.last_error_code as string | null) ?? null;
+      rec.last_error_message = (theirs.last_error_message as string | null) ?? null;
+      rec.sync_event_id = (theirs.sync_event_id as string | null) ?? rec.sync_event_id ?? null;
+      rec.conflict = (theirs.conflict as QueuedSale['conflict']) ?? rec.conflict ?? null;
+      rec.next_retry_at = null;
+    } else {
+      continue;
+    }
+    await persistRecord(rec);
+    changed += 1;
+  }
+  return changed;
 }
 
 /**
@@ -1432,6 +1471,7 @@ export async function clearOfflineOnLogout(): Promise<void> {
   clearOfflineVerifier();
   catalogMem = null;
   await desktopCatalogCache()?.cacheClear().catch(() => undefined);
+  await desktopSync()?.syncSetAuth(null).catch(() => undefined);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['catalog', 'device_state'], 'readwrite');

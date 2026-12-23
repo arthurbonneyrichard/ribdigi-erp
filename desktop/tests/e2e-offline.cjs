@@ -37,6 +37,8 @@ async function waitStore(c, tenant, user) {
   const tenant = meData.tenant_id;
   const user = meData.id || meData.user_id;
   const profile = L.newProfile();
+  // This test covers the browser-side restore and send path, so the desktop's own background sync is switched off here.
+  fs.writeFileSync(require('path').join(profile, 'settings.json'), JSON.stringify({ lastMode: 'pos', syncEnabled: false }));
   const out = { tenant: !!tenant, user: !!user };
   let s;
   const serverCount = async () => {
@@ -85,9 +87,18 @@ async function waitStore(c, tenant, user) {
     out.afterKill = { count: afterKill.records.length, same: afterKill.records[0] && afterKill.records[0].client_request_id === requestId };
 
     // Wipe everything the web app keeps in the browser (queue, keys, session), as if site data were cleared.
-    await c.send('Storage.clearDataForOrigin', { origin: L.ORIGIN, storageTypes: 'indexeddb,local_storage,cache_storage' });
+    await c.send('Storage.clearDataForOrigin', { origin: L.ORIGIN, storageTypes: 'indexeddb,local_storage,cache_storage,service_workers' });
     await c.eval('location.reload()');
     await L.sleep(4000);
+    // Clearing everything under a running page can leave it half-loaded; a real user would simply reload.
+    for (let i = 0; i < 3; i++) {
+      const ready = await L.waitFor(c, `(() => { const b = document.querySelector('[aria-label="Sign in"]'); return !!b && !b.disabled; })()`, 'login form', 20000).then(() => true, () => false);
+      if (ready) break;
+      out.reloadedAfterWipe = (out.reloadedAfterWipe || 0) + 1;
+      await c.eval('location.reload()');
+      await L.sleep(3000);
+    }
+    if (process.env.E2E_DEBUG) console.log('AFTER WIPE', await c.eval('location.href'), (await c.eval('document.body.innerText')).slice(0, 400).replace(/\n/g, ' | '), 'bridge', await c.eval('typeof window.ribdigiDesktop'));
     await L.signIn(c, cred);
     await L.waitFor(c, `location.pathname === '/pos'`, 'till page after wipe', 45000);
     await L.waitFor(c, `window.ribdigiDesktop.journalList(${JSON.stringify(tenant)}, ${JSON.stringify(user)}).then((r) => r.records.some((x) => x.client_request_id === ${JSON.stringify(requestId)} && x.state === 'synced'))`, 'sale sent and marked synced', 120000);

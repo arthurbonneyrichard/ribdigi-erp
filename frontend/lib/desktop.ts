@@ -14,6 +14,22 @@ type RibdigiDesktopBridge = {
   cachePut?: (scope: string, cachedAt: string, count: number, data: string) => Promise<{ ok: boolean; message?: string }>;
   cacheGet?: (scope: string) => Promise<{ ok: boolean; found: boolean; cached_at?: string; count?: number; data?: string }>;
   cacheClear?: () => Promise<{ ok: boolean }>;
+  /** Background sync in the desktop app: hand it the current access token (memory only) or null on sign-out. */
+  syncSetAuth?: (
+    auth: { accessToken: string; tenantId: string; userId: string; operatorToken: string | null; tillLocked: boolean } | null
+  ) => Promise<{ ok: boolean }>;
+  syncStatus?: () => Promise<{ ok: boolean; status?: DesktopSyncStatus }>;
+  syncKick?: () => Promise<{ ok: boolean }>;
+};
+
+export type DesktopSyncStatus = {
+  state: 'idle' | 'running' | 'signin_required' | 'till_locked' | 'offline' | 'error';
+  pending: number;
+  needs_attention: number;
+  synced: number;
+  last_sync_at: string | null;
+  last_error: string | null;
+  next_retry_at: string | null;
 };
 
 function bridge(): RibdigiDesktopBridge | null {
@@ -46,5 +62,13 @@ export function desktopCatalogCache(): Required<Pick<RibdigiDesktopBridge, 'cach
   const b = bridge();
   return b && typeof b.cachePut === 'function' && typeof b.cacheGet === 'function' && typeof b.cacheClear === 'function'
     ? { cachePut: b.cachePut, cacheGet: b.cacheGet, cacheClear: b.cacheClear }
+    : null;
+}
+
+/** The desktop's background sync, when this page runs inside Ribdigi ERP Desktop. */
+export function desktopSync(): Required<Pick<RibdigiDesktopBridge, 'syncSetAuth' | 'syncStatus' | 'syncKick'>> | null {
+  const b = bridge();
+  return b && typeof b.syncSetAuth === 'function' && typeof b.syncStatus === 'function' && typeof b.syncKick === 'function'
+    ? { syncSetAuth: b.syncSetAuth, syncStatus: b.syncStatus, syncKick: b.syncKick }
     : null;
 }

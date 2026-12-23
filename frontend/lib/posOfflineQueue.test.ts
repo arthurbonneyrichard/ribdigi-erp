@@ -15,6 +15,7 @@ import {
   getCachedProducts,
   getCachedCatalogMeta,
   copyQueueToDesktop,
+  adoptDesktopOutcomes,
   buildRecoveryPackage,
   clearOfflineOnLogout,
   enqueueOfflineSale,
@@ -562,6 +563,31 @@ test('the offline catalogue is copied to the desktop database, restored after si
     assert.equal((await getCachedCatalogMeta())?.count, 1);
     await clearOfflineOnLogout();
     assert.equal(d.catalogs.size, 0, 'sign-out removes the desktop copy too');
+  } finally {
+    g.window = before;
+    if (before === undefined) delete g.window;
+  }
+});
+
+test('a sale the desktop already sent while the page was closed is shown as synced and not sent again', async () => {
+  const d = fakeDesktop({ storeOpen: () => true });
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = { ribdigiDesktop: d.bridge };
+  try {
+    await saveOfflineGrant(envelope());
+    const queued = await queueSale(2);
+    // the desktop's background sync sent it and recorded the outcome
+    const mine = d.sales.get(queued.client_request_id) as Record<string, unknown>;
+    d.sales.set(queued.client_request_id, { ...mine, state: 'synced', synced_at: '2026-12-23T11:00:00.000Z', server_sale_id: 'srv-77', server_reference: 'POS-77' });
+    assert.equal(await adoptDesktopOutcomes('t1', 'u1'), 1);
+    const row = (await listQueuedSales())[0];
+    assert.equal(row.state, 'synced');
+    assert.equal(row.server_sale_id, 'srv-77');
+    assert.equal(row.server_reference, 'POS-77');
+    assert.equal(await adoptDesktopOutcomes('t1', 'u1'), 0, 'nothing more to adopt');
+    d.sales.set(queued.client_request_id, { ...mine, state: 'needs_attention' });
+    assert.equal(await adoptDesktopOutcomes('t1', 'u1'), 0, 'a synced sale never goes backwards');
   } finally {
     g.window = before;
     if (before === undefined) delete g.window;

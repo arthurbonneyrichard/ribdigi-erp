@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, safeStorage, session, shell, utilityProcess } from 'electron';
+import { SyncEngine } from '../sync/engine';
+import { parseSyncAuth } from '../sync/auth';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,10 +91,18 @@ function start(): void {
   let server: LocalServer | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
+  const syncEngine = new SyncEngine({
+    store: () => store,
+    baseUrl: `${config.erpOrigin}/api/v1`,
+    // The local server only answers this app, so the engine carries the same launch secret the windows do.
+    extraHeaders: config.mode === 'local' ? { [SECRET_HEADER]: launchSecret } : {},
+    isOnline: () => net.isOnline(),
+    log: (level, message) => logLine(path.join(app.getPath('userData'), 'logs'), level, `sync: ${message}`),
+  });
 
   const rememberMode = (mode: AppMode) => {
     try {
-      saveSettings(app.getPath('userData'), { lastMode: mode });
+      saveSettings(app.getPath('userData'), { ...loadSettings(app.getPath('userData')), lastMode: mode });
     } catch {
       /* a settings file that cannot be written must not stop the till */
     }
@@ -170,6 +180,12 @@ function start(): void {
       logLine(path.join(app.getPath('userData'), 'logs'), 'info', `local database opened${opened.quarantined ? ` (damaged file moved to ${opened.quarantined}, restored from ${opened.restoredFrom})` : ''}`);
       store.purgeSynced();
       store.backup();
+      if (loadSettings(app.getPath('userData')).syncEnabled) {
+        syncEngine.start();
+        syncEngine.kick(2000);
+      } else {
+        logLine(path.join(app.getPath('userData'), 'logs'), 'info', 'background sync is switched off in settings');
+      }
       const timer = setInterval(() => {
         try {
           store?.backup();
@@ -259,6 +275,29 @@ function start(): void {
     return hit ? { ok: true, found: true, ...hit } : { ok: true, found: false };
   });
 
+  ipcMain.handle(IPC_CHANNELS.syncSetAuth, (event, auth: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (auth === null) {
+      syncEngine.setAuth(null);
+      return { ok: true };
+    }
+    const parsed = parseSyncAuth(auth);
+    if (!parsed || !loadSettings(app.getPath('userData')).syncEnabled) return { ok: false };
+    syncEngine.setAuth(parsed);
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.syncStatus, (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    return { ok: true, status: syncEngine.status() };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.syncKick, (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    syncEngine.kick();
+    return { ok: true };
+  });
+
   ipcMain.handle(IPC_CHANNELS.cacheClear, (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
     if (store) store.clearCatalogs();
@@ -280,6 +319,8 @@ function start(): void {
   });
 
   app.on('before-quit', () => {
+    syncEngine.setAuth(null);
+    syncEngine.stop();
     server?.stop();
     try {
       store?.backup();

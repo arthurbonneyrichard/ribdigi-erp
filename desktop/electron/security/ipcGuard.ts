@@ -11,6 +11,9 @@ export const IPC_CHANNELS = {
   cachePut: 'ribdigi:cache-put',
   cacheGet: 'ribdigi:cache-get',
   cacheClear: 'ribdigi:cache-clear',
+  syncSetAuth: 'ribdigi:sync-set-auth',
+  syncStatus: 'ribdigi:sync-status',
+  syncKick: 'ribdigi:sync-kick',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
