@@ -6,7 +6,7 @@ const path = require('path');
 
 exports.default = async function afterPack(context) {
   const src = path.join(__dirname, '..', 'resources', 'web');
-  if (!fs.existsSync(path.join(src, 'server.js'))) {
+  if (!fs.existsSync(path.join(src, 'server.js')) || !fs.existsSync(path.join(src, 'desktop-entry.cjs'))) {
     throw new Error('afterPack: resources/web is not staged. Run "npm run stage-web" first.');
   }
   const dest = path.join(context.appOutDir, 'resources', 'web');

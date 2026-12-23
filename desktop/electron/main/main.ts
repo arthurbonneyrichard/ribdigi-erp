@@ -1,19 +1,51 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, utilityProcess } from 'electron';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, type DesktopConfig } from '../services/config';
-import { startLocalServer, type LocalServer } from '../services/localServer';
+import { startLocalServer, type ChildHandle, type Launcher, type LocalServer } from '../services/localServer';
+import { loadSettings, resolveStartMode, saveSettings, type AppMode } from '../services/settings';
 import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
+import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
 import { IPC_CHANNELS, isTrustedSender } from '../security/ipcGuard';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
+const SECRET_HEADER = 'X-Ribdigi-Desktop';
 
-/** Packaged: resources/web (extraResources). Development: RIBDIGI_WEB_ROOT or desktop/resources/web. */
+/** Packaged: resources/web (copied by scripts/after-pack.cjs). Development: RIBDIGI_WEB_ROOT or desktop/resources/web. */
 function webRoot(): string {
   if (process.env.RIBDIGI_WEB_ROOT) return process.env.RIBDIGI_WEB_ROOT;
   return app.isPackaged
     ? path.join(process.resourcesPath, 'web')
     : path.join(__dirname, '..', '..', '..', 'resources', 'web');
+}
+
+/** Electron's own utility process: no RunAsNode fuse needed. */
+const utilityLauncher: Launcher = (entry, cwd, env) => {
+  const child = utilityProcess.fork(entry, [], { cwd, env, stdio: 'pipe', serviceName: 'Ribdigi web server' });
+  let code: number | null = null;
+  let exited = false;
+  child.on('exit', (c) => {
+    exited = true;
+    code = c;
+  });
+  const handle: ChildHandle = {
+    kill: () => void child.kill(),
+    onExit: (cb) => void child.on('exit', (c) => cb(c)),
+    onOutput: (cb) => {
+      child.stdout?.on('data', (b: Buffer) => cb(b.toString()));
+      child.stderr?.on('data', (b: Buffer) => cb(b.toString()));
+    },
+    exitCode: () => (exited ? code : null),
+  };
+  return handle;
+};
+
+/** The splash is shown as inline content, so the file:// protocol is never needed (its fuse stays off). */
+function splashUrl(): string {
+  const html = fs.readFileSync(path.join(__dirname, 'splash.html'), 'utf8');
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
 function fatal(message: string): void {
@@ -35,13 +67,85 @@ function start(): void {
     return;
   }
 
-  let win: BrowserWindow | null = null;
+  const windows: Partial<Record<AppMode, BrowserWindow>> = {};
   let server: LocalServer | null = null;
+  const launchSecret = crypto.randomBytes(32).toString('hex');
 
-  app.on('second-instance', () => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
+  const rememberMode = (mode: AppMode) => {
+    try {
+      saveSettings(app.getPath('userData'), { lastMode: mode });
+    } catch {
+      /* a settings file that cannot be written must not stop the till */
+    }
+  };
+
+  function openWindow(mode: AppMode): void {
+    const existing = windows[mode];
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.focus();
+      rememberMode(mode);
+      return;
+    }
+    const pos = mode === 'pos';
+    const win = new BrowserWindow({
+      width: 1366,
+      height: 840,
+      minWidth: pos ? 900 : 1024,
+      minHeight: 600,
+      show: false,
+      title: pos ? `${APP_NAME} - Point of Sale` : APP_NAME,
+      backgroundColor: '#0B0C0B',
+      autoHideMenuBar: pos,
+      icon: path.join(__dirname, '..', '..', '..', 'resources', 'icon.png'),
+      webPreferences: {
+        ...secureWebPreferences(preloadPath(__dirname)),
+        additionalArguments: [versionArgument(app.getVersion())],
+      },
+    });
+    windows[mode] = win;
+    rememberMode(mode);
+    win.on('closed', () => {
+      delete windows[mode];
+    });
+    win.once('ready-to-show', () => win.show());
+
+    if (pos) {
+      const back = (url: string) => {
+        if (!isPosUrlAllowed(url, config.allowedOrigins)) void win.loadURL(new URL(POS_HOME, config.erpUrl).toString());
+      };
+      // Full page loads (redirects included) and in-page route changes (the web app's own router).
+      win.webContents.on('will-navigate', (event, url) => {
+        if (isAllowedNavigation(url, config.allowedOrigins) && !isPosUrlAllowed(url, config.allowedOrigins)) {
+          event.preventDefault();
+          back(url);
+        }
+      });
+      win.webContents.on('did-navigate', (_e, url) => back(url));
+      win.webContents.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+        if (isMainFrame) back(url);
+      });
+    }
+
+    const target = new URL(pos ? POS_HOME : '/', config.erpUrl).toString();
+    void win
+      .loadURL(splashUrl())
+      .then(() => win.loadURL(target))
+      .catch((err: Error) => {
+        if (!win.isDestroyed()) dialog.showErrorBox(APP_NAME, `Cannot open the page: ${err.message}`);
+      });
+  }
+
+  app.on('second-instance', (_event, argv) => {
+    const wanted: AppMode | null = argv.includes('--pos') ? 'pos' : argv.includes('--erp') ? 'erp' : null;
+    if (wanted) {
+      openWindow(wanted);
+      return;
+    }
+    const any = windows.pos ?? windows.erp;
+    if (any && !any.isDestroyed()) {
+      if (any.isMinimized()) any.restore();
+      any.focus();
     }
   });
 
@@ -76,34 +180,37 @@ function start(): void {
     // The API records the user agent per device, so desktop tills are recognisable.
     session.defaultSession.setUserAgent(`${session.defaultSession.getUserAgent()} RibdigiDesktop/${app.getVersion()}`);
 
-    win = new BrowserWindow({
-      width: 1366,
-      height: 840,
-      minWidth: 1024,
-      minHeight: 640,
-      show: false,
-      title: APP_NAME,
-      backgroundColor: '#0B0C0B',
-      icon: path.join(__dirname, '..', '..', '..', 'resources', 'icon.png'),
-      webPreferences: {
-        ...secureWebPreferences(preloadPath(__dirname)),
-        additionalArguments: [versionArgument(app.getVersion())],
-      },
-    });
-    win.on('closed', () => {
-      win = null;
-    });
-    win.once('ready-to-show', () => win?.show());
-    await win.loadFile(path.join(__dirname, 'splash.html'));
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'Window',
+          submenu: [
+            { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
+            { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
+            { type: 'separator' },
+            { role: 'togglefullscreen' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        },
+      ]),
+    );
 
     try {
       if (config.mode === 'local' && config.localPort !== null) {
-        server = await startLocalServer(process.execPath, webRoot(), config.localPort);
+        server = await startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret);
         void server.exited.then((code) => {
-          if (win) dialog.showErrorBox(APP_NAME, `The built-in web server stopped (code ${code}). Restart the app.`);
+          if (BrowserWindow.getAllWindows().length) {
+            dialog.showErrorBox(APP_NAME, `The built-in web server stopped (code ${code}). Restart the app.`);
+          }
+        });
+        // Only this app's own session carries the secret, so only this app can use the local server.
+        session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${config.erpOrigin}/*`] }, (details, callback) => {
+          callback({ requestHeaders: { ...details.requestHeaders, [SECRET_HEADER]: launchSecret } });
         });
       }
-      await win?.loadURL(config.erpUrl);
+      const saved = loadSettings(app.getPath('userData'));
+      openWindow(resolveStartMode(process.argv, process.env, saved));
     } catch (err) {
       server?.stop();
       fatal(`Cannot start: ${(err as Error).message}`);

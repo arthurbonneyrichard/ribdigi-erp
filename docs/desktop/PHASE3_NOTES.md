@@ -25,17 +25,19 @@ Date: 2026-12-23. Branch `feature/ribdigi-windows-desktop`.
   signed in. Passed on the dev build 3 times and on the packaged `.exe` once.
 - The bridge is frozen with exactly `getAppInfo`, `isDesktop`, `version`; the renderer has no `require` or `process`.
 
-## Found, not fixed
-1. **First sign-in click is ignored on a fresh profile** (every run: attempt 1 stays on the login page, attempt 2 works).
-   Likely the click lands before the page is ready. I did not check whether a normal browser does the same, so I cannot say
-   whether this is desktop-specific. The test retries; a user would just press Sign in again.
-2. **Electron fuses are at defaults** in the packaged exe: `RunAsNode`, `NodeOptions` env var and inspect arguments are
-   enabled, cookie encryption is off, asar integrity is off. `RunAsNode` is currently used to start the web server.
-   PHASE 8 should switch the server to `utilityProcess` and then flip these fuses.
-3. Any local program can reach `127.0.0.1:47831`. The server only forwards requests that carry the user's own token, but a
-   per-launch secret is worth considering in PHASE 8.
-4. electron-builder drops `node_modules` from `extraResources`, so `scripts/after-pack.cjs` copies the web app in by hand.
-5. The packaged app is large (`resources/web` plus Electron). Installer size is not measured yet.
+## Found in PHASE 3, since fixed (see PHASE 4 notes)
+1. First sign-in click ignored on a fresh profile: **fixed**. Not desktop-specific. The login page is server-rendered, so
+   the button could be clicked before its scripts attached and the click was lost. The Sign in button is now disabled until
+   the page is interactive (`frontend/app/page.tsx`). Proven: with the wait the single click works, without it it failed
+   every time. The form has no `name` attributes, so an early click never put the password in the address bar.
+2. Electron fuses: **fixed**. The web server now runs in Electron's `utilityProcess`; in the packaged exe `RunAsNode`,
+   the `NODE_OPTIONS` variable and inspect arguments are off, cookie encryption, asar integrity and "only load app from asar"
+   are on (read back with `@electron/fuses`). `grantFileProtocolExtraPrivileges` is off too; the splash page is therefore
+   loaded as inline content instead of a `file://` page.
+3. Other programs on the PC using the local port: **fixed**. Every request needs a per-launch random secret that only this
+   app's session adds, plus the exact `127.0.0.1:<port>` Host. Outside requests get 403 (tested). The secret is removed
+   before the request reaches the web app, so it is never forwarded to the cloud API (tested).
+4. electron-builder dropping `node_modules`: handled by `scripts/after-pack.cjs` (a workaround, not a fix of electron-builder).
 
 ## Not done / not verified
 - Only the **Admin** sign-in was exercised. User sign-in (username), 2FA, passkeys, till passcode lock, and password reset in

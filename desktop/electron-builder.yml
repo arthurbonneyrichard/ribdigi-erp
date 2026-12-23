@@ -9,6 +9,15 @@ files:
   - package.json
 asar: true
 afterPack: scripts/after-pack.cjs
+# Security switches. The web server runs in a utilityProcess, so RunAsNode is not needed.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
 win:
   target:
     - target: nsis

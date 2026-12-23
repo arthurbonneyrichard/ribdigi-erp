@@ -71,6 +71,9 @@ export default function Login() {
   const [debugVerifyToken, setDebugVerifyToken] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The form is server-rendered, so it can be clicked before the page's scripts attach; that click would be lost.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   // Amber until fingerprint is turned on for this device (Security page), green once it is.
   const [bioReady, setBioReady] = useState(false);
   useEffect(() => {
@@ -696,7 +699,7 @@ export default function Login() {
           {showPasskey && <p className="login-hint">Or continue with a registered passkey.</p>}
 
           <div className={!needs2fa && mode === 'admin' ? 'login-submit-row' : undefined}>
-            <button className="login-primary" type="submit" aria-label="Sign in" disabled={busy} aria-busy={busy}>
+            <button className="login-primary" type="submit" aria-label="Sign in" disabled={busy || !ready} aria-busy={busy}>
               {busy
                 ? 'Signing in…'
                 : needs2fa
