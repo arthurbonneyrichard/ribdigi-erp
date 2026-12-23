@@ -1,0 +1,22 @@
+{
+  "name": "ribdigi-erp-desktop",
+  "productName": "Ribdigi ERP Desktop",
+  "version": "0.1.0",
+  "description": "Ribdigi ERP Desktop. Run smarter, sell faster, grow better.",
+  "private": true,
+  "main": "dist/electron/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.cjs",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test dist/tests/security.test.js",
+    "smoke": "node tests/smoke.cjs",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "typescript": "5.9.2"
+  }
+}

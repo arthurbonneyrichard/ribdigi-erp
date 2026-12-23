@@ -1,0 +1,20 @@
+appId: com.ribdigi.erp.desktop
+productName: Ribdigi ERP Desktop
+directories:
+  output: release
+files:
+  - dist/electron/**
+  - resources/**
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+  # No signing certificate is configured. Builds are UNSIGNED until one is supplied.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false

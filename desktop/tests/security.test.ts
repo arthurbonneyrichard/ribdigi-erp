@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assertSecureUrl, loadConfig } from '../electron/services/config';
+import { isAllowedNavigation, isSafeExternalUrl } from '../electron/security/navigation';
+import { IPC_CHANNELS, isAllowedChannel, isTrustedSender } from '../electron/security/ipcGuard';
+import { secureWebPreferences } from '../electron/main/window';
+
+const ORIGINS = ['https://erp.example.com'];
+
+test('web preferences are locked down', () => {
+  const p = secureWebPreferences('/x/preload.js');
+  assert.equal(p.contextIsolation, true);
+  assert.equal(p.nodeIntegration, false);
+  assert.equal(p.sandbox, true);
+  assert.equal(p.webSecurity, true);
+  assert.equal(p.allowRunningInsecureContent, false);
+  assert.equal(p.webviewTag, false);
+  assert.equal(p.nodeIntegrationInSubFrames, false);
+});
+
+test('config requires https except loopback', () => {
+  assert.throws(() => assertSecureUrl('http://erp.example.com'));
+  assert.throws(() => assertSecureUrl('ftp://erp.example.com'));
+  assert.throws(() => assertSecureUrl('https://user:pw@erp.example.com'));
+  assert.throws(() => assertSecureUrl('not a url'));
+  assert.equal(assertSecureUrl('http://127.0.0.1:3000').port, '3000');
+  assert.equal(assertSecureUrl('https://erp.example.com').protocol, 'https:');
+});
+
+test('config defaults to the hosted ERP and honours the override', () => {
+  assert.equal(loadConfig({}).erpOrigin, 'https://erp.ribdigihouse.com');
+  assert.equal(loadConfig({ RIBDIGI_ERP_URL: 'http://localhost:3000' }).erpOrigin, 'http://localhost:3000');
+  assert.throws(() => loadConfig({ RIBDIGI_ERP_URL: 'http://evil.example.com' }));
+});
+
+test('navigation only allows the ERP origin', () => {
+  assert.equal(isAllowedNavigation('https://erp.example.com/pos', ORIGINS), true);
+  assert.equal(isAllowedNavigation('https://evil.example.com/', ORIGINS), false);
+  assert.equal(isAllowedNavigation('https://erp.example.com.evil.com/', ORIGINS), false);
+  assert.equal(isAllowedNavigation('file:///C:/secret', ORIGINS), false);
+  assert.equal(isAllowedNavigation('javascript:alert(1)', ORIGINS), false);
+  assert.equal(isAllowedNavigation('nonsense', ORIGINS), false);
+});
+
+test('only https links go to the system browser', () => {
+  assert.equal(isSafeExternalUrl('https://ribdigihouse.com'), true);
+  assert.equal(isSafeExternalUrl('http://ribdigihouse.com'), false);
+  assert.equal(isSafeExternalUrl('file:///C:/Windows/System32/calc.exe'), false);
+  assert.equal(isSafeExternalUrl('ms-msdt:/id'), false);
+  assert.equal(isSafeExternalUrl('https://a:b@x.com'), false);
+});
+
+test('ipc allow-list and sender check', () => {
+  assert.equal(isAllowedChannel(IPC_CHANNELS.appInfo), true);
+  assert.equal(isAllowedChannel('fs:read'), false);
+  assert.equal(isAllowedChannel(undefined), false);
+  assert.equal(isTrustedSender('https://erp.example.com/pos', true, ORIGINS), true);
+  assert.equal(isTrustedSender('https://erp.example.com/pos', false, ORIGINS), false);
+  assert.equal(isTrustedSender('https://evil.example.com/', true, ORIGINS), false);
+  assert.equal(isTrustedSender(undefined, true, ORIGINS), false);
+});
