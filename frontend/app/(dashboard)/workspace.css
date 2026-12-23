@@ -42,6 +42,7 @@ html[data-theme="dark"] .shell:not(#_):not(#_){
   --ws-good:#86EFAC!important;
   --ws-bad-bg:#3B1618!important;
   --ws-bad:#FCA5A5!important;
+  --ws-chart-2:#A8E063!important;
   --ws-shadow:none!important;
 }
 /* The sidebar is forest green in both themes, as before, so it carries its own text colours */
@@ -156,8 +157,8 @@ html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(.ws-tile):not(#_)::after{content:"↗";position:absolute;top:10px!important;right:10px!important;left:auto!important;bottom:auto!important;height:30px!important;background:none!important;opacity:1!important;width:30px!important;display:grid;place-items:center;border-radius:999px;border:1px solid var(--ws-line);color:var(--ws-text);font-size:14px}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main a.dd-tile:not(.ws-tile):not(#_) > :first-child{padding-right:34px}
 /* Greens written on the drawings themselves (charts and icons in the page code) */
-html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([fill="#4C8DF6"],[fill="#4ab012"],[fill="#006B2E"],[fill="#13612E"]):not(#_){fill:var(--ws-chart)}
-html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([stroke="#4C8DF6"],[stroke="#4ab012"],[stroke="#006B2E"],[stroke="#13612E"]):not(#_){stroke:var(--ws-chart)}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([fill="#4AB012"],[fill="#4ab012"],[fill="#006B2E"],[fill="#13612E"]):not(#_){fill:var(--ws-chart)}
+html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is([stroke="#4AB012"],[stroke="#4ab012"],[stroke="#006B2E"],[stroke="#13612E"]):not(#_){stroke:var(--ws-chart)}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main [style*="rgb(74, 176, 18)"]:not(#_){background-color:var(--ws-chart)!important}
 
 /* Links and link-buttons in dark tables need the light green to be readable */
@@ -200,12 +201,12 @@ html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(a,button
 
 /* ---------- Greeting banner: the original green design, lifted so it stands out ---------- */
 .shell .main .desk-greet{
-  --brand:#7BD14A;--brand-dark:#4C8DF6;--brand-light:#C8E86A;--forest:#003D1F;--forest-deep:#001A0E;--deep-green:#006B2E;
+  --brand:#4AB012;--brand-dark:#2F7A0C;--brand-light:#C8E86A;--forest:#003D1F;--forest-deep:#001A0E;--deep-green:#006B2E;
   --ink:#10211B;--muted:#4A6756;--line:#D9E8C8;--mist:#F5FAF0;--sand:#FAFBF6;--leaf:#E8F5D8
 }
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_){
   border-radius:24px!important;padding:24px 28px!important;
-  box-shadow:0 0 0 2px #4C8DF6,0 10px 24px -12px #00000066!important}
+  box-shadow:0 0 0 2px #4AB012,0 10px 24px -12px #00000066!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet .greet:not(#_){font-size:clamp(28px,3.4vw,42px)!important}
 
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet .greet-clock-kicker:not(#_):not(#_){color:#FFFFFF!important;opacity:1!important}
@@ -220,7 +221,7 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.dd-actions a.
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .dash-shortcuts a.primary,
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .page-head-card .page-head-ico,
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .theme-list button[role="menuitemradio"][aria-checked="true"],
-html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .topbar-right .uavatar{background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4C8DF6!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .topbar-right .uavatar{background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active :is(.nav-label,.nav-ico,.nav-ico svg),
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side-edge-toggle .side-edge-chevron,
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales :is(.label,.val,.hint),
@@ -236,7 +237,7 @@ html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.billin
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_){margin-bottom:28px!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-counts:not(#_){margin-bottom:6px!important}
 /* The open menu item wears the same blend */
-html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_):not(#_):not(#_){background:linear-gradient(135deg,#006B2E 0%,#2F7A0C 100%)!important;box-shadow:inset 0 0 0 1px #4C8DF6!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_):not(#_):not(#_){background:linear-gradient(135deg,#006B2E 0%,#2F7A0C 100%)!important;box-shadow:inset 0 0 0 1px #4AB012!important}
 /* Faint writing: pale sage in dark mode, stronger red and amber */
 html[data-theme="dark"] .shell:not(#_):not(#_){--muted:#C4C7C0!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(th,td.col-date,.notify-ui-msg,.notify-ui-title,.list-secondary,.expenses-payee-sub,.desk-subject,.backup-ui-file,.user-manage-field > span,.help-topic > span,.credit-span,label > span,.print-ui-help,.cpass-note,.billing-page-legal,.ecom-media-empty,.muted,.hint,small):not(#_){color:#C4C7C0!important}
@@ -437,7 +438,7 @@ html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] :is(.hdash-quick .hdash-icon,a.rd-action .ico):not(#_){width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:999px!important;font-size:15px!important;background:var(--ws-panel)!important;color:var(--ws-text)!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action :is(strong,small):not(#_){color:inherit!important;font-size:13px!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action small:not(#_){color:var(--ws-muted)!important;font-size:11.5px!important}
-html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary:not(#_){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4C8DF6!important;color:#FFFFFF!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary:not(#_){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary :is(strong,small):not(#_){color:#FFFFFF!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] a.rd-action.primary .ico:not(#_){background:#FFFFFF!important;color:#00532A!important}
 @media (max-width:640px){
@@ -502,12 +503,12 @@ html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main .rd-search:not(#_){border-radius:999px!important}
 html[data-theme] .shell:not(#_):not(#_):not(.is-pos):not(.is-kiosk) > .main :is(.bk-seg,.gm-seg,.hr-seg,.fs-seg):not(#_){border-radius:26px!important}
 /* Selected and headline states: the dark forest fill is now the card colour, so use the green blend */
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.rd-chips button.on,.rd-role-pick button.on,.rd-notice,button.rd-bump,.rd-tax-sum > div.result,.rd-dish-line .q,.hs-notice,.hs-chips button.on,.hs-methods button.on,.hi-notice,.hi-kpi.hero,.hi-chips button.on,.rtill-notice,.rtill-methods button.on,.rtill-done-tick,.rtill-expect):not(#_):not(#_):not([data-ws] *){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4C8DF6!important;color:#FFFFFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.rd-chips button.on,.rd-role-pick button.on,.rd-notice,button.rd-bump,.rd-tax-sum > div.result,.rd-dish-line .q,.hs-notice,.hs-chips button.on,.hs-methods button.on,.hi-notice,.hi-kpi.hero,.hi-chips button.on,.rtill-notice,.rtill-methods button.on,.rtill-done-tick,.rtill-expect):not(#_):not(#_):not([data-ws] *){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;border-color:#4AB012!important;color:#FFFFFF!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.rd-notice,.rd-tax-sum > div.result,.hi-kpi.hero,.rtill-expect) :is(span,small,strong):not(#_):not(#_){color:#FFFFFF!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-bar.top,.rd-trend-col .profit,.rd-legend-row i.profit):not(#_){background:var(--ws-accent)!important}
 /* Order cards keep their status stripe: amber while cooking, green when ready */
 html[data-theme] .shell:not(#_):not(#_):not(#_) > .main .rdesk .rd-col.cooking button.rd-card:not(#_):not(#_):not(#_){border-left:6px solid #E39B2D!important}
-html[data-theme] .shell:not(#_):not(#_):not(#_) > .main .rdesk .rd-col.ready button.rd-card:not(#_):not(#_):not(#_){border-left:6px solid #4C8DF6!important}
+html[data-theme] .shell:not(#_):not(#_):not(#_) > .main .rdesk .rd-col.ready button.rd-card:not(#_):not(#_):not(#_){border-left:6px solid #4AB012!important}
 /* The headline card on a desk screen: the same green blend in both themes */
 html[data-theme] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.hi-kpi.hero):not(#_):not(#_):not([data-ws] *){background:linear-gradient(135deg,#00532A 0%,#006B2E 45%,#2F7A0C 100%)!important;color:#FFFFFF!important}
 html[data-theme] .shell:not(#_):not(#_):not(#_) > .main :is(.rd-kpi.hero,.hi-kpi.hero) :is(span,small,strong):not(#_):not(#_){color:#FFFFFF!important}
