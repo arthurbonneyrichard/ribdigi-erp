@@ -20,6 +20,10 @@ type RibdigiDesktopBridge = {
   ) => Promise<{ ok: boolean }>;
   syncStatus?: () => Promise<{ ok: boolean; status?: DesktopSyncStatus }>;
   syncKick?: () => Promise<{ ok: boolean }>;
+  /** Receipt printer and cash drawer of the desktop app. The page can ask to print text or open the drawer, nothing more. */
+  printLocal?: (ref: string, text: string, again: boolean) => Promise<{ ok: boolean; duplicate?: boolean; message?: string }>;
+  drawerKick?: () => Promise<{ ok: boolean; message?: string }>;
+  hardwareStatus?: () => Promise<{ ok: boolean; printerChosen: boolean; paired: boolean }>;
 };
 
 export type DesktopSyncStatus = {
@@ -70,5 +74,13 @@ export function desktopSync(): Required<Pick<RibdigiDesktopBridge, 'syncSetAuth'
   const b = bridge();
   return b && typeof b.syncSetAuth === 'function' && typeof b.syncStatus === 'function' && typeof b.syncKick === 'function'
     ? { syncSetAuth: b.syncSetAuth, syncStatus: b.syncStatus, syncKick: b.syncKick }
+    : null;
+}
+
+/** The desktop's own receipt printer and cash drawer, when this page runs inside Ribdigi ERP Desktop. */
+export function desktopHardware(): Required<Pick<RibdigiDesktopBridge, 'printLocal' | 'drawerKick' | 'hardwareStatus'>> | null {
+  const b = bridge();
+  return b && typeof b.printLocal === 'function' && typeof b.drawerKick === 'function' && typeof b.hardwareStatus === 'function'
+    ? { printLocal: b.printLocal, drawerKick: b.drawerKick, hardwareStatus: b.hardwareStatus }
     : null;
 }

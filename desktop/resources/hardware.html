@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Hardware settings</title>
+<style>
+  body { font: 14px/1.45 system-ui, "Segoe UI", sans-serif; margin: 0; background: #f2f7ec; color: #10211b; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 22px 32px; }
+  h1 { font-size: 19px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 22px 0 8px; }
+  p.hint { color: #4d5d56; margin: 0 0 10px; }
+  section { background: #fff; border: 1px solid #d4e5c4; border-radius: 10px; padding: 14px 16px; margin-top: 14px; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #b9c9ad; border-radius: 6px; font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #2f7a0c; background: #4ab012; color: #10211b; font: inherit; font-weight: 600; cursor: pointer; }
+  button.plain { background: #fff; border-color: #b9c9ad; }
+  button:disabled { opacity: .55; cursor: default; }
+  .msg { margin-top: 10px; min-height: 1.3em; } .ok { color: #1c6b34; } .bad { color: #a12a1b; }
+  code { background: #eef3e9; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hardware settings</h1>
+  <p class="hint">Printer, cash drawer and till pairing for this computer. Only this window can change them.</p>
+
+  <section>
+    <h2>Receipt printer and cash drawer</h2>
+    <label for="installed">Printer installed in Windows</label>
+    <select id="installed"><option value="">Choose a printer…</option></select>
+    <label for="receipt">Receipt printer</label>
+    <input id="receipt" placeholder="windows:Xprinter XP-80   or   tcp:192.168.1.130" spellcheck="false">
+    <label for="drawer">Cash drawer (leave empty to use the receipt printer's drawer port)</label>
+    <input id="drawer" placeholder="windows:...   or   tcp:192.168.1.131" spellcheck="false">
+    <div class="row">
+      <button id="save">Save</button>
+      <button id="testPrint" class="plain">Print test slip</button>
+      <button id="testDrawer" class="plain">Open cash drawer</button>
+    </div>
+    <div id="msg1" class="msg" role="status"></div>
+  </section>
+
+  <section>
+    <h2>Pair this till with the ERP</h2>
+    <p class="hint">In the ERP open <b>Printers</b>, create a till agent and copy its pairing code here. The printer then prints receipts by itself.</p>
+    <label for="code">Pairing code</label>
+    <input id="code" autocomplete="off" spellcheck="false">
+    <label for="label">Till name</label>
+    <input id="label" maxlength="60" value="Till">
+    <div class="row">
+      <button id="pair">Pair</button>
+      <button id="unpair" class="plain">Unpair</button>
+    </div>
+    <div id="state" class="msg" role="status"></div>
+    <div id="msg2" class="msg" role="status"></div>
+  </section>
+</main>
+<script>
+  const hw = window.ribdigiHardware;
+  const $ = (id) => document.getElementById(id);
+  function say(id, text, ok) { const el = $(id); el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  async function refresh() {
+    const s = await hw.get();
+    $('receipt').value = s.receiptTarget; $('drawer').value = s.drawerTarget; $('label').value = s.label;
+    const a = s.agent;
+    $('state').textContent = !a.paired ? 'Not paired: receipts from the ERP will not print here.'
+      : 'Paired. Printed ' + a.printed + ', failed ' + a.failed + (a.last_error ? '. Problem: ' + a.last_error : '.');
+    $('state').className = 'msg ' + (a.paired && !a.last_error ? 'ok' : a.paired ? 'bad' : '');
+  }
+  async function guard(id, fn) {
+    const buttons = document.querySelectorAll('button'); buttons.forEach((b) => (b.disabled = true));
+    try { const r = await fn(); if (r && r.message) say(id, r.message, r.ok); } catch (e) { say(id, 'Something went wrong. Try again.', false); }
+    buttons.forEach((b) => (b.disabled = false)); await refresh();
+  }
+  $('installed').addEventListener('change', (e) => { if (e.target.value) $('receipt').value = 'windows:' + e.target.value; });
+  $('save').addEventListener('click', () => guard('msg1', () => hw.save({ receiptTarget: $('receipt').value, drawerTarget: $('drawer').value, label: $('label').value })));
+  $('testPrint').addEventListener('click', () => guard('msg1', async () => { const s = await hw.save({ receiptTarget: $('receipt').value, drawerTarget: $('drawer').value, label: $('label').value }); return s.ok ? hw.testPrint() : s; }));
+  $('testDrawer').addEventListener('click', () => guard('msg1', async () => { const s = await hw.save({ receiptTarget: $('receipt').value, drawerTarget: $('drawer').value, label: $('label').value }); return s.ok ? hw.testDrawer() : s; }));
+  $('pair').addEventListener('click', () => guard('msg2', async () => { const r = await hw.pair($('code').value, $('label').value); if (r.ok) $('code').value = ''; return r; }));
+  $('unpair').addEventListener('click', () => guard('msg2', () => hw.unpair()));
+  hw.listPrinters().then((names) => { for (const n of names) { const o = document.createElement('option'); o.value = n; o.textContent = n; $('installed').appendChild(o); } });
+  refresh();
+</script>
+</body>
+</html>

@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, safeStorage, session, shell, utilityProcess } from 'electron';
+import { HardwareError, HardwareService } from '../hardware/service';
+import { PrintError } from '../hardware/transport';
 import { SyncEngine } from '../sync/engine';
 import { parseSyncAuth } from '../sync/auth';
 import crypto from 'node:crypto';
@@ -91,6 +93,8 @@ function start(): void {
   let server: LocalServer | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
+  let hardware: HardwareService | null = null;
+  let hardwareWindow: BrowserWindow | null = null;
   const syncEngine = new SyncEngine({
     store: () => store,
     baseUrl: `${config.erpOrigin}/api/v1`,
@@ -160,8 +164,11 @@ function start(): void {
     void win
       .loadURL(splashUrl())
       .then(() => win.loadURL(target))
-      .catch((err: Error) => {
-        if (!win.isDestroyed()) dialog.showErrorBox(APP_NAME, `Cannot open the page: ${err.message}`);
+      .catch((err: Error & { errno?: number }) => {
+        // ERR_ABORTED means another navigation took over (a redirect, or the till guard returning to /pos): not a failure.
+        if (err.errno === -3 || /ERR_ABORTED/.test(err.message)) return;
+        // Not blocking: a modal box would freeze the whole app, including background sync and printing.
+        if (!win.isDestroyed()) void dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: `Cannot open the page: ${err.message}` });
       });
   }
 
@@ -304,6 +311,116 @@ function start(): void {
     return { ok: Boolean(store) };
   });
 
+  // ---- Receipt printer and cash drawer, as far as the web page may use them (it can not choose devices or bytes)
+  const hwMessage = (err: unknown): { ok: false; message: string } => ({
+    ok: false,
+    message: err instanceof HardwareError || err instanceof PrintError ? err.message : 'The printer could not be used',
+  });
+
+  ipcMain.handle(IPC_CHANNELS.printLocal, async (event, ref: unknown, text: unknown, again: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!hardware) return { ok: false, message: 'Printing is not available yet' };
+    try {
+      const r = await hardware.printLocal(ref, text, again);
+      return { ok: true, duplicate: r.duplicate };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.drawerKick, async (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!hardware) return { ok: false, message: 'The cash drawer is not available yet' };
+    try {
+      await hardware.kickDrawer();
+      return { ok: true };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.hardwareStatus, (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const s = hardware?.getSettings();
+    return { ok: Boolean(s), printerChosen: Boolean(s?.receiptTarget), paired: Boolean(s?.paired) };
+  });
+
+  // ---- The native Hardware settings window: only this window can choose devices or pair the till
+  const fromHardwareWindow = (event: Electron.IpcMainInvokeEvent) =>
+    Boolean(hardwareWindow && !hardwareWindow.isDestroyed() && event.sender === hardwareWindow.webContents && event.senderFrame?.parent === null);
+
+  const hw = (name: string, fn: (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
+    ipcMain.handle(`ribdigi:hw:${name}`, (event, ...args: unknown[]) => {
+      if (!fromHardwareWindow(event)) throw new Error('Untrusted sender');
+      return fn(event, ...args);
+    });
+
+  hw('get', () => ({ ...(hardware?.getSettings() ?? { receiptTarget: '', drawerTarget: '', label: 'Till', paired: false }), agent: hardware?.status().agent }));
+  hw('list-printers', async () => {
+    const list = await hardwareWindow?.webContents.getPrintersAsync();
+    return (list ?? []).map((p) => p.name).filter((n) => n && n.length <= 120);
+  });
+  hw('save', (_e, v: unknown) => {
+    const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    if (typeof o.receiptTarget !== 'string' || typeof o.drawerTarget !== 'string') return { ok: false, message: 'Those settings are not valid' };
+    try {
+      hardware?.setPrinters({ receiptTarget: o.receiptTarget, drawerTarget: o.drawerTarget, label: typeof o.label === 'string' ? o.label : undefined });
+      return { ok: true, message: 'Saved' };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+  hw('pair', async (_e, code: unknown, label: unknown) => {
+    if (typeof code !== 'string' || typeof label !== 'string') return { ok: false, message: 'Enter the pairing code' };
+    try {
+      await masterKeySaved(app.getPath('userData')); // the sealed token is only useful once Windows has saved its own key
+      await hardware?.pair(code, label);
+      return { ok: true, message: 'Paired. Receipts from the ERP now print on this till.' };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+  hw('unpair', () => {
+    hardware?.unpair();
+    return { ok: true, message: 'This till is no longer paired' };
+  });
+  hw('test-print', async () => {
+    try {
+      await hardware?.testPrint();
+      return { ok: true, message: 'The printer accepted the test slip. Check that paper came out.' };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+  hw('test-drawer', async () => {
+    try {
+      await hardware?.kickDrawer();
+      return { ok: true, message: 'The drawer command was sent. Check that the drawer opened.' };
+    } catch (err) {
+      return hwMessage(err);
+    }
+  });
+
+  function openHardwareWindow(): void {
+    if (hardwareWindow && !hardwareWindow.isDestroyed()) {
+      hardwareWindow.focus();
+      return;
+    }
+    const html = fs.readFileSync(path.join(__dirname, 'hardware.html'), 'utf8');
+    hardwareWindow = new BrowserWindow({
+      width: 700,
+      height: 780,
+      title: 'Hardware settings',
+      autoHideMenuBar: true,
+      icon: path.join(__dirname, '..', '..', '..', 'resources', 'icon.png'),
+      webPreferences: secureWebPreferences(path.join(__dirname, '..', 'preload', 'hardwarePreload.js')),
+    });
+    void hardwareWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    hardwareWindow.on('closed', () => {
+      hardwareWindow = null;
+    });
+  }
+
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-navigate', (event, url) => {
       if (!isAllowedNavigation(url, config.allowedOrigins)) {
@@ -319,6 +436,7 @@ function start(): void {
   });
 
   app.on('before-quit', () => {
+    hardware?.stop();
     syncEngine.setAuth(null);
     syncEngine.stop();
     server?.stop();
@@ -332,6 +450,15 @@ function start(): void {
   });
 
   app.whenReady().then(async () => {
+    hardware = new HardwareService({
+      dir: path.join(app.getPath('userData'), 'hardware'),
+      seal: (plain) => safeStorage.encryptString(plain).toString('base64'),
+      unseal: (sealed) => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
+      baseUrl: `${config.erpOrigin}/api/v1`,
+      extraHeaders: config.mode === 'local' ? { [SECRET_HEADER]: launchSecret } : {},
+      log: (level, message) => logLine(path.join(app.getPath('userData'), 'logs'), level, `hardware: ${message}`),
+    });
+    hardware.start();
     // The shell grants no browser permission. Later phases allow specific ones deliberately.
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
@@ -347,6 +474,7 @@ function start(): void {
           submenu: [
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
+            { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             { type: 'separator' },
             { role: 'togglefullscreen' },
             { type: 'separator' },
@@ -371,6 +499,7 @@ function start(): void {
       }
       const saved = loadSettings(app.getPath('userData'));
       openWindow(resolveStartMode(process.argv, process.env, saved));
+      if (process.argv.includes('--hardware')) openHardwareWindow();
     } catch (err) {
       server?.stop();
       fatal(`Cannot start: ${(err as Error).message}`);

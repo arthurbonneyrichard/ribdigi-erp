@@ -13,6 +13,9 @@ const CACHE_CLEAR_CHANNEL = 'ribdigi:cache-clear';
 const SYNC_SET_AUTH_CHANNEL = 'ribdigi:sync-set-auth';
 const SYNC_STATUS_CHANNEL = 'ribdigi:sync-status';
 const SYNC_KICK_CHANNEL = 'ribdigi:sync-kick';
+const PRINT_LOCAL_CHANNEL = 'ribdigi:print-local';
+const DRAWER_KICK_CHANNEL = 'ribdigi:drawer-kick';
+const HARDWARE_STATUS_CHANNEL = 'ribdigi:hardware-status';
 const VERSION_ARG = '--ribdigi-app-version=';
 
 const versionArg = process.argv.find((a) => a.startsWith(VERSION_ARG));
@@ -39,6 +42,12 @@ const api = Object.freeze({
     ipcRenderer.invoke(SYNC_SET_AUTH_CHANNEL, auth),
   syncStatus: (): Promise<{ ok: boolean; status?: Record<string, unknown> }> => ipcRenderer.invoke(SYNC_STATUS_CHANNEL),
   syncKick: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(SYNC_KICK_CHANNEL),
+  /** Prints receipt text (plain text only) on this till's receipt printer, with no print dialog. */
+  printLocal: (ref: string, text: string, again: boolean): Promise<{ ok: boolean; duplicate?: boolean; message?: string }> =>
+    ipcRenderer.invoke(PRINT_LOCAL_CHANNEL, ref, text, again),
+  /** Asks for the cash drawer to open. The page can not choose the device or the bytes. */
+  drawerKick: (): Promise<{ ok: boolean; message?: string }> => ipcRenderer.invoke(DRAWER_KICK_CHANNEL),
+  hardwareStatus: (): Promise<{ ok: boolean; printerChosen: boolean; paired: boolean }> => ipcRenderer.invoke(HARDWARE_STATUS_CHANNEL),
 });
 
 contextBridge.exposeInMainWorld('ribdigiDesktop', api);

@@ -28,19 +28,19 @@ function launch(profile, extraArgs = [], port = 9333) {
   return spawn(exe, args, { cwd: path.join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, RIBDIGI_ERP_URL: '' } });
 }
 
-async function pageSocket(port = 9333, timeoutMs = 60000) {
+async function pageSocket(port = 9333, timeoutMs = 60000, urlStart = ORIGIN) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     try {
       const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const page = list.find((t) => t.type === 'page' && t.url.startsWith(ORIGIN));
+      const page = list.find((t) => t.type === 'page' && t.url.startsWith(urlStart));
       if (page) return page.webSocketDebuggerUrl;
     } catch {
       /* not up yet */
     }
     await sleep(500);
   }
-  throw new Error('no page for ' + ORIGIN);
+  throw new Error('no page for ' + urlStart);
 }
 
 function cdp(url) {

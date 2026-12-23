@@ -14,6 +14,9 @@ export const IPC_CHANNELS = {
   syncSetAuth: 'ribdigi:sync-set-auth',
   syncStatus: 'ribdigi:sync-status',
   syncKick: 'ribdigi:sync-kick',
+  printLocal: 'ribdigi:print-local',
+  drawerKick: 'ribdigi:drawer-kick',
+  hardwareStatus: 'ribdigi:hardware-status',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
