@@ -5,8 +5,10 @@ directories:
 files:
   - dist/electron/**
   - resources/**
+  - '!resources/web/**'
   - package.json
 asar: true
+afterPack: scripts/after-pack.cjs
 win:
   target:
     - target: nsis

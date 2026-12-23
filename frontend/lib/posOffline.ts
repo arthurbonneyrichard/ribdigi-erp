@@ -21,6 +21,7 @@ import {
 } from './deviceCrypto';
 import { fetchOutsideJournal, mirrorSaleToOutsideJournal } from './posOfflineJournal';
 import { clearOfflineVerifier, isTillLocked } from './posLock';
+import { appVersionLabel } from './desktop';
 
 const DB_NAME = 'ribdigi-pos-offline';
 const DB_VERSION = 3;
@@ -397,7 +398,7 @@ export function envelopeFromGrant(grant: ServerGrant): OfflineAuthEnvelope {
     })),
     allocations_refreshed_at: now,
     catalog_version: now,
-    application_version: 'web',
+    application_version: appVersionLabel('web'),
     scope: partitionScope(grant.tenant_id, grant.user_id, grant.store_id),
   };
 }
@@ -1069,7 +1070,7 @@ export async function revalidateOfflineAccess(
         store_id: ctx.store_id,
         pending_items,
         label: ctx.label || null,
-        app_version: 'web',
+        app_version: appVersionLabel('web'),
         pending_queue_count: summary.pending + summary.syncing + summary.needs_attention,
       }),
     })) as { data: ServerGrant };

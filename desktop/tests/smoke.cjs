@@ -53,7 +53,7 @@ function finish(r) {
     r.hasProcess === false &&
     r.hasBridge === true &&
     r.frozen === true &&
-    JSON.stringify(r.bridgeKeys) === JSON.stringify(['getAppInfo', 'isDesktop']) &&
+    JSON.stringify(r.bridgeKeys) === JSON.stringify(['getAppInfo', 'isDesktop', 'version']) &&
     r.info && r.info.name === 'Ribdigi ERP Desktop';
   console.log(ok ? 'SMOKE PASS' : 'SMOKE FAIL');
   cleanup(ok ? 0 : 1);

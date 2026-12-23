@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertSecureUrl, loadConfig } from '../electron/services/config';
+import { assertSecureUrl, loadConfig, parsePort, DEFAULT_LOCAL_PORT } from '../electron/services/config';
 import { isAllowedNavigation, isSafeExternalUrl } from '../electron/security/navigation';
 import { IPC_CHANNELS, isAllowedChannel, isTrustedSender } from '../electron/security/ipcGuard';
-import { secureWebPreferences } from '../electron/main/window';
+import { secureWebPreferences, versionArgument } from '../electron/main/window';
 
 const ORIGINS = ['https://erp.example.com'];
 
@@ -27,10 +27,34 @@ test('config requires https except loopback', () => {
   assert.equal(assertSecureUrl('https://erp.example.com').protocol, 'https:');
 });
 
-test('config defaults to the hosted ERP and honours the override', () => {
-  assert.equal(loadConfig({}).erpOrigin, 'https://erp.ribdigihouse.com');
+test('config defaults to the bundled local server on a fixed loopback port', () => {
+  const c = loadConfig({});
+  assert.equal(c.mode, 'local');
+  assert.equal(c.localPort, DEFAULT_LOCAL_PORT);
+  assert.equal(c.erpOrigin, `http://127.0.0.1:${DEFAULT_LOCAL_PORT}`);
+  assert.deepEqual(c.allowedOrigins, [c.erpOrigin]);
+});
+
+test('config override is remote mode and still https-only', () => {
+  const c = loadConfig({ RIBDIGI_ERP_URL: 'https://erp.example.com' });
+  assert.equal(c.mode, 'remote');
+  assert.equal(c.localPort, null);
   assert.equal(loadConfig({ RIBDIGI_ERP_URL: 'http://localhost:3000' }).erpOrigin, 'http://localhost:3000');
   assert.throws(() => loadConfig({ RIBDIGI_ERP_URL: 'http://evil.example.com' }));
+});
+
+test('local port must be a valid unprivileged port', () => {
+  assert.equal(parsePort(undefined), DEFAULT_LOCAL_PORT);
+  assert.equal(parsePort('50000'), 50000);
+  assert.throws(() => parsePort('80'));
+  assert.throws(() => parsePort('99999'));
+  assert.throws(() => parsePort('abc'));
+  assert.throws(() => parsePort('1234.5'));
+});
+
+test('version argument is sanitised', () => {
+  assert.equal(versionArgument('1.2.3'), '--ribdigi-app-version=1.2.3');
+  assert.equal(versionArgument('1.2.3 --evil=1;'), '--ribdigi-app-version=1.2.3--evil1');
 });
 
 test('navigation only allows the ERP origin', () => {

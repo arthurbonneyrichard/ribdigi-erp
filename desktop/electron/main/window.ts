@@ -20,3 +20,10 @@ export function secureWebPreferences(preloadFile: string) {
 export function preloadPath(distMainDir: string): string {
   return path.join(distMainDir, '..', 'preload', 'preload.js');
 }
+
+const VERSION_ARG = '--ribdigi-app-version=';
+
+/** Passed to the sandboxed preload through process.argv; the web app reports it with the till heartbeat. */
+export function versionArgument(version: string): string {
+  return `${VERSION_ARG}${version.replace(/[^0-9A-Za-z.+-]/g, '')}`;
+}
