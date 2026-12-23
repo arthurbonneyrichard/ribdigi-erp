@@ -11,6 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import {
+  cacheOfflineCatalog,
+  getCachedProducts,
+  getCachedCatalogMeta,
+  copyQueueToDesktop,
   buildRecoveryPackage,
   clearOfflineOnLogout,
   enqueueOfflineSale,
@@ -477,6 +481,87 @@ test('inside the desktop app the sale is copied to its local database and restor
     assert.equal(rows[0].client_request_id, queued.client_request_id);
     assert.equal(rows[0].state, 'pending');
     assert.equal(rows[0].payload.total, savedTotal);
+  } finally {
+    g.window = before;
+    if (before === undefined) delete g.window;
+  }
+});
+
+function fakeDesktop(opts: { storeOpen: () => boolean }) {
+  const sales = new Map<string, Record<string, unknown>>();
+  const catalogs = new Map<string, { cached_at: string; count: number; data: string }>();
+  const bridge = {
+    isDesktop: true,
+    version: '0.1.0',
+    getAppInfo: async () => ({ name: 'x', version: '0.1.0', platform: 'win32' }),
+    journalPut: async (rec: Record<string, unknown>) => {
+      if (!opts.storeOpen()) return { ok: false, code: 'STORE_UNAVAILABLE', message: 'not open' };
+      sales.set(String(rec.client_request_id), JSON.parse(JSON.stringify(rec)));
+      return { ok: true };
+    },
+    journalList: async () => ({ ok: true, records: [...sales.values()] }),
+    cachePut: async (scope: string, cached_at: string, count: number, data: string) => {
+      if (!opts.storeOpen()) return { ok: false, message: 'not open' };
+      catalogs.set(scope, { cached_at, count, data });
+      return { ok: true };
+    },
+    cacheGet: async (scope: string) => {
+      const hit = catalogs.get(scope);
+      return hit ? { ok: true, found: true, ...hit } : { ok: true, found: false };
+    },
+    cacheClear: async () => {
+      catalogs.clear();
+      return { ok: true };
+    },
+  };
+  return { bridge, sales, catalogs };
+}
+
+test('a sale saved before the desktop database opened is copied to it afterwards', async () => {
+  let open = false;
+  const d = fakeDesktop({ storeOpen: () => open });
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = { ribdigiDesktop: d.bridge };
+  try {
+    await saveOfflineGrant(envelope());
+    const queued = await queueSale(2);
+    assert.equal(d.sales.size, 0, 'the store was still closed when the sale was saved');
+    assert.equal(await copyQueueToDesktop(), 1, 'still not copied while the store is closed');
+    open = true;
+    assert.equal(await copyQueueToDesktop(), 0);
+    assert.equal(d.sales.size, 1);
+    assert.equal(d.sales.has(queued.client_request_id), true);
+    assert.equal(await copyQueueToDesktop(), 0, 'repeating is harmless');
+  } finally {
+    g.window = before;
+    if (before === undefined) delete g.window;
+  }
+});
+
+test('the offline catalogue is copied to the desktop database, restored after site data is cleared, and removed on sign-out', async () => {
+  const d = fakeDesktop({ storeOpen: () => true });
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = { ribdigiDesktop: d.bridge };
+  try {
+    await saveOfflineGrant(envelope());
+    await cacheOfflineCatalog({
+      scope: 't1::u1::s1',
+      products: [{ id: 'p1', name: 'Rice 1kg', selling_price: 12 }],
+      customers: [{ id: 'c1', name: 'Ama' }],
+    });
+    assert.equal(d.catalogs.size, 1);
+    assert.equal((await getCachedProducts()).length, 1);
+    await dropDb(QUEUE_DB);
+    await dropDb(KEY_DB);
+    await saveOfflineGrant(envelope());
+    const products = await getCachedProducts();
+    assert.equal(products.length, 1, 'the catalogue came back from the desktop database');
+    assert.equal(products[0].name, 'Rice 1kg');
+    assert.equal((await getCachedCatalogMeta())?.count, 1);
+    await clearOfflineOnLogout();
+    assert.equal(d.catalogs.size, 0, 'sign-out removes the desktop copy too');
   } finally {
     g.window = before;
     if (before === undefined) delete g.window;

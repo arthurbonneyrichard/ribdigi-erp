@@ -55,7 +55,11 @@ export async function mirrorSaleToOutsideJournal(rec: QueuedSale): Promise<void>
     const body = scrub({ ...rec, payload_enc: undefined }) as Record<string, unknown>;
     delete body.payload_enc;
     const result = await desktop.journalPut(body);
-    if (!result?.ok) throw new Error(result?.message || 'The desktop database did not accept the sale');
+    if (!result?.ok) {
+      const err = new Error(result?.message || 'The desktop database did not accept the sale') as Error & { code?: string };
+      err.code = result?.code;
+      throw err;
+    }
     return;
   }
   const base = journalBase();

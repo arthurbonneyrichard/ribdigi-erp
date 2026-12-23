@@ -10,6 +10,7 @@
  *
  * Uses Node's built-in node:sqlite (no native module). Its API is still marked experimental in Node 24.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,11 +19,22 @@ import { payloadHash, validateSale, type SaleRecord, type SaleState } from './va
 
 export const SYNCED_RETENTION_DAYS = 30;
 export const BACKUPS_TO_KEEP = 7;
+export const MAX_CATALOG_BYTES = 16 * 1024 * 1024;
 const DB_NAME = 'offline.db';
 const KEY_CHECK = 'ribdigi-offline-store';
 
-const MIGRATIONS: string[] = [
-  `
+/** Keyed hash for identifier columns (company, user): lookups work, the file alone does not reveal who they are. */
+function indexKeyOf(key: Buffer): Buffer {
+  return crypto.createHmac('sha256', key).update('ribdigi-index-v1').digest();
+}
+function hid(key: Buffer, value: string): string {
+  return crypto.createHmac('sha256', indexKeyOf(key)).update(value).digest('hex');
+}
+
+type Migration = string | ((db: DatabaseSync, key: Buffer) => void);
+
+/** Version 1 schema, exported for the migration test. */
+export const SCHEMA_V1 = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE offline_sales (
     client_request_id TEXT PRIMARY KEY,
@@ -65,7 +77,61 @@ const MIGRATIONS: string[] = [
     kind TEXT NOT NULL,
     details TEXT
   );
-  `,
+  `;
+
+/**
+ * Version 2: identifier columns become keyed hashes, the server ids move into the encrypted record only,
+ * and the catalogue cache table is added. Rows are converted in place; nothing is dropped unconverted.
+ */
+function migrateV2(db: DatabaseSync, key: Buffer): void {
+  db.exec(`
+    ALTER TABLE offline_sales RENAME TO offline_sales_v1;
+    DROP INDEX idx_sales_scope;
+    CREATE TABLE offline_sales (
+      client_request_id TEXT PRIMARY KEY,
+      tenant_h TEXT NOT NULL,
+      user_h TEXT NOT NULL,
+      state TEXT NOT NULL,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      synced_at TEXT,
+      payload_hash TEXT NOT NULL,
+      record_enc TEXT NOT NULL
+    );
+    CREATE INDEX idx_sales_scope ON offline_sales (tenant_h, user_h, state);
+    CREATE TABLE catalog_cache (
+      scope_h TEXT PRIMARY KEY,
+      cached_at TEXT NOT NULL,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      blob_enc TEXT NOT NULL
+    );
+  `);
+  const insert = db.prepare(
+    `INSERT INTO offline_sales (client_request_id, tenant_h, user_h, state, retry_count, created_at, updated_at, synced_at, payload_hash, record_enc)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const row of db.prepare('SELECT * FROM offline_sales_v1').all() as Row[]) {
+    let rec: SaleRecord;
+    try {
+      rec = JSON.parse(decryptText(key, String(row.record_enc))) as SaleRecord;
+    } catch {
+      throw new Error('KEY_MISMATCH: the local database key does not match this database');
+    }
+    rec.server_sale_id = (row.server_sale_id as string | null) ?? rec.server_sale_id;
+    rec.server_reference = (row.server_reference as string | null) ?? rec.server_reference;
+    insert.run(
+      String(row.client_request_id), hid(key, String(row.tenant_id)), hid(key, String(row.user_id)), String(row.state),
+      Number(row.retry_count), String(row.created_at), String(row.updated_at), (row.synced_at as string | null) ?? null,
+      payloadHash(rec.payload, indexKeyOf(key)), encryptText(key, JSON.stringify(rec)),
+    );
+  }
+  db.exec('DROP TABLE offline_sales_v1');
+}
+
+const MIGRATIONS: Migration[] = [
+  SCHEMA_V1,
+  migrateV2,
 ];
 
 export type PutResult =
@@ -148,6 +214,7 @@ export class OfflineStore {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = FULL');
     db.exec('PRAGMA foreign_keys = ON');
+    db.exec('PRAGMA secure_delete = ON'); // deleted content is overwritten, not left in free pages
     db.exec('PRAGMA busy_timeout = 5000');
     const store = new OfflineStore(db, key, dir, now);
     store.migrate();
@@ -165,13 +232,20 @@ export class OfflineStore {
     for (let v = current; v < MIGRATIONS.length; v += 1) {
       this.db.exec('BEGIN IMMEDIATE');
       try {
-        this.db.exec(MIGRATIONS[v]);
+        const step = MIGRATIONS[v];
+        if (typeof step === 'string') this.db.exec(step);
+        else step(this.db, this.key);
         this.db.exec(`PRAGMA user_version = ${v + 1}`);
         this.db.exec('COMMIT');
       } catch (err) {
         this.db.exec('ROLLBACK');
         throw err;
       }
+    }
+    if (current > 0 && current < MIGRATIONS.length) {
+      // Old readable columns were dropped; compact the file and flush the log so no copy of them stays behind.
+      this.db.exec('VACUUM');
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     }
   }
 
@@ -212,28 +286,28 @@ export class OfflineStore {
     } catch (err) {
       return { ok: false, code: 'INVALID', message: (err as Error).message };
     }
-    const hash = payloadHash(rec.payload);
+    const hash = payloadHash(rec.payload, indexKeyOf(this.key));
+    const tenantH = hid(this.key, rec.tenant_id);
+    const userH = hid(this.key, rec.user_id);
     const at = this.now().toISOString();
     try {
       this.db.exec('BEGIN IMMEDIATE');
       const existing = this.db
-        .prepare('SELECT payload_hash, state, tenant_id, user_id FROM offline_sales WHERE client_request_id = ?')
+        .prepare('SELECT payload_hash, state, tenant_h, user_h FROM offline_sales WHERE client_request_id = ?')
         .get(rec.client_request_id) as Row | undefined;
       let result: PutResult;
       if (!existing) {
         this.db
           .prepare(
-            `INSERT INTO offline_sales (client_request_id, tenant_id, user_id, store_id, device_id, kind, state, retry_count,
-               created_at, updated_at, synced_at, server_sale_id, server_reference, payload_hash, record_enc)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO offline_sales (client_request_id, tenant_h, user_h, state, retry_count, created_at, updated_at,
+               synced_at, payload_hash, record_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
-            rec.client_request_id, rec.tenant_id, rec.user_id, rec.store_id, rec.device_id, rec.kind, rec.state,
-            rec.retry_count, rec.created_at, at, rec.synced_at, rec.server_sale_id, rec.server_reference, hash,
+            rec.client_request_id, tenantH, userH, rec.state, rec.retry_count, rec.created_at, at, rec.synced_at, hash,
             encryptText(this.key, JSON.stringify(rec)),
           );
         result = { ok: true, created: true, unchanged: false };
-      } else if (existing.tenant_id !== rec.tenant_id || existing.user_id !== rec.user_id || existing.payload_hash !== hash) {
+      } else if (existing.tenant_h !== tenantH || existing.user_h !== userH || existing.payload_hash !== hash) {
         this.audit('payload_mismatch', { client_request_id: rec.client_request_id });
         result = { ok: false, code: 'PAYLOAD_MISMATCH', message: 'A saved sale cannot be changed' };
       } else if (existing.state === 'synced') {
@@ -241,13 +315,10 @@ export class OfflineStore {
       } else {
         this.db
           .prepare(
-            `UPDATE offline_sales SET store_id = ?, device_id = ?, state = ?, retry_count = ?, updated_at = ?, synced_at = ?,
-               server_sale_id = ?, server_reference = ?, record_enc = ? WHERE client_request_id = ?`,
+            `UPDATE offline_sales SET state = ?, retry_count = ?, updated_at = ?, synced_at = ?, record_enc = ?
+             WHERE client_request_id = ?`,
           )
-          .run(
-            rec.store_id, rec.device_id, rec.state, rec.retry_count, at, rec.synced_at, rec.server_sale_id,
-            rec.server_reference, encryptText(this.key, JSON.stringify(rec)), rec.client_request_id,
-          );
+          .run(rec.state, rec.retry_count, at, rec.synced_at, encryptText(this.key, JSON.stringify(rec)), rec.client_request_id);
         result = { ok: true, created: false, unchanged: false };
       }
       this.db.exec('COMMIT');
@@ -264,23 +335,21 @@ export class OfflineStore {
 
   private reveal(row: Row): SaleRecord & Record<string, unknown> {
     const rec = JSON.parse(decryptText(this.key, String(row.record_enc))) as SaleRecord;
-    // Columns are the source of truth for the fields that change after the sale was saved.
+    // The state columns are the source of truth for what changes after the sale was saved.
     return {
       ...rec.extra,
       ...rec,
       state: row.state as SaleState,
       retry_count: Number(row.retry_count),
       synced_at: (row.synced_at as string | null) ?? null,
-      server_sale_id: (row.server_sale_id as string | null) ?? null,
-      server_reference: (row.server_reference as string | null) ?? null,
     };
   }
 
   /** Every sale this person saved on this device (the web page decides what to restore). */
   listSales(tenantId: string, userId: string): Array<SaleRecord & Record<string, unknown>> {
     const rows = this.db
-      .prepare('SELECT * FROM offline_sales WHERE tenant_id = ? AND user_id = ? ORDER BY created_at')
-      .all(tenantId, userId) as Row[];
+      .prepare('SELECT * FROM offline_sales WHERE tenant_h = ? AND user_h = ? ORDER BY created_at')
+      .all(hid(this.key, tenantId), hid(this.key, userId)) as Row[];
     return rows.map((r) => this.reveal(r));
   }
 
@@ -304,6 +373,35 @@ export class OfflineStore {
     this.db
       .prepare('INSERT INTO sync_attempts (client_request_id, at, outcome, http_status, error_code) VALUES (?, ?, ?, ?, ?)')
       .run(clientRequestId, this.now().toISOString(), outcome, httpStatus, errorCode);
+  }
+
+  /** Durable copy of the offline product, price and customer cache (the web app keeps the working copy). */
+  putCatalog(scope: string, cachedAt: string, itemCount: number, data: string): { ok: boolean; message?: string } {
+    if (!scope || scope.length > 300 || Number.isNaN(Date.parse(cachedAt))) return { ok: false, message: 'Invalid catalogue' };
+    if (Buffer.byteLength(data, 'utf8') > MAX_CATALOG_BYTES) return { ok: false, message: 'Catalogue is too large' };
+    try {
+      JSON.parse(data);
+    } catch {
+      return { ok: false, message: 'Catalogue is not valid JSON' };
+    }
+    this.db
+      .prepare(
+        `INSERT INTO catalog_cache (scope_h, cached_at, item_count, blob_enc) VALUES (?, ?, ?, ?)
+         ON CONFLICT(scope_h) DO UPDATE SET cached_at = excluded.cached_at, item_count = excluded.item_count, blob_enc = excluded.blob_enc`,
+      )
+      .run(hid(this.key, scope), cachedAt, Math.max(0, Math.trunc(itemCount) || 0), encryptText(this.key, data));
+    return { ok: true };
+  }
+
+  getCatalog(scope: string): { cached_at: string; count: number; data: string } | null {
+    const row = this.db.prepare('SELECT * FROM catalog_cache WHERE scope_h = ?').get(hid(this.key, scope)) as Row | undefined;
+    if (!row) return null;
+    return { cached_at: String(row.cached_at), count: Number(row.item_count), data: decryptText(this.key, String(row.blob_enc)) };
+  }
+
+  /** Sign-out removes cached catalogues and customers, like the web app does. Sales are never touched. */
+  clearCatalogs(): number {
+    return this.db.prepare('DELETE FROM catalog_cache').run().changes as number;
   }
 
   integrityOk(): boolean {

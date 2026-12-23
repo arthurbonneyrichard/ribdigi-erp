@@ -34,25 +34,44 @@ queued or sent. PHASE 6 moves the sending into the main process and will read fr
    left it locked on Windows; the handle is now closed before the file is moved.
 
 ## Verified (2026-12-23, Windows 11, throw-away local API and test company, not production)
-- `desktop`: 31 unit tests pass, including a real hard kill of a process right after a save, a corrupted file with and without a
+- `desktop`: 35 unit tests pass (31 at first, plus hashed identifiers, v1 upgrade, wrong-key upgrade and the catalogue copy), including a real hard kill of a process right after a save, a corrupted file with and without a
   backup, a wrong key, backup rotation, key sealing and the durability gate.
-- `frontend`: `tsc` clean; `test:offline` 100 pass (new test: inside the desktop app a queued sale reaches the desktop database, site
+- `frontend`: `tsc` clean; `test:offline` 102 pass (two more tests for the catalogue copy and the late copy of sales; earlier new test: inside the desktop app a queued sale reaches the desktop database, site
   data is cleared, and the sale is restored with the same `client_request_id` and totals).
 - Real app, `tests/e2e-store.cjs` (dev build 3x, packaged exe 3x): save through the bridge, a changed sale is refused, junk is refused,
   other users see nothing, the app is killed hard and relaunched, the sale is still there with its state and totals, item names are not
   readable in the database file, the key file is in Electron's sealed format, a backup exists. Passed.
 - Packaged exe: smoke, login and POS tests still pass; security switches unchanged.
 
-## Not done / not verified
-- **The desktop database is written only when the web queue saves. A sale saved before the store opened (first start, first ~10 s)
-  exists only in the browser queue until its next state change.** Not re-copied yet.
-- Product, price and customer caches are **not** in SQLite; they stay in the web app's encrypted IndexedDB. Offline selling in the shell
-  was not exercised end to end (go offline, sell, reconnect, sync).
-- No background sync yet (PHASE 6): sending still happens from the POS page. Nothing reads `listUnsynced`, `sync_attempts` or `conflicts`
-  yet.
-- The database file is not encrypted as a whole; sale data is encrypted per row, but metadata columns (tenant, user, store, state, times,
-  server sale id) are readable. Backups carry the same split.
+## Follow-up fixes (same day, requested before PHASE 6)
+1. **Sales saved before the store opened** are now copied in once it is open (`copyQueueToDesktopWhenReady`, retries for about a minute,
+   safe to repeat). Unit test covers it.
+2. **Catalogue copy.** Products, prices and customers the POS caches for offline selling are also kept in the local database
+   (encrypted, size-limited, removed on sign-out) and restored into the browser cache when site data was cleared. The web app's copy is
+   still the working one.
+3. **Identifier columns are no longer readable.** Company, user, store, device, server sale id and server receipt number are inside the
+   encrypted record; company and user are looked up through keyed hashes, and the payload fingerprint is keyed too. A version 1
+   database is converted in place (inside one transaction; wrong key refuses; deleted pages are overwritten and the file compacted).
+   Verified by test and by searching the real database and its log file for the ids.
+4. **Offline selling exercised end to end in the real app** (`tests/e2e-offline.cjs`, dev build and packaged exe): refresh offline
+   selling, go offline, add the product, take cash (receipt `OFF-...` "PENDING SYNC"), the sale is in the local database, the app is
+   killed and restarted, all browser data is wiped, the sale is restored from the local database, sent to the server exactly once
+   and marked synced.
+5. The main process now writes the reason (never contents) when the local database refuses a sale.
+
+Test API note: another backend (from the `ribdigi-erp-recovered` folder, not mine) started on port 8000 during testing, so the
+final runs used my throw-away API on port 8001 with the staged web app rebuilt against it.
+
+## Still open
+- No background sync yet (PHASE 6): sending still happens from the POS page. Nothing reads `listUnsynced`, `sync_attempts` or `conflicts`.
+- Electron 45 prints deprecation warnings for `safeStorage.isEncryptionAvailable/encryptString/decryptString`; they work today but the
+  async versions (`isAsyncEncryptionAvailable`, `encryptStringAsync`, `decryptStringAsync`) should replace them (PHASE 8).
+- Two copies of the queue exist (browser queue = working copy, desktop database = durable copy) until PHASE 6 moves sending into the
+  main process.
 - If the user deletes the app profile, the OS master key is gone and the database cannot be read; the files are kept, not erased.
-- No settings screen or user-visible store status yet (only a warning dialog on problems).
-- `node:sqlite` performance with large queues was not measured.
-- Test harness note: back-to-back launches need the previous instance to finish shutting down; the scripts now wait for the port.
+- Remaining readable columns: state, retry count, created/updated/synced times. Backups carry the same split.
+- No settings screen or user-visible store status yet (only a warning dialog on problems and `logs/desktop.log`).
+- `node:sqlite` performance with large queues was not measured. Offline selling was exercised with one sale and one cash payment,
+  not with card/MoMo, discounts, customers, held sales or returns.
+- A real scanner, receipt printer, cash drawer and a Windows 10 machine were not available; none of PHASE 5 depends on them.
+- Test harness: back-to-back launches need the previous instance to finish shutting down; the scripts wait for the port.

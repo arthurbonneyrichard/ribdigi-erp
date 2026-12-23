@@ -229,7 +229,12 @@ function start(): void {
   ipcMain.handle(IPC_CHANNELS.journalPut, (event, record: unknown) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
     if (!store) return { ok: false, code: 'STORE_UNAVAILABLE', message: 'The local database is not available' };
-    return store.putSale(record);
+    const result = store.putSale(record);
+    if (!result.ok) {
+      // Reason only. The sale itself (items, customer, totals) is never written to the log.
+      logLine(path.join(app.getPath('userData'), 'logs'), 'warn', `local database refused a sale: ${result.code} ${result.message}`);
+    }
+    return result;
   });
 
   ipcMain.handle(IPC_CHANNELS.journalList, (event, tenantId: unknown, userId: unknown) => {
@@ -238,6 +243,26 @@ function start(): void {
       return { ok: false, records: [] };
     }
     return { ok: true, records: store.listSales(tenantId, userId) };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.cachePut, (event, scope: unknown, cachedAt: unknown, count: unknown, data: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!store) return { ok: false, message: 'The local database is not available' };
+    if (typeof scope !== 'string' || typeof cachedAt !== 'string' || typeof data !== 'string') return { ok: false, message: 'Invalid catalogue' };
+    return store.putCatalog(scope, cachedAt, Number(count), data);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.cacheGet, (event, scope: unknown) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!store || typeof scope !== 'string' || !scope) return { ok: false, found: false };
+    const hit = store.getCatalog(scope);
+    return hit ? { ok: true, found: true, ...hit } : { ok: true, found: false };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.cacheClear, (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (store) store.clearCatalogs();
+    return { ok: Boolean(store) };
   });
 
   app.on('web-contents-created', (_event, contents) => {

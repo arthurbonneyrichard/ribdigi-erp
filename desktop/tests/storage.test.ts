@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { OfflineStore } from '../electron/storage/database';
+import { DatabaseSync } from 'node:sqlite';
+import { OfflineStore, SCHEMA_V1 } from '../electron/storage/database';
 import { newKey, encryptText, decryptText } from '../electron/storage/crypto';
 import { loadOrCreateKey, type KeyProtector } from '../electron/storage/keystore';
 import { validateSale } from '../electron/storage/validate';
@@ -232,4 +233,90 @@ test('one sync attempt log row can be written per try', () => {
   store.recordAttempt('pos-0001-aaaa', 'network_error', null, 'ECONNRESET');
   store.recordAttempt('pos-0001-aaaa', 'accepted', 200, null);
   store.close();
+});
+
+test('who the sales belong to is not readable in the database file', () => {
+  const dir = tmp();
+  const { store } = OfflineStore.open(dir, KEY);
+  store.putSale(sale({ tenant_id: 'tenant-needle-77', user_id: 'user-needle-88', store_id: 'store-needle-99', device_id: 'device-needle-11', server_reference: 'REF-NEEDLE-5' }));
+  store.putSale(sale({ tenant_id: 'tenant-needle-77', user_id: 'user-needle-88', state: 'synced', client_request_id: 'syn-0001-needle', server_sale_id: 'srv-needle-6', server_reference: 'REF-NEEDLE-5', synced_at: '2026-12-23T10:05:00.000Z' }));
+  assert.equal(store.listSales('tenant-needle-77', 'user-needle-88').length, 2);
+  store.close();
+  const raw = fs.readFileSync(path.join(dir, 'offline.db')).toString('latin1');
+  for (const needle of ['tenant-needle-77', 'user-needle-88', 'store-needle-99', 'device-needle-11', 'REF-NEEDLE-5', 'srv-needle-6']) {
+    assert.equal(raw.includes(needle), false, needle + ' must not be readable');
+  }
+  const again = OfflineStore.open(dir, KEY).store;
+  assert.equal(again.listSales('tenant-needle-77', 'user-needle-88').find((r) => r.state === 'synced')?.server_reference, 'REF-NEEDLE-5');
+  assert.deepEqual(again.listSales('tenant-needle-77', 'other'), []);
+  again.close();
+});
+
+test('a version 1 database is upgraded in place without losing or exposing sales', () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'backups'), { recursive: true });
+  const v1 = new DatabaseSync(path.join(dir, 'offline.db'));
+  v1.exec(SCHEMA_V1);
+  v1.exec('PRAGMA user_version = 1');
+  v1.prepare("INSERT INTO meta (key, value) VALUES ('key_check', ?)").run(encryptText(KEY, 'ribdigi-offline-store'));
+  const rec = validateSale(sale({ tenant_id: 'old-tenant-x', user_id: 'old-user-x' }));
+  v1.prepare(
+    `INSERT INTO offline_sales (client_request_id, tenant_id, user_id, store_id, device_id, kind, state, retry_count, created_at,
+       updated_at, synced_at, server_sale_id, server_reference, payload_hash, record_enc)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(rec.client_request_id, 'old-tenant-x', 'old-user-x', 's1', 'dev-1', 'sale', 'pending', 0, rec.created_at, rec.created_at, null, null, null, 'oldhash', encryptText(KEY, JSON.stringify(rec)));
+  v1.close();
+  const { store } = OfflineStore.open(dir, KEY);
+  const rows = store.listSales('old-tenant-x', 'old-user-x');
+  assert.equal(rows.length, 1);
+  assert.equal((rows[0].payload as { total: number }).total, 10);
+  assert.equal(store.putSale(sale({ tenant_id: 'old-tenant-x', user_id: 'old-user-x', state: 'needs_attention' })).ok, true, 'same payload still accepted');
+  assert.equal(store.putSale(sale({ tenant_id: 'old-tenant-x', user_id: 'old-user-x', payload: { total: 99 } })).ok, false, 'changed payload still refused');
+  store.close();
+  assert.equal(fs.readFileSync(path.join(dir, 'offline.db')).toString('latin1').includes('old-tenant-x'), false);
+  assert.throws(() => OfflineStore.open(dir, newKey()), /KEY_MISMATCH/);
+});
+
+test('a version 1 database with the wrong key is refused, not converted', () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'backups'), { recursive: true });
+  const v1 = new DatabaseSync(path.join(dir, 'offline.db'));
+  v1.exec(SCHEMA_V1);
+  v1.exec('PRAGMA user_version = 1');
+  const rec = validateSale(sale());
+  v1.prepare("INSERT INTO meta (key, value) VALUES ('key_check', ?)").run(encryptText(KEY, 'ribdigi-offline-store'));
+  v1.prepare(
+    `INSERT INTO offline_sales (client_request_id, tenant_id, user_id, store_id, device_id, kind, state, retry_count, created_at,
+       updated_at, synced_at, server_sale_id, server_reference, payload_hash, record_enc)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(rec.client_request_id, 't1', 'u1', 's1', 'dev-1', 'sale', 'pending', 0, rec.created_at, rec.created_at, null, null, null, 'h', encryptText(KEY, JSON.stringify(rec)));
+  v1.close();
+  assert.throws(() => OfflineStore.open(dir, newKey()), /KEY_MISMATCH/);
+  const ok = OfflineStore.open(dir, KEY).store;
+  assert.equal(ok.listSales('t1', 'u1').length, 1);
+  ok.close();
+});
+
+test('the catalogue copy round-trips encrypted, is limited in size and is cleared on sign-out without touching sales', () => {
+  const dir = tmp();
+  const { store } = OfflineStore.open(dir, KEY);
+  store.putSale(sale());
+  const data = JSON.stringify({ products: [{ name: 'Catalogue Needle Rice', selling_price: 7 }], customers: [{ name: 'Customer Needle' }] });
+  assert.deepEqual(store.putCatalog('scope-a', '2026-12-23T10:00:00.000Z', 1, data), { ok: true });
+  assert.deepEqual(store.getCatalog('scope-a'), { cached_at: '2026-12-23T10:00:00.000Z', count: 1, data });
+  assert.equal(store.getCatalog('scope-b'), null);
+  assert.equal(store.putCatalog('scope-a', 'not a date', 1, data).ok, false);
+  assert.equal(store.putCatalog('scope-a', '2026-12-23T10:00:00.000Z', 1, 'not json').ok, false);
+  assert.equal(store.putCatalog('scope-a', '2026-12-23T10:00:00.000Z', 1, JSON.stringify({ x: 'y'.repeat(17 * 1024 * 1024) })).ok, false);
+  store.putCatalog('scope-a', '2026-12-24T10:00:00.000Z', 2, data);
+  assert.equal(store.getCatalog('scope-a')?.count, 2, 'a newer copy replaces the older one');
+  store.close();
+  const raw = fs.readFileSync(path.join(dir, 'offline.db')).toString('latin1');
+  assert.equal(raw.includes('Catalogue Needle Rice'), false);
+  assert.equal(raw.includes('Customer Needle'), false);
+  const again = OfflineStore.open(dir, KEY).store;
+  assert.equal(again.clearCatalogs(), 1);
+  assert.equal(again.getCatalog('scope-a'), null);
+  assert.equal(again.listSales('t1', 'u1').length, 1, 'sales survive a catalogue clear');
+  again.close();
 });

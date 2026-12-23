@@ -19,6 +19,7 @@ import {
   resolveRecordOnServer,
   restoreQueueSnapshot,
   restoreQueuedSalesFromTill,
+  copyQueueToDesktopWhenReady,
   revalidateOfflineAccess,
   type ApiFn,
   type OfflineAuthEnvelope,
@@ -123,6 +124,7 @@ export default function PosOfflinePanel({
     try {
       if (tenantId && userId) {
         await restoreQueuedSalesFromTill(tenantId, userId).catch(() => 0);
+        void copyQueueToDesktopWhenReady().catch(() => 0);
       }
       const [env, sum, recs, last, meta] = await Promise.all([
         getOfflineAuthEnvelope(),

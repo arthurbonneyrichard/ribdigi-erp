@@ -58,6 +58,14 @@ function cdp(url) {
   return {
     ready,
     close: () => ws.close(),
+    async send(method, params = {}) {
+      const myId = ++id;
+      const p = new Promise((r) => waiting.set(myId, r));
+      ws.send(JSON.stringify({ id: myId, method, params }));
+      const res = await p;
+      if (res.error) throw new Error(method + ': ' + res.error.message);
+      return res.result;
+    },
     async eval(expression) {
       const myId = ++id;
       const p = new Promise((r) => waiting.set(myId, r));

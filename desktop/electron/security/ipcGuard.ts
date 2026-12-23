@@ -1,12 +1,16 @@
 /**
  * IPC allow-list. Only channels listed here exist; every handler also checks who is asking.
- * Channels: app info (read-only) and the offline sales journal (save one sale, list this person's sales).
+ * Channels: app info (read-only) and the offline sales journal (save one sale, list this person's sales)
+ * and the offline catalogue copy (put, get, clear).
  */
 
 export const IPC_CHANNELS = {
   appInfo: 'ribdigi:app-info',
   journalPut: 'ribdigi:journal-put',
   journalList: 'ribdigi:journal-list',
+  cachePut: 'ribdigi:cache-put',
+  cacheGet: 'ribdigi:cache-get',
+  cacheClear: 'ribdigi:cache-clear',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

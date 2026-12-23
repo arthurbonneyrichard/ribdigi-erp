@@ -10,6 +10,10 @@ type RibdigiDesktopBridge = {
   /** Durable copy of a queued sale in the desktop's local database. */
   journalPut?: (record: unknown) => Promise<{ ok: boolean; code?: string; message?: string }>;
   journalList?: (tenantId: string, userId: string) => Promise<{ ok: boolean; records: unknown[] }>;
+  /** Durable copy of the offline product, price and customer cache. */
+  cachePut?: (scope: string, cachedAt: string, count: number, data: string) => Promise<{ ok: boolean; message?: string }>;
+  cacheGet?: (scope: string) => Promise<{ ok: boolean; found: boolean; cached_at?: string; count?: number; data?: string }>;
+  cacheClear?: () => Promise<{ ok: boolean }>;
 };
 
 function bridge(): RibdigiDesktopBridge | null {
@@ -34,5 +38,13 @@ export function desktopJournal(): Required<Pick<RibdigiDesktopBridge, 'journalPu
   const b = bridge();
   return b && typeof b.journalPut === 'function' && typeof b.journalList === 'function'
     ? { journalPut: b.journalPut, journalList: b.journalList }
+    : null;
+}
+
+/** The desktop's local copy of the offline catalogue, when this page runs inside Ribdigi ERP Desktop. */
+export function desktopCatalogCache(): Required<Pick<RibdigiDesktopBridge, 'cachePut' | 'cacheGet' | 'cacheClear'>> | null {
+  const b = bridge();
+  return b && typeof b.cachePut === 'function' && typeof b.cacheGet === 'function' && typeof b.cacheClear === 'function'
+    ? { cachePut: b.cachePut, cacheGet: b.cacheGet, cacheClear: b.cacheClear }
     : null;
 }

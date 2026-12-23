@@ -111,6 +111,8 @@ function canonical(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 
-export function payloadHash(payload: unknown): string {
-  return crypto.createHash('sha256').update(canonical(payload)).digest('hex');
+/** With a key the hash is an HMAC, so someone holding only the database file cannot test guesses against it. */
+export function payloadHash(payload: unknown, key?: Buffer): string {
+  const text = canonical(payload);
+  return key ? crypto.createHmac('sha256', key).update(text).digest('hex') : crypto.createHash('sha256').update(text).digest('hex');
 }

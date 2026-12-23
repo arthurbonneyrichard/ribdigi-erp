@@ -48,6 +48,9 @@ async function open(profile) {
     out.putAgain = await c.eval(`window.ribdigiDesktop.journalPut(${JSON.stringify({ ...SALE, state: 'needs_attention', retry_count: 1 })})`);
     out.changed = await c.eval(`window.ribdigiDesktop.journalPut(${JSON.stringify({ ...SALE, payload: { items: [], total: 1 } })})`);
     out.invalid = await c.eval(`window.ribdigiDesktop.journalPut({ nope: true })`);
+    const CAT = JSON.stringify({ products: [{ name: 'E2E Catalogue Mango', selling_price: 5 }], customers: [{ name: 'E2E Customer Kofi' }] });
+    out.catPut = await c.eval(`window.ribdigiDesktop.cachePut('scope-e2e', '2026-12-23T10:00:00.000Z', 1, ${JSON.stringify(CAT)})`);
+    out.catBad = await c.eval(`window.ribdigiDesktop.cachePut('scope-e2e', 'nonsense', 1, ${JSON.stringify(CAT)})`);
     out.otherUser = await c.eval(`window.ribdigiDesktop.journalList('tenant-e2e', 'someone-else')`);
     await L.sleep(500);
     session.c.close();
@@ -57,8 +60,14 @@ async function open(profile) {
     session = await open(profile);
     const list = await session.c.eval(`window.ribdigiDesktop.journalList('tenant-e2e', 'user-e2e')`);
     out.afterKill = { ok: list.ok, count: list.records.length, state: list.records[0] && list.records[0].state, total: list.records[0] && list.records[0].payload.total, receipt: list.records[0] && list.records[0].local_receipt_number };
-    const db = fs.readFileSync(path.join(profile, 'offline-store', 'offline.db'));
-    out.plaintextInFile = db.includes(Buffer.from('E2E Plantain Chips'));
+    out.catAfterKill = await session.c.eval(`window.ribdigiDesktop.cacheGet('scope-e2e')`);
+    out.catOtherScope = await session.c.eval(`window.ribdigiDesktop.cacheGet('scope-other')`);
+    out.catCleared = await session.c.eval(`window.ribdigiDesktop.cacheClear()`);
+    out.catGone = await session.c.eval(`window.ribdigiDesktop.cacheGet('scope-e2e')`);
+    out.saleSurvivesClear = (await session.c.eval(`window.ribdigiDesktop.journalList('tenant-e2e', 'user-e2e')`)).records.length;
+    const dir = path.join(profile, 'offline-store');
+    const db = Buffer.concat(['offline.db', 'offline.db-wal'].map((f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f)) : Buffer.alloc(0))));
+    out.plaintextInFile = ['E2E Plantain Chips', 'E2E Catalogue Mango', 'E2E Customer Kofi', 'tenant-e2e', 'user-e2e', 'store-e2e', 'dev-e2e'].some((t) => db.includes(Buffer.from(t)));
     const keyFile = path.join(profile, 'offline-store', 'db.key');
     // Electron's sealed format starts with a version tag (v10) and is longer than the plain base64 key (44 characters).
     out.keyFileSealed = fs.existsSync(keyFile) && fs.readFileSync(keyFile).subarray(0, 3).toString() === 'v10' && fs.statSync(keyFile).size > 60;
@@ -70,6 +79,9 @@ async function open(profile) {
       out.invalid.ok === false && out.invalid.code === 'INVALID' &&
       out.otherUser.records.length === 0 &&
       out.afterKill.count === 1 && out.afterKill.state === 'needs_attention' && out.afterKill.total === 12 && out.afterKill.receipt === 'OFF-E2E-1' &&
+      out.catPut.ok === true && out.catBad.ok === false &&
+      out.catAfterKill.found === true && out.catAfterKill.data === CAT && out.catAfterKill.count === 1 &&
+      out.catOtherScope.found === false && out.catCleared.ok === true && out.catGone.found === false && out.saleSurvivesClear === 1 &&
       out.plaintextInFile === false && out.keyFileSealed && out.backups >= 1;
     console.log(JSON.stringify(out));
     console.log(ok ? 'E2E STORE PASS' : 'E2E STORE FAIL');
