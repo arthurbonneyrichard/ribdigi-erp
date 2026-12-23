@@ -711,3 +711,7 @@ html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.bk-ico,.gm-ico,.fm-ico,.hr-ico) :is(svg,path,circle){color:#A8E063!important}
 /* round 8: desk chart colours */
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .deskdash{--dd-bar:#2F7A0C;--dd-bar-on:#A8E063;--dd-chip-ink:#A8E063;--dd-grid:#232830}
+
+/* round 9: blue tone variants and map links become green in dark mode */
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is([data-tone="people"],.dash .stat-grid:not(.dash-kpis) .stat:nth-child(4n+3),.deskdash .dd-tile:not(.warn):nth-child(4n+3),.deskdash .dd-actions a:not(.primary):nth-child(4n+3),.deskdash .dd-grid2 > .dd-box[aria-label="Needs you now"],.hdash-tiles > button.hdash-tile:not(.menu-btn):nth-child(4n+3)){--tone:#2F7A0C!important;--tone-2:#A8E063!important}
+html[data-theme="dark"] body .leaflet-container a:not(#_):not(#_){color:#A8E063!important}
