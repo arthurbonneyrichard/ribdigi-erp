@@ -810,7 +810,7 @@ export default function PlatformTenantsPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="plat-hide-sm">
+                        <td className="plat-hide-sm" style={{ whiteSpace: 'nowrap' }}>
                           {t.subscription?.package_name || plainWords(t.package_code) || '—'}
                           <span className="plat-small">{industryLabel(t.industry)}</span>
                         </td>

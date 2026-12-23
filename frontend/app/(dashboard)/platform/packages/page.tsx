@@ -165,6 +165,11 @@ export default function PlatformPackagesPage() {
   return (
     <div className="plat pkg-admin">
       <PageHeader
+        className="plat-hero"
+        kicker="Software owner"
+        kickerClassName="plat-kicker"
+        subtitleClassName="plat-sub"
+        icon="tag"
         title="Packages"
         subtitle="Every package is for one store. Choose what each one includes for each business type."
       />
