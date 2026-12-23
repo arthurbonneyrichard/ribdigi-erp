@@ -34,8 +34,8 @@ html[data-theme="dark"] .shell:not(#_):not(#_){
   --ws-muted:#A7AFBB!important;
   --ws-accent:#4C8DF6!important;
   --ws-on-accent:#FFFFFF!important;
-  --ws-accent-text:#8DBBFF!important;
-  --ws-chart:#6AA6FF!important;
+  --ws-accent-text:#A8E063!important;
+  --ws-chart:#7BD14A!important;
   --ws-solid:#E8EBF0!important;
   --ws-on-solid:#15181D!important;
   --ws-good-bg:#12331F!important;
@@ -52,7 +52,7 @@ html[data-theme] .shell:not(#_):not(#_) > .side{
 
 /* Dark mode is black: the sidebar drops its forest fill and keeps the green for the open item */
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_) > .side{
-  --ws-side:#12151A;--ws-muted:#A7AFBB;--ws-line:#2A2F38;--ws-panel:#1D2128;--ws-accent-text:#8DBBFF
+  --ws-side:#12151A;--ws-muted:#A7AFBB;--ws-line:#2A2F38;--ws-panel:#1D2128;--ws-accent-text:#A8E063
 }
 
 /* Native dropdowns, date pickers and scrollbars follow the theme */
@@ -200,7 +200,7 @@ html[data-theme] .shell:not(#_):not(#_) .main [data-ws="dashboard"] :is(a,button
 
 /* ---------- Greeting banner: the original green design, lifted so it stands out ---------- */
 .shell .main .desk-greet{
-  --brand:#6AA6FF;--brand-dark:#4C8DF6;--brand-light:#B7D3FF;--forest:#003D1F;--forest-deep:#001A0E;--deep-green:#006B2E;
+  --brand:#7BD14A;--brand-dark:#4C8DF6;--brand-light:#C8E86A;--forest:#003D1F;--forest-deep:#001A0E;--deep-green:#006B2E;
   --ink:#10211B;--muted:#4A6756;--line:#D9E8C8;--mist:#F5FAF0;--sand:#FAFBF6;--leaf:#E8F5D8
 }
 html[data-theme] .shell:not(#_):not(#_):not(#_) .main .desk-greet.dash-hero:not(#_){
@@ -656,57 +656,57 @@ html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tp
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_):not(#_) .main .tpos .tpos-cart .pos-foot-grid{background:#161816!important}
 
 /* ---- Dark mode, neutral graphite + blue (final word; replaces the green highlights above) ---- */
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_){background:rgba(106,166,255,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #6AA6FF!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) :is(.side-edge-toggle,.uavatar,a.primary,.rail):not(#_){background:#4C8DF6!important;background-image:none!important;border-color:#6AA6FF!important;color:#fff!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) > .side .nav a.active:not(#_){background:rgba(74,176,18,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #7BD14A!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) :is(.side-edge-toggle,.uavatar,a.primary,.rail):not(#_){background:#4C8DF6!important;background-image:none!important;border-color:#7BD14A!important;color:#fff!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero:not(#_){background:linear-gradient(125deg,#171B22 0%,#1D2433 55%,#151A22 100%)!important;border-color:#2A2F38!important;box-shadow:none!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero :is(.sun):not(#_){background:radial-gradient(circle,rgba(106,166,255,.20),transparent 70%)!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero :is(.sun):not(#_){background:radial-gradient(circle,rgba(74,176,18,.20),transparent 70%)!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero :is(.status-pill,.wave,.greet-meta span):not(#_){border-color:#2F3541!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero .greet-chip:not(#_){background:#242A36!important;border-color:#2F3541!important;color:#E8EBF0!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main .dash-hero .greet-digit:not(#_){background:#0E1013!important;border-color:#2F3541!important;color:#E8EBF0!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.hint,.table td,.panel,.card) a:not(.btn):not(.primary):not(#_){color:#8DBBFF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main :is(.hint,.table td,.panel,.card) a:not(.btn):not(.primary):not(#_){color:#A8E063!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main button:not(.btn-primary):not(.menu-btn):not(#_){border-color:#2F3541}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) > .side a.active:not(#_){background:rgba(106,166,255,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #6AA6FF!important}
-html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales:not(#_){background:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;border-color:#6AA6FF!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) > .side a.active:not(#_){background:rgba(74,176,18,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #7BD14A!important}
+html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales:not(#_){background:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;border-color:#7BD14A!important}
 html[data-theme="dark"] .shell:not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .stat.s-sales .ico:not(#_){color:#2F5FC0!important}
 /* round 3 */
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side a.active, html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side .nav-standalone a.active, html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side :is(.nav,.nav-sub,.nav-group,.nav-standalone) a.active{background:rgba(106,166,255,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #6AA6FF!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(a.stat.s-sales,.stat.s-sales,.stat-grid>.stat:first-child){background:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;background-image:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;border-color:#6AA6FF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side a.active, html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side .nav-standalone a.active, html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) > .side :is(.nav,.nav-sub,.nav-group,.nav-standalone) a.active{background:rgba(74,176,18,.16)!important;background-image:none!important;color:#fff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #7BD14A!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(a.stat.s-sales,.stat.s-sales,.stat-grid>.stat:first-child){background:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;background-image:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important;border-color:#7BD14A!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .stat.s-sales::before{background:#2F5FC0!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.sales-tab.is-on,.tab.is-on,[aria-selected="true"]){background:rgba(106,166,255,.16)!important;color:#fff!important;border-color:#4C8DF6!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(td.col-id,.col-id a,.table a){color:#8DBBFF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.sales-tab.is-on,.tab.is-on,[aria-selected="true"]){background:rgba(74,176,18,.16)!important;color:#fff!important;border-color:#4C8DF6!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(td.col-id,.col-id a,.table a){color:#A8E063!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .erp-status.is-ok{color:#86EFAC!important;border-color:rgba(134,239,172,.4)!important}
 /* round 4: reports, restaurant, hotel (dark) */
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi:not(#_)::before{background:linear-gradient(135deg,#2F5FC0 0%,#4C8DF6 100%)!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main [data-ws="dashboard"] .ws-tile.ws-hi .dd-tile-ico:not(#_){color:#2F5FC0!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.reports-nav-cat,.rn-cat-label,.rn-count,.reports-nav-item.is-active,.reports-nav-item.is-active strong,.reports-nav-cat svg,.reports-nav-cat path){color:#8DBBFF!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .reports-nav-item.is-active{border-left-color:#6AA6FF!important;box-shadow:inset 3px 0 0 #6AA6FF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.reports-nav-cat,.rn-cat-label,.rn-count,.reports-nav-item.is-active,.reports-nav-item.is-active strong,.reports-nav-cat svg,.reports-nav-cat path){color:#A8E063!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .reports-nav-item.is-active{border-left-color:#7BD14A!important;box-shadow:inset 3px 0 0 #7BD14A!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .report-head-ico{background:#4C8DF6!important;background-image:none!important;color:#fff!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.rd-action.primary,.rtill-send,.rtill-pay,.errc-primary){background:#4C8DF6!important;background-image:none!important;border-color:#6AA6FF!important;color:#fff!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.rdesk a,.hdash a,.rtill-link,.rtill-dish-initial,.rtill-dish-price,.rtill-mark):not(.rd-action):not(.btn-primary){color:#8DBBFF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.rd-action.primary,.rtill-send,.rtill-pay,.errc-primary){background:#4C8DF6!important;background-image:none!important;border-color:#7BD14A!important;color:#fff!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.rdesk a,.hdash a,.rtill-link,.rtill-dish-initial,.rtill-dish-price,.rtill-mark):not(.rd-action):not(.btn-primary){color:#A8E063!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill-ticket{border-top-color:#4C8DF6!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.rtill-bills-btn,.rtill-count){background:#1D2128!important;color:#E8EBF0!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-st:is(.hotel-st-booked,.hotel-st-occupied,.hotel-st-reserved){color:#8DBBFF!important;border-color:rgba(106,166,255,.45)!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-st:is(.hotel-st-booked,.hotel-st-occupied,.hotel-st-reserved){color:#A8E063!important;border-color:rgba(74,176,18,.45)!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.hotel-occ-seg,.hotel-occ-hero .mark){background:#4C8DF6!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero-pct{color:#8DBBFF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero-pct{color:#A8E063!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hdash .hotel-occ-hero{background:#15181D!important;background-image:none!important}
 /* round 5 */
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill{--rt-accent:#4C8DF6;--rt-accent-dark:#2F5FC0}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill .rtill-modes button.on small{color:#DCE9FF!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill :is(.rtill-stepper button,.rtill-quick button,.rtill-change,.rtill-variance.even){color:#8DBBFF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill :is(.rtill-stepper button,.rtill-quick button,.rtill-change,.rtill-variance.even){color:#A8E063!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .rtill .rtill-shift-btn.on{border-color:#4C8DF6!important}
 html[data-theme="dark"] :is(.erp-modal-back,.inv-drawer-back,.errc-back,.errc-overlay,[class*="modal-back"],[class*="-veil"]){background:rgba(5,6,8,.72)!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.hotel-occ-hero,.hdash .hotel-occ-hero)::before,html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero::after{background:none!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero{background:#15181D!important;background-image:none!important;border-color:#2A2F38!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero :is(circle,path)[stroke]{stroke:#4C8DF6}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero i{background:#6AA6FF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hotel-occ-hero i{background:#7BD14A!important}
 /* round 6 */
 html[data-theme="dark"] body .errc-root:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:rgba(5,6,8,.72)!important}
-html[data-theme="dark"] body .errc-root .errc-primary:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:#4C8DF6!important;border-color:#6AA6FF!important;color:#fff!important}
+html[data-theme="dark"] body .errc-root .errc-primary:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:#4C8DF6!important;border-color:#7BD14A!important;color:#fff!important}
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hdash-occ{background:linear-gradient(135deg,#1D2128 0%,#262C37 100%)!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hdash-occ :is(circle,path){stroke:#6AA6FF}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .hdash-occ :is(circle,path){stroke:#7BD14A}
 /* round 7: desk dashboards (bakery, fmcg, gym, hrm) */
 html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .deskdash :is(.dd-box,.dd-tile,.dd-actions a):not(.warn):not(.failed):not(.out):not(.waiting):not(.hero):not(.primary)::after{background:#15181D!important;background-image:none!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.bk-ico,.gm-ico,.fm-ico,.hr-ico){color:#8DBBFF!important}
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.bk-ico,.gm-ico,.fm-ico,.hr-ico) :is(svg,path,circle){color:#8DBBFF!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.bk-ico,.gm-ico,.fm-ico,.hr-ico){color:#A8E063!important}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main :is(.bk-ico,.gm-ico,.fm-ico,.hr-ico) :is(svg,path,circle){color:#A8E063!important}
 /* round 8: desk chart colours */
-html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .deskdash{--dd-bar:#4C8DF6;--dd-bar-on:#8DBBFF;--dd-chip-ink:#8DBBFF;--dd-grid:#232830}
+html[data-theme="dark"] body .shell:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .main .deskdash{--dd-bar:#4C8DF6;--dd-bar-on:#A8E063;--dd-chip-ink:#A8E063;--dd-grid:#232830}
