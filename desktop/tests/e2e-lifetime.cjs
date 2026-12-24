@@ -82,7 +82,9 @@ const PASSWORD = 'Lifetime-Test-123!';
     check('restored on a fresh profile: same sign-in works', (await c.eval('location.pathname')) !== '/');
     await L.sleep(3000);
     check('restored company name shows', String(await c.eval('document.body.innerText')).includes('Lifetime Test Shop'));
-    fs.rmSync(profileB, { recursive: true, force: true });
+    child.kill();
+    await L.sleep(3000);
+    try { fs.rmSync(profileB, { recursive: true, force: true, maxRetries: 5, retryDelay: 800 }); } catch { /* temp folder only */ }
     const bundle = JSON.stringify(await c.eval(`document.documentElement.outerHTML.length`));
     check('page loaded', Number(bundle) > 1000);
     const all = checks.every(([, ok]) => ok);
