@@ -620,6 +620,10 @@ api.include_router(platform_email_api_mod.router)
 from app import platform_monitor_api as platform_monitor_api_mod  # noqa: E402
 
 api.include_router(platform_monitor_api_mod.router)
+from app import licence_activation_api as licence_activation_api_mod  # noqa: E402
+
+api.include_router(licence_activation_api_mod.public_router)
+api.include_router(licence_activation_api_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
