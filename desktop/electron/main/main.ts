@@ -19,7 +19,7 @@ import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
-import { prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
+import { backupDue, backupWithDialogs, createBackup, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
@@ -529,6 +529,7 @@ function start(): void {
       setInterval(() => void updates?.checkNow(), 6 * 60 * 60 * 1000).unref();
     }
 
+    const isLocalEdition = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local';
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
@@ -536,6 +537,9 @@ function start(): void {
           submenu: [
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
+            ...(isLocalEdition
+              ? [{ label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }]
+              : []),
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {
               label: 'Check for updates',
@@ -557,8 +561,10 @@ function start(): void {
       // Lifetime edition: check the licence and start the bundled data service before the web server.
       if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') {
         localEdition = await prepareLocalEdition({ userData: app.getPath('userData'), resourcesDir: path.join(app.getAppPath(), 'resources'), webOrigin: config.erpOrigin,
-          // Only a test build (it has the debug marker file) may choose the first password.
-          testPassword: fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE)) ? process.env.RIBDIGI_E2E_ADMIN_PASSWORD : undefined });
+          // Only a test build (it has the debug marker file) may skip the screens.
+          test: fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE))
+            ? { adminPassword: process.env.RIBDIGI_E2E_ADMIN_PASSWORD, restoreFile: process.env.RIBDIGI_E2E_RESTORE_FILE, restorePassword: process.env.RIBDIGI_E2E_BACKUP_PASSWORD }
+            : undefined });
         if (!localEdition) {
           app.quit();
           return;
@@ -566,6 +572,16 @@ function start(): void {
         void localEdition.backend.exited.then((code) => {
           if (BrowserWindow.getAllWindows().length) dialog.showErrorBox(APP_NAME, `The data service stopped (code ${code}). Restart the app.`);
         });
+      }
+      // A test build can ask for a backup file at start (no screens); a real one reminds the person once a week.
+      if (localEdition && process.env.RIBDIGI_E2E_BACKUP_OUT && fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE))) {
+        fs.writeFileSync(process.env.RIBDIGI_E2E_BACKUP_OUT, await createBackup(localEdition.userData, localEdition.licence, process.env.RIBDIGI_E2E_BACKUP_PASSWORD || ''));
+      } else if (localEdition && !fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE)) && backupDue(localEdition.userData)) {
+        setTimeout(() => {
+          const le = localEdition;
+          if (!le) return;
+          void dialog.showMessageBox({ type: 'question', title: APP_NAME, message: 'Back up your data', detail: 'You have not made a backup in the last 7 days. A backup on a USB stick or cloud storage protects your books if this computer is lost or breaks.', buttons: ['Back up now', 'Later'], defaultId: 0, cancelId: 1, noLink: true }).then((r) => { if (r.response === 0) void backupWithDialogs(le.userData, le.licence); });
+        }, 20_000);
       }
       if (config.mode === 'local' && config.localPort !== null) {
         server = await startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret);

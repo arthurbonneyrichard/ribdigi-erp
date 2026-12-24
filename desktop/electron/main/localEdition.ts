@@ -1,17 +1,27 @@
 /**
- * Lifetime (own-machine) edition: licence check, first-run company, and the bundled backend.
- * Nothing here talks to a Ribdigi server.
+ * Lifetime (own-machine) edition: activation, first-run company or restore, backups, and the bundled backend.
+ * After activation nothing here talks to a Ribdigi server.
  */
 import { app, clipboard, dialog } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { FORMAT, MIN_PASSWORD, pack, unpack, type BackupFile } from '../backup/archive';
 import { checkLicence, REASON_TEXT, type LicenceBody } from '../licence/licence';
 import { readMachineCode } from '../licence/machine';
+import { activateOnline } from '../licence/online';
 import { realSpawn, startBackend, type Backend } from '../services/backend';
+import { showPrompt } from './promptWindow';
 
 export const BACKEND_PORT = 47840;
 const TITLE = 'Ribdigi ERP';
+const DB_NAME = 'ribdigi-local.db';
+const KEYS_NAME = 'local-keys.json';
+const MAX_BACKUP_BYTES = 1_500_000_000;
+export const BACKUP_EXT = 'ribdigi-backup';
+export const REMIND_AFTER_DAYS = 7;
 
 export type EditionInfo = { edition: 'cloud' | 'local' };
 
@@ -28,8 +38,18 @@ function backendRoot(): string {
   return app.isPackaged ? path.join(process.resourcesPath, 'backend') : path.join(__dirname, '..', '..', '..', 'resources', 'backend');
 }
 
+function activationBase(resourcesDir: string): string {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(resourcesDir, 'release-info.json'), 'utf8')).activationUrl;
+    if (typeof v === 'string' && /^https:\/\//.test(v)) return v;
+  } catch {
+    /* fall through */
+  }
+  return '';
+}
+
 /** Asks for a licence until a valid one is saved. Returns null when the person quits instead. */
-async function ensureLicence(userData: string, publicKeyPem: string): Promise<LicenceBody | null> {
+async function ensureLicence(userData: string, publicKeyPem: string, apiBase: string): Promise<LicenceBody | null> {
   const saved = path.join(userData, 'licence.json');
   const machine = readMachineCode();
   let problem = '';
@@ -38,23 +58,44 @@ async function ensureLicence(userData: string, publicKeyPem: string): Promise<Li
     if (r.ok) return r.licence;
     problem = REASON_TEXT[r.reason];
   }
+  const keep = (text: string, licence: LicenceBody) => {
+    fs.mkdirSync(userData, { recursive: true });
+    fs.writeFileSync(saved, text, 'utf8');
+    return licence;
+  };
   for (;;) {
-    const answer = await dialog.showMessageBox({
-      type: problem ? 'warning' : 'info',
+    const answer = await showPrompt({
       title: TITLE,
-      message: problem ? `Licence problem: ${problem}` : 'Activate Ribdigi ERP',
-      detail:
-        `This computer's code:\n${machine}\n\n` +
-        'Send this code to Ribdigi House to get your licence file, then choose that file here. ' +
-        'No internet connection is needed to activate.',
-      buttons: ['Choose licence file…', 'Copy computer code', 'Quit'],
-      defaultId: 0,
-      cancelId: 2,
-      noLink: true,
+      heading: 'Activate Ribdigi ERP',
+      error: problem || undefined,
+      note:
+        `This computer's code: ${machine}\n\n` +
+        (apiBase
+          ? 'Type the activation code from Ribdigi House and press Activate. This needs the internet once. After that the app works without it.\n\nNo internet here? Use a licence file instead.'
+          : 'Choose the licence file you received from Ribdigi House. No internet is needed.'),
+      fields: apiBase ? [{ name: 'code', label: 'Activation code', type: 'text', placeholder: 'RIB-XXXX-XXXX-XXXX' }] : [],
+      buttons: [
+        ...(apiBase ? [{ id: 'activate', label: 'Activate', primary: true }] : []),
+        { id: 'file', label: 'Use a licence file…', primary: !apiBase },
+        { id: 'copy', label: 'Copy computer code' },
+        { id: 'quit', label: 'Quit' },
+      ],
     });
-    if (answer.response === 2) return null;
-    if (answer.response === 1) {
+    if (!answer || answer.button === 'quit') return null;
+    problem = '';
+    if (answer.button === 'copy') {
       clipboard.writeText(machine);
+      problem = 'Computer code copied.';
+      continue;
+    }
+    if (answer.button === 'activate') {
+      const r = await activateOnline({ fetchFn: (url, init) => fetch(url, init), apiBase, code: answer.values.code ?? '', machine, publicKeyPem });
+      if (!r.ok) {
+        problem = r.message;
+        continue;
+      }
+      const c = checkLicence(r.licenceText, publicKeyPem, machine);
+      if (c.ok) return keep(r.licenceText, c.licence);
       continue;
     }
     const pick = await dialog.showOpenDialog({ title: 'Choose your licence file', properties: ['openFile'], filters: [{ name: 'Ribdigi licence', extensions: ['ribdigi-licence', 'json'] }] });
@@ -71,28 +112,189 @@ async function ensureLicence(userData: string, publicKeyPem: string): Promise<Li
       problem = REASON_TEXT[r.reason];
       continue;
     }
-    fs.mkdirSync(userData, { recursive: true });
-    fs.writeFileSync(saved, text, 'utf8');
-    return r.licence;
+    return keep(text, r.licence);
   }
 }
 
-export type LocalEdition = { licence: LicenceBody; backend: Backend };
+// ---------------------------------------------------------------------------------------------------------------------
+// Backup and restore
+// ---------------------------------------------------------------------------------------------------------------------
 
-/** Returns null when the person quit at the activation screen. Throws when the data service cannot start. */
-export async function prepareLocalEdition(opts: { userData: string; resourcesDir: string; webOrigin: string; testPassword?: string }): Promise<LocalEdition | null> {
+function walk(dir: string, base = ''): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), `${base}${e.name}/`) : [`${base}${e.name}`]));
+}
+
+function snapshotDb(root: string, db: string, out: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(path.join(root, 'python', 'python.exe'), [path.join(root, 'src', 'local_tools.py'), 'snapshot', db, out], { windowsHide: true, timeout: 120000 }, (err, _o, stderr) =>
+      err ? reject(new Error(`Could not copy the database: ${String(stderr || err.message).slice(-300)}`)) : resolve(),
+    );
+  });
+}
+
+/** Builds the encrypted backup of a running installation. The database is copied with SQLite's own online backup. */
+export async function createBackup(userData: string, licence: LicenceBody, password: string): Promise<Buffer> {
+  const data = path.join(userData, 'local-data');
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-bak-')), DB_NAME);
+  try {
+    await snapshotDb(backendRoot(), path.join(data, DB_NAME), tmp);
+    const files: BackupFile[] = [
+      { name: DB_NAME, data: fs.readFileSync(tmp) },
+      { name: KEYS_NAME, data: fs.readFileSync(path.join(data, KEYS_NAME)) },
+    ];
+    let total = files[0].data.length;
+    for (const rel of walk(path.join(data, 'media'))) {
+      const bytes = fs.readFileSync(path.join(data, 'media', rel));
+      total += bytes.length;
+      if (total > MAX_BACKUP_BYTES) throw new Error('The data is too large to back up in one file (over 1.5 GB).');
+      files.push({ name: `media/${rel}`, data: bytes });
+    }
+    return pack({ format: FORMAT, slug: licence.slug, company: licence.company, appVersion: app.getVersion(), createdAt: new Date().toISOString() }, files, password);
+  } finally {
+    fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+  }
+}
+
+export type RestoreResult = { ok: true } | { ok: false; message: string };
+
+/** Puts a backup in place. Only for an installation that has no company yet. */
+export function restoreBackup(userData: string, licence: LicenceBody, file: Buffer, password: string): RestoreResult {
+  const r = unpack(file, password);
+  if (!r.ok) {
+    return {
+      ok: false,
+      message: r.reason === 'not-a-backup' ? 'This file is not a Ribdigi backup.' : r.reason === 'unsupported' ? 'This backup was made by a newer version. Install the latest Ribdigi ERP Lifetime first.' : 'Wrong password, or the file is damaged.',
+    };
+  }
+  if (r.meta.slug !== licence.slug) return { ok: false, message: `This backup belongs to company "${r.meta.slug}", but this licence is for "${licence.slug}".` };
+  if (!r.files.some((f) => f.name === DB_NAME) || !r.files.some((f) => f.name === KEYS_NAME)) return { ok: false, message: 'The backup is incomplete.' };
+  const data = path.join(userData, 'local-data');
+  fs.rmSync(data, { recursive: true, force: true });
+  fs.mkdirSync(data, { recursive: true });
+  for (const f of r.files) {
+    const target = path.join(data, ...f.name.split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, f.data);
+  }
+  return { ok: true };
+}
+
+export function lastBackupAt(userData: string): number | null {
+  try {
+    const t = Date.parse(JSON.parse(fs.readFileSync(path.join(userData, 'last-backup.json'), 'utf8')).at);
+    return Number.isNaN(t) ? null : t;
+  } catch {
+    return null;
+  }
+}
+
+export function backupDue(userData: string, now = Date.now()): boolean {
+  const at = lastBackupAt(userData);
+  return at === null || now - at > REMIND_AFTER_DAYS * 86_400_000;
+}
+
+/** Menu action: ask for a password, then where to save. Returns the saved path, or null if cancelled. */
+export async function backupWithDialogs(userData: string, licence: LicenceBody): Promise<string | null> {
+  let problem = '';
+  let password = '';
+  for (;;) {
+    const a = await showPrompt({
+      title: TITLE,
+      heading: 'Back up my data',
+      error: problem || undefined,
+      note: `Choose a password for the backup file (at least ${MIN_PASSWORD} characters). You need it to restore. If you lose it, the backup cannot be opened by anyone, including Ribdigi House.\n\nKeep the file somewhere safe that is not this computer: a USB stick or cloud storage.`,
+      fields: [
+        { name: 'p1', label: 'Backup password', type: 'password' },
+        { name: 'p2', label: 'Type it again', type: 'password' },
+      ],
+      buttons: [{ id: 'go', label: 'Choose where to save…', primary: true }, { id: 'cancel', label: 'Cancel' }],
+    });
+    if (!a || a.button === 'cancel') return null;
+    if ((a.values.p1 ?? '').length < MIN_PASSWORD) problem = `The password needs at least ${MIN_PASSWORD} characters.`;
+    else if (a.values.p1 !== a.values.p2) problem = 'The two passwords are not the same.';
+    else {
+      password = a.values.p1;
+      break;
+    }
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  const target = await dialog.showSaveDialog({ title: 'Save backup', defaultPath: `Ribdigi-backup-${licence.slug}-${stamp}.${BACKUP_EXT}`, filters: [{ name: 'Ribdigi backup', extensions: [BACKUP_EXT] }] });
+  if (target.canceled || !target.filePath) return null;
+  try {
+    fs.writeFileSync(target.filePath, await createBackup(userData, licence, password));
+    fs.writeFileSync(path.join(userData, 'last-backup.json'), JSON.stringify({ at: new Date().toISOString() }));
+    await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'Backup saved', detail: `${target.filePath}\n\nCopy it to a USB stick or cloud storage too. To use it on another computer, install Ribdigi ERP Lifetime there, activate, and choose "Restore from a backup".` });
+    return target.filePath;
+  } catch (err) {
+    await dialog.showMessageBox({ type: 'error', title: TITLE, message: 'The backup could not be saved', detail: (err as Error).message });
+    return null;
+  }
+}
+
+async function restoreWithDialogs(userData: string, licence: LicenceBody): Promise<boolean> {
+  const pick = await dialog.showOpenDialog({ title: 'Choose your backup file', properties: ['openFile'], filters: [{ name: 'Ribdigi backup', extensions: [BACKUP_EXT] }] });
+  if (pick.canceled || !pick.filePaths[0]) return false;
+  const file = fs.readFileSync(pick.filePaths[0]);
+  let problem = '';
+  for (;;) {
+    const a = await showPrompt({
+      title: TITLE,
+      heading: 'Restore from a backup',
+      error: problem || undefined,
+      note: 'Type the password you chose when you made this backup.',
+      fields: [{ name: 'p', label: 'Backup password', type: 'password' }],
+      buttons: [{ id: 'go', label: 'Restore', primary: true }, { id: 'cancel', label: 'Cancel' }],
+    });
+    if (!a || a.button === 'cancel') return false;
+    const r = restoreBackup(userData, licence, file, a.values.p ?? '');
+    if (r.ok) return true;
+    problem = r.message;
+    if (!problem.startsWith('Wrong password')) {
+      await dialog.showMessageBox({ type: 'warning', title: TITLE, message: 'This backup cannot be used', detail: problem });
+      return false;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type LocalEdition = { licence: LicenceBody; backend: Backend; userData: string };
+export type TestHooks = { adminPassword?: string; restoreFile?: string; restorePassword?: string };
+
+/** Returns null when the person quit at the activation or first-run screen. Throws when the data service cannot start. */
+export async function prepareLocalEdition(opts: { userData: string; resourcesDir: string; webOrigin: string; test?: TestHooks }): Promise<LocalEdition | null> {
   const publicKey = fs.readFileSync(path.join(opts.resourcesDir, 'licence-public.pem'), 'utf8');
-  const licence = await ensureLicence(opts.userData, publicKey);
+  const licence = await ensureLicence(opts.userData, publicKey, activationBase(opts.resourcesDir));
   if (!licence) return null;
 
   const data = path.join(opts.userData, 'local-data');
   const marker = path.join(data, '.first-run-done');
   const firstRun = !fs.existsSync(marker);
   let password = '';
+  let restored = false;
   if (firstRun) {
     // Nothing worth keeping exists before the first start finished, so a half-made database is simply replaced.
-    fs.rmSync(path.join(data, 'ribdigi-local.db'), { force: true });
-    password = opts.testPassword || `${crypto.randomBytes(12).toString('base64url')}-9`;
+    fs.rmSync(path.join(data, DB_NAME), { force: true });
+    if (opts.test?.restoreFile) {
+      const r = restoreBackup(opts.userData, licence, fs.readFileSync(opts.test.restoreFile), opts.test.restorePassword ?? '');
+      if (!r.ok) throw new Error(r.message);
+      restored = true;
+    } else if (!opts.test?.adminPassword) {
+      const choice = await showPrompt({
+        title: TITLE,
+        heading: 'Welcome',
+        note: `Licence accepted for ${licence.company}.\n\nIs this a new company, or are you moving here from another computer?`,
+        fields: [],
+        buttons: [{ id: 'new', label: 'Start a new company', primary: true }, { id: 'restore', label: 'Restore from a backup' }, { id: 'quit', label: 'Quit' }],
+      });
+      if (!choice || choice.button === 'quit') return null;
+      if (choice.button === 'restore') {
+        restored = await restoreWithDialogs(opts.userData, licence);
+        if (!restored) return null;
+      }
+    }
+    if (!restored) password = opts.test?.adminPassword || `${crypto.randomBytes(12).toString('base64url')}-9`;
   }
   const root = backendRoot();
   const python = path.join(root, 'python', 'python.exe');
@@ -106,32 +308,30 @@ export async function prepareLocalEdition(opts: { userData: string; resourcesDir
     RIBDIGI_LOCAL_PORT: String(BACKEND_PORT),
     RIBDIGI_LOCAL_ORIGIN: opts.webOrigin,
     RIBDIGI_LOCAL_INDUSTRY: licence.industry,
-    ...(firstRun
-      ? {
-          RIBDIGI_LOCAL_COMPANY: licence.company,
-          RIBDIGI_LOCAL_SLUG: licence.slug,
-          RIBDIGI_LOCAL_ADMIN_EMAIL: licence.adminEmail,
-          RIBDIGI_LOCAL_ADMIN_PASSWORD: password,
-        }
+    ...(firstRun && !restored
+      ? { RIBDIGI_LOCAL_COMPANY: licence.company, RIBDIGI_LOCAL_SLUG: licence.slug, RIBDIGI_LOCAL_ADMIN_EMAIL: licence.adminEmail, RIBDIGI_LOCAL_ADMIN_PASSWORD: password }
       : {}),
   };
   const backend = await startBackend(realSpawn, python, [path.join(root, 'src', 'local_edition.py')], path.join(root, 'src'), env, BACKEND_PORT);
-  if (firstRun && opts.testPassword) {
-    fs.writeFileSync(marker, new Date().toISOString(), 'utf8'); // automated tests choose the password, so there is nothing to show
-  } else if (firstRun) {
+  if (firstRun) {
     fs.writeFileSync(marker, new Date().toISOString(), 'utf8');
-    const r = await dialog.showMessageBox({
-      type: 'info',
-      title: TITLE,
-      message: 'Your company is ready',
-      detail:
-        `Sign in with:\nCompany code:  ${licence.slug}\nEmail:  ${licence.adminEmail}\nPassword:  ${password}\n\n` +
-        'This password is shown only now. Write it down or copy it, then change it in the ERP under your profile.',
-      buttons: ['Copy password and continue', 'Continue'],
-      defaultId: 0,
-      noLink: true,
-    });
-    if (r.response === 0) clipboard.writeText(password);
+    if (restored) {
+      if (!opts.test) await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'Your data is back', detail: 'Sign in with the same company code, email and password you used on the old computer.', noLink: true });
+    } else if (!opts.test?.adminPassword) {
+      const r = await dialog.showMessageBox({
+        type: 'info',
+        title: TITLE,
+        message: 'Your company is ready',
+        detail:
+          `Sign in with:\nCompany code:  ${licence.slug}\nEmail:  ${licence.adminEmail}\nPassword:  ${password}\n\n` +
+          'This password is shown only now. Write it down or copy it, then change it in the ERP under your profile.\n\n' +
+          'Also make a backup soon: Window menu, "Back up my data".',
+        buttons: ['Copy password and continue', 'Continue'],
+        defaultId: 0,
+        noLink: true,
+      });
+      if (r.response === 0) clipboard.writeText(password);
+    }
   }
-  return { licence, backend };
+  return { licence, backend, userData: opts.userData };
 }

@@ -40,6 +40,7 @@ if (!version.startsWith('3.12.')) throw new Error(`Build with Python 3.12 (found
   const src = path.join(out, 'src');
   fs.cpSync(path.join(backend, 'app'), path.join(src, 'app'), { recursive: true, filter: (p) => !p.includes('__pycache__') });
   fs.copyFileSync(path.join(backend, 'local_edition.py'), path.join(src, 'local_edition.py'));
+  fs.copyFileSync(path.join(backend, 'local_tools.py'), path.join(src, 'local_tools.py'));
 
   // The embeddable Python ignores PYTHONPATH and the working folder; its ._pth file decides where it looks.
   const pth = fs.readdirSync(path.join(out, 'python')).find((f) => f.endsWith('._pth'));

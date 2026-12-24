@@ -16,6 +16,12 @@ const { spawnSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const API = 'http://127.0.0.1:47840/api/v1';
+// Where a customer's app asks for its licence, once. Empty means file activation only.
+const ACTIVATION = (process.env.DESKTOP_ACTIVATION_URL || '').trim().replace(/\/$/, '');
+if (ACTIVATION && !/^https:\/\/[^/]+\/.+/.test(ACTIVATION)) {
+  console.error('release-local: DESKTOP_ACTIVATION_URL must be an https API base, e.g. https://erp.example.com/api/v1');
+  process.exit(1);
+}
 const signed = Boolean((process.env.CSC_LINK || '').trim());
 const run = (cmd, env = {}) => {
   console.log(`\n> ${cmd}`);
@@ -37,6 +43,7 @@ if (fs.existsSync(path.join(root, 'resources', 'licence-private.pem'))) {
   console.error('release-local: a private key is inside resources/. Remove it. It must never be packaged.');
   process.exit(1);
 }
+console.log(`Activation: ${ACTIVATION || 'licence file only (set DESKTOP_ACTIVATION_URL for online activation)'}`);
 console.log(`Ribdigi ERP Lifetime ${pkg.version}   code signing: ${signed ? 'certificate supplied' : 'NONE (UNSIGNED)'}`);
 
 if (process.env.SKIP_TESTS !== '1') run('npm test');
@@ -51,7 +58,7 @@ const savedEdition = fs.readFileSync(editionFile, 'utf8');
 const savedInfo = fs.existsSync(infoFile) ? fs.readFileSync(infoFile, 'utf8') : null;
 try {
   fs.writeFileSync(editionFile, JSON.stringify({ edition: 'local' }));
-  fs.writeFileSync(infoFile, JSON.stringify({ version: pkg.version, placeholder: false, signed, apiUrl: API, updateUrl: null, builtAt: new Date().toISOString() }, null, 2));
+  fs.writeFileSync(infoFile, JSON.stringify({ version: pkg.version, placeholder: false, signed, apiUrl: API, activationUrl: ACTIVATION, updateUrl: null, builtAt: new Date().toISOString() }, null, 2));
   fs.rmSync(path.join(root, 'release-local'), { recursive: true, force: true });
   run('npm run build');
   const name = `Ribdigi-ERP-Lifetime-Setup-${pkg.version}`;

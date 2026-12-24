@@ -57,3 +57,43 @@ test('machine code is stable, readable and does not show the raw id', () => {
   assert.ok(!a.toLowerCase().includes('1234abcd'));
   assert.ok(canonical(body()).startsWith('{"v":1,"edition"'));
 });
+
+import { renderPromptHtml } from '../electron/main/promptWindow';
+test('prompt window text is escaped, never run as HTML', () => {
+  const html = renderPromptHtml({ title: 't', heading: '<img src=x onerror=alert(1)>', note: '"quoted" & <b>', fields: [{ name: 'a"b', label: '<script>', type: 'text' }], buttons: [{ id: 'go', label: 'Go', primary: true }] });
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(!html.includes('<script>x'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(html.includes('name="a&quot;b"'));
+});
+
+import { activateOnline, tidyCode, type FetchLike } from '../electron/licence/online';
+const reply = (status: number, json: unknown): FetchLike => async () => ({ status, json: async () => json });
+
+test('activation codes typed by hand are tidied', () => {
+  assert.equal(tidyCode(' rib-ab2c-d3ef-gh4j '), 'RIB-AB2C-D3EF-GH4J');
+  assert.equal(tidyCode('ab2cd3efgh4j'), 'RIB-AB2C-D3EF-GH4J');
+});
+
+test('online activation: a good licence is saved, bad answers give plain messages', async () => {
+  const licence = signLicence(body({ machine: MACHINE }), priv);
+  const base = { apiBase: 'https://x.test/api/v1/', code: 'RIB-AB2C-D3EF-GH4J', machine: MACHINE, publicKeyPem: pub };
+  const ok = await activateOnline({ ...base, fetchFn: reply(200, { data: { licence } }) });
+  assert.ok(ok.ok);
+  // a licence for another computer, or signed by someone else, is not accepted even if the server sent it
+  const other = await activateOnline({ ...base, machine: 'FFFF-FFFF-FFFF-FFFF-FFFF', fetchFn: reply(200, { data: { licence } }) });
+  assert.ok(!other.ok);
+  for (const [status, text] of [[404, 'not valid'], [409, 'another computer'], [429, 'Too many'], [503, 'not available']] as const) {
+    const r = await activateOnline({ ...base, fetchFn: reply(status, {}) });
+    assert.ok(!r.ok && r.message.includes(text), `${status}`);
+  }
+  const down = await activateOnline({ ...base, fetchFn: async () => { throw new Error('offline'); } });
+  assert.ok(!down.ok && down.message.includes('internet'));
+  assert.ok(!(await activateOnline({ ...base, code: 'hello', fetchFn: reply(200, {}) })).ok);
+});
+
+test('a licence signed by the Python server is accepted by this app (same bytes)', () => {
+  // Produced by backend/app/licence_activation_api.py sign_licence with a throw-away key (see tests/fixtures).
+  const fx = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'tests', 'fixtures', 'server-licence.json'), 'utf8'));
+  assert.equal(checkLicence(fx.licence, fx.publicKey, fx.machine).ok, true);
+});
