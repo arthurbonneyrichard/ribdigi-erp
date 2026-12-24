@@ -213,7 +213,14 @@ a.plat-metric:hover{border-color:var(--brand)}
 
 /* Month columns */
 .plat-months-fig{margin:0}
-.plat-months{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--p-line)}
+.plat-month.is-empty span,[data-theme="dark"] .plat-month.is-empty span{height:2px!important;background:var(--p-line)}
+.plat-month-peak{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--p-ink);white-space:nowrap;pointer-events:none}
+.plat-month:first-child .plat-month-peak{left:0;transform:none}
+.plat-month:last-child .plat-month-peak{left:auto;right:0;transform:none}
+.plat-months-ticks{display:flex;gap:4px;margin-top:6px;font-size:10.5px;color:var(--p-muted)}
+.plat-months-ticks span{flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:clip;white-space:nowrap}
+@media (max-width:640px){.plat-months-ticks span:nth-child(even){visibility:hidden}}
+.plat-months{display:flex;align-items:flex-end;gap:4px;height:132px;padding-top:18px;border-bottom:1px solid var(--p-line);background:linear-gradient(var(--p-line),var(--p-line)) 0 calc(18px + (100% - 18px) * .333)/100% 1px no-repeat,linear-gradient(var(--p-line),var(--p-line)) 0 calc(18px + (100% - 18px) * .667)/100% 1px no-repeat;background-clip:border-box}
 .plat-month{position:relative;flex:1 1 0;height:100%;display:flex;align-items:flex-end;justify-content:center;min-width:0}
 .plat-month span{display:block;width:min(100%,22px);background:var(--brand-dark);border-radius:4px 4px 0 0}
 [data-theme="dark"] .plat-month span{background:var(--brand)}
