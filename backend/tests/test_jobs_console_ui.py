@@ -46,6 +46,22 @@ async def test_jobs_list_and_run_sync(client, seeded):
     assert body.get("job") == name
 
 
+@pytest.mark.asyncio
+async def test_jobs_list_carries_last_outcome_without_error_text(client, seeded):
+    ac, seed = client
+    admin = await _admin(ac, seed)
+    name = "scan_quotation_expiry"
+    ran = await ac.post(f"/api/v1/jobs/{name}/run", headers=admin, json={})
+    assert ran.status_code == 200, ran.text
+
+    data = (await ac.get("/api/v1/jobs", headers=admin)).json()["data"]
+    row = data["results"][name]
+    assert row["last_run_at"]
+    assert row["failures_in_a_row"] == 0
+    # Times and counts only: nothing that could carry an error message or a company detail.
+    assert set(row) == {"last_run_at", "last_failure_at", "failures_in_a_row", "failed_companies"}
+
+
 def test_jobs_console_fe_packaged():
     page = (ROOT / "frontend/app/(dashboard)/jobs/page.tsx").read_text(encoding="utf-8")
     assert "/jobs" in page
