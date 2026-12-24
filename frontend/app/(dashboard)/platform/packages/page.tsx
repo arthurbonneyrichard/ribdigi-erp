@@ -4,7 +4,7 @@
  * Owner console: what each package includes, per business type, and one company's exceptions.
  * Prices, billing periods and trial days are set on the Billing page.
  */
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import PageHeader from '../../../../components/PageHeader';
 import FormModal from '../../../../components/FormModal';
@@ -31,7 +31,14 @@ type Feature = {
 
 type Catalog = { industry: string; industries: string[]; packages: Package[]; features: Feature[] };
 
-type Company = { id: string; slug: string; company_name: string };
+type Company = {
+  id: string;
+  slug: string;
+  company_name: string;
+  package_code?: string | null;
+  status?: string;
+  industry?: string | null;
+};
 
 type CompanyFeature = {
   key: string;
@@ -68,6 +75,23 @@ export default function PlatformPackagesPage() {
   const [rename, setRename] = useState('');
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyRef, setCompanyRef] = useState('');
+
+  /** How many companies sit on each package (all business types), split by status. */
+  const usage = useMemo(() => {
+    const map: Record<string, { total: number; active: number; trial: number; grace: number; suspended: number; inIndustry: number }> = {};
+    for (const c of companies) {
+      const code = c.package_code || 'trial';
+      const row = (map[code] ||= { total: 0, active: 0, trial: 0, grace: 0, suspended: 0, inIndustry: 0 });
+      row.total += 1;
+      if (c.status === 'active') row.active += 1;
+      else if (c.status === 'trial') row.trial += 1;
+      else if (c.status === 'grace') row.grace += 1;
+      else if (c.status === 'suspended') row.suspended += 1;
+      if ((c.industry || '') === industry) row.inIndustry += 1;
+    }
+    return map;
+  }, [companies, industry]);
+  const usageMax = Math.max(1, ...Object.values(usage).map((row) => row.total));
   const [access, setAccess] = useState<CompanyAccess | null>(null);
 
   const load = useCallback(async () => {
@@ -197,6 +221,32 @@ export default function PlatformPackagesPage() {
                 {pkg.is_custom ? <Tag tone="info">Added by you, based on {pkg.base_code}</Tag> : null}{' '}
                 {!pkg.is_active ? <Tag tone="warn">Not on sale</Tag> : null}
               </span>
+              {(() => {
+                const u = usage[pkg.code];
+                const total = u?.total ?? 0;
+                const parts = u
+                  ? [
+                      u.active ? `${u.active} active` : '',
+                      u.trial ? `${u.trial} trial` : '',
+                      u.grace ? `${u.grace} grace` : '',
+                      u.suspended ? `${u.suspended} suspended` : '',
+                    ].filter(Boolean)
+                  : [];
+                return (
+                  <span
+                    className="pkg-usage"
+                    title={parts.length ? parts.join(' · ') : 'No company is on this package'}
+                  >
+                    <span className="pkg-usage-bar" aria-hidden="true">
+                      <span style={{ width: `${(total / usageMax) * 100}%` }} />
+                    </span>
+                    <span className="pkg-usage-text">
+                      <strong>{total}</strong> {total === 1 ? 'company' : 'companies'}
+                      {u && u.inIndustry > 0 ? <em> · {u.inIndustry} in {INDUSTRY_NAMES[industry] || industry}</em> : null}
+                    </span>
+                  </span>
+                );
+              })()}
               <span className="pkg-row-actions">
                 <button
                   type="button"

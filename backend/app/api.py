@@ -17574,9 +17574,25 @@ async def list_jobs(
 ):
     from app.config import settings as app_settings
     from app import jobs as jobs_svc
+    from app import ops_status
+
+    # Last outcome per job (counts and times only, never error text). Best effort.
+    try:
+        results = {
+            row["name"]: {
+                "last_run_at": row.get("last_run_at"),
+                "last_failure_at": row.get("last_failure_at"),
+                "failures_in_a_row": int(row.get("failures_in_a_row") or 0),
+                "failed_companies": int(row.get("failed_companies") or 0),
+            }
+            for row in await ops_status.job_report()
+        }
+    except Exception:
+        results = {}
 
     return env(
         {
+            "results": results,
             "celery_enabled": bool(app_settings.CELERY_ENABLED),
             "broker_configured": bool(app_settings.celery_broker_url),
             "result_backend_configured": bool(app_settings.celery_result_backend),

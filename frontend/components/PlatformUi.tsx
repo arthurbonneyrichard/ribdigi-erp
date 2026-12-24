@@ -69,6 +69,7 @@ export function Metric({
   href,
   tone,
   icon,
+  trend,
   children,
 }: {
   label: string;
@@ -78,6 +79,8 @@ export function Metric({
   tone?: 'bad';
   /** DeskIcon name shown in a small tile beside the label. */
   icon?: string;
+  /** Movement against last month: an arrow and words, never colour alone. */
+  trend?: { dir: 'up' | 'down' | 'flat'; text: string };
   children?: ReactNode;
 }) {
   const body = (
@@ -92,6 +95,11 @@ export function Metric({
       </span>
       {children || <strong className="plat-metric-value">{value}</strong>}
       {note ? <span className="plat-metric-note">{note}</span> : null}
+      {trend ? (
+        <span className={`plat-metric-trend is-${trend.dir}`}>
+          <span aria-hidden="true">{trend.dir === 'up' ? '↑' : trend.dir === 'down' ? '↓' : '→'}</span> {trend.text}
+        </span>
+      ) : null}
     </>
   );
   const className = `plat-metric${tone ? ` is-${tone}` : ''}${icon ? ' has-ico' : ''}`;
@@ -317,7 +325,12 @@ function monthName(key: string) {
   });
 }
 
-/** Twelve months of one measure. One hue, baseline-anchored, value on hover. */
+function shortMonth(key: string) {
+  const [year, month] = key.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' });
+}
+
+/** Twelve months of one measure. One hue, baseline-anchored, a month under every bar, the peak labelled, the rest on hover. */
 export function MonthBars({
   label,
   rows,
@@ -328,7 +341,8 @@ export function MonthBars({
   format?: (value: number) => string;
 }) {
   const max = Math.max(0, ...rows.map((row) => row.value));
-  const last = rows[rows.length - 1];
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  const peak = max > 0 ? rows.find((row) => row.value === max) : undefined;
   return (
     <figure className="plat-months-fig">
       <div
@@ -338,15 +352,28 @@ export function MonthBars({
           .map((row) => `${monthName(row.month)} ${format(row.value)}`)
           .join(', ')}`}
       >
+        {rows.map((row) => {
+          const isPeak = peak !== undefined && row.month === peak.month;
+          return (
+            <div
+              key={row.month}
+              className={`plat-month${row.value ? '' : ' is-empty'}${isPeak ? ' is-peak' : ''}`}
+              data-tip={`${monthName(row.month)}: ${format(row.value)}`}
+            >
+              {isPeak ? <em className="plat-month-peak">{format(row.value)}</em> : null}
+              <span style={{ height: max ? `${Math.max(row.value ? 3 : 0, (row.value / max) * 100)}%` : 0 }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="plat-months-ticks" aria-hidden="true">
         {rows.map((row) => (
-          <div key={row.month} className="plat-month" data-tip={`${monthName(row.month)}: ${format(row.value)}`}>
-            <span style={{ height: max ? `${Math.max(row.value ? 3 : 0, (row.value / max) * 100)}%` : 0 }} />
-          </div>
+          <span key={row.month}>{shortMonth(row.month)}</span>
         ))}
       </div>
       <figcaption className="plat-months-axis">
-        <span>{rows.length ? monthName(rows[0].month) : ''}</span>
-        <span>{last ? `${monthName(last.month)}: ${format(last.value)}` : ''}</span>
+        <span>{max > 0 ? `Total ${format(total)}` : 'Nothing in this period yet'}</span>
+        <span>{peak ? `Best month: ${monthName(peak.month)}` : ''}</span>
       </figcaption>
     </figure>
   );
