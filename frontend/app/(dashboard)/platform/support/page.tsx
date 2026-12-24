@@ -27,6 +27,16 @@ type Ticket = {
   closed_at: string | null;
   tenant?: { company_name?: string; slug?: string; industry?: string; status?: string; email?: string; phone?: string } | null;
 };
+/** How long a ticket has been open (UTC from the API). Late = still New or In progress after two days. */
+function openAge(status: string, createdAt: string | null): { text: string; late: boolean } | null {
+  if (!createdAt || !['new', 'in_progress', 'waiting_for_tenant'].includes(status)) return null;
+  const opened = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(createdAt) ? createdAt : `${createdAt}Z`).getTime();
+  if (Number.isNaN(opened)) return null;
+  const days = Math.floor((Date.now() - opened) / 86400000);
+  const text = days < 1 ? 'Open today' : `Open ${days} day${days === 1 ? '' : 's'}`;
+  return { text, late: days >= 2 && (status === 'new' || status === 'in_progress') };
+}
+
 type Message = { id: string; visibility: string; body: string; created_at: string | null; author?: { full_name?: string } | null };
 type EventRow = { id: string; action: string; created_at: string | null; before?: unknown; after?: unknown; actor?: { full_name?: string } | null };
 type Attachment = { id: string; filename: string; content_type: string; size_bytes: number };
@@ -668,7 +678,13 @@ export default function SupportDeskPage() {
                   <td><span className={`desk-badge ${row.status}`}>{plain(STATUS_LABEL, row.status)}</span></td>
                   <td><span className={`desk-badge ${row.priority}`}>{plain(PRIORITY_LABEL, row.priority)}</span></td>
                   <td>{personName(row.assignee_user_id)}</td>
-                  <td>{showWhen(row.updated_at, prefs)}</td>
+                  <td>
+                    {showWhen(row.updated_at, prefs)}
+                    {(() => {
+                      const age = openAge(row.status, row.created_at);
+                      return age ? <span className={`desk-meta desk-age${age.late ? ' is-late' : ''}`}>{age.text}</span> : null;
+                    })()}
+                  </td>
                 </tr>
               ))}
             </tbody>
