@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense } from 'react';
+import DesktopSyncBadge from '../../components/DesktopSyncBadge';
 import DesktopSyncBridge from '../../components/DesktopSyncBridge';
 import ErrorCenter from '../../components/ErrorCenter';
 import ReceiptPrinterHost from '../../components/ReceiptPrinter';
@@ -20,6 +21,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <ReceiptPrinterHost />
       <ErrorCenter />
       <DesktopSyncBridge />
+      <DesktopSyncBadge />
     </Suspense>
   );
 }

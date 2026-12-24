@@ -46,5 +46,6 @@ Nothing was sent to the XP-80 printer. The real `%APPDATA%\Ribdigi ERP Desktop` 
 - **Builds are not byte-reproducible** (the same source gave different SHA-256 values on rebuild), so always publish the hash of the file you ship.
 - **Installer icon is a placeholder.**
 - **No CI job** builds or tests the desktop (needs a Windows runner). Nothing was pushed or deployed.
-- Open items carried from earlier phases: device-bound sync credential (not decided), no sync status screen in the web app, two copies of the offline queue (browser and desktop database), `node:sqlite` is experimental.
+- **Sync status note (added after the installer tests):** the web app now shows a small note inside the desktop app only when sales are waiting or need a decision (DesktopSyncBadge, with a Send now button). Its wording is unit-tested (3 tests, frontend 	est:lib now 84) and it type-checks, but it was **not looked at in a built, running app**, and the installers tested above were built before it existed. The next release build will include it.
+- Open items carried from earlier phases: device-bound sync credential (not decided), two copies of the offline queue (browser and desktop database), `node:sqlite` is experimental.
 - The 7 moderate advisories in build tooling remain (not shipped in the app).
