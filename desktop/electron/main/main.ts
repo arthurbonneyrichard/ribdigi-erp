@@ -80,6 +80,12 @@ function fatal(message: string): void {
 }
 
 function start(): void {
+  // The Lifetime edition keeps its data in its own folder and uses its own port, so it can sit next to the cloud app.
+  // (The app name comes from package.json, which is shared, so without this both editions would use one data folder and one instance lock.)
+  if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
+    app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Lifetime'));
+  }
+  if (!process.env.RIBDIGI_LOCAL_PORT && readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') process.env.RIBDIGI_LOCAL_PORT = '47832';
   let config: DesktopConfig;
   try {
     config = loadConfig();

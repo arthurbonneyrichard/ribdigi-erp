@@ -6,6 +6,7 @@ files:
   - dist/electron/**
   - resources/**
   - '!resources/web/**'
+  - '!resources/backend/**'
   - package.json
 asar: true
 afterPack: scripts/after-pack.cjs
