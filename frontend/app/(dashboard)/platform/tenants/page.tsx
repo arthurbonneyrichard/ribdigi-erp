@@ -7,7 +7,7 @@ import PageSkeleton from '../../../../components/PageSkeleton';
 import EmptyState from '../../../../components/EmptyState';
 import FormModal from '../../../../components/FormModal';
 import RowActions from '../../../../components/RowActions';
-import { Avatar, Drawer, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords, isCustomerCompany } from '../../../../components/PlatformUi';
+import { Avatar, Drawer, Metric, QUIET_DAYS, Tabs, TenantStatus, isQuiet, lastActiveLabel, moduleName, plainWords, isCustomerCompany } from '../../../../components/PlatformUi';
 import { api } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import { getPrefetched } from '../../../../lib/prefetchCache';
@@ -158,6 +158,7 @@ export default function PlatformTenantsPage() {
   const [packageable, setPackageable] = useState<string[]>([]);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'newest' | 'name' | 'active' | 'ending'>('newest');
   const [form, setForm] = useState(emptyCreate);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -336,18 +337,34 @@ export default function PlatformTenantsPage() {
     };
   }, [tenants]);
 
+  // Same rule as the Platform overview: not suspended or in grace, 14 days or fewer left (overdue counts).
+  const endingSoon = useMemo(
+    () =>
+      tenants.filter(
+        (t) => isCustomerCompany(t) && t.status !== 'suspended' && t.status !== 'grace' && (t.days_remaining ?? 99) <= 14,
+      ).length,
+    [tenants],
+  );
+
   const visible = useMemo(
     () => {
       const needle = search.trim().toLowerCase();
-      return tenants.filter(
+      const rows = tenants.filter(
         (t) =>
           (filter === 'all' || t.status === filter || (filter === 'quiet' && isQuiet(t))) &&
           (!needle ||
             String(t.company_name || '').toLowerCase().includes(needle) ||
             String(t.slug || '').toLowerCase().includes(needle)),
       );
+      const time = (v?: string | null) => (v ? new Date(v).getTime() || 0 : 0);
+      if (sort === 'name') rows.sort((a, b) => String(a.company_name).localeCompare(String(b.company_name)));
+      else if (sort === 'active') rows.sort((a, b) => time(b.last_active_at) - time(a.last_active_at));
+      else if (sort === 'ending')
+        rows.sort((a, b) => (a.days_remaining ?? Number.MAX_SAFE_INTEGER) - (b.days_remaining ?? Number.MAX_SAFE_INTEGER));
+      else rows.sort((a, b) => time(b.created_at) - time(a.created_at));
+      return rows;
     },
-    [tenants, filter, search]
+    [tenants, filter, search, sort]
   );
 
   async function createTenant(e: React.FormEvent) {
@@ -719,6 +736,19 @@ export default function PlatformTenantsPage() {
           }
         />
 
+        <div className="plat-metrics" aria-label="Tenant summary">
+          <Metric label="Companies" value={stats.total} note={`${stats.active} active · ${stats.trial} on trial`} icon="home" />
+          <Metric
+            label="Need attention"
+            value={stats.grace + stats.suspended}
+            note={`${stats.grace} in grace · ${stats.suspended} suspended`}
+            tone={stats.grace + stats.suspended > 0 ? 'bad' : undefined}
+            icon="alert"
+          />
+          <Metric label="Ending within 14 days" value={endingSoon} note="Trials and renewals worth a call" icon="clock" />
+          <Metric label="Gone quiet" value={stats.quiet} note={`No sign-in for ${QUIET_DAYS} days or more`} icon="users" />
+        </div>
+
         <div className="plat-toolbar">
           <div className="plat-filters" role="group" aria-label="Tenant status">
             {['all', 'active', 'trial', 'grace', 'suspended', 'quiet'].map((s) => (
@@ -738,6 +768,15 @@ export default function PlatformTenantsPage() {
               </button>
             ))}
           </div>
+          <label className="plat-sort">
+            <span>Sort</span>
+            <select aria-label="Sort tenants" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A to Z</option>
+              <option value="active">Recently active</option>
+              <option value="ending">Ending soonest</option>
+            </select>
+          </label>
           <div className="plat-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />

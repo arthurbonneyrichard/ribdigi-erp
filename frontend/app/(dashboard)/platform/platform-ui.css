@@ -213,7 +213,14 @@ a.plat-metric:hover{border-color:var(--brand)}
 
 /* Month columns */
 .plat-months-fig{margin:0}
-.plat-months{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--p-line)}
+.plat-month.is-empty span,[data-theme="dark"] .plat-month.is-empty span{height:2px!important;background:var(--p-line)}
+.plat-month-peak{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--p-ink);white-space:nowrap;pointer-events:none}
+.plat-month:first-child .plat-month-peak{left:0;transform:none}
+.plat-month:last-child .plat-month-peak{left:auto;right:0;transform:none}
+.plat-months-ticks{display:flex;gap:4px;margin-top:6px;font-size:10.5px;color:var(--p-muted)}
+.plat-months-ticks span{flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:clip;white-space:nowrap}
+@media (max-width:640px){.plat-months-ticks span:nth-child(even){visibility:hidden}}
+.plat-months{display:flex;align-items:flex-end;gap:4px;height:132px;padding-top:18px;border-bottom:1px solid var(--p-line);background:linear-gradient(var(--p-line),var(--p-line)) 0 calc(18px + (100% - 18px) * .333)/100% 1px no-repeat,linear-gradient(var(--p-line),var(--p-line)) 0 calc(18px + (100% - 18px) * .667)/100% 1px no-repeat;background-clip:border-box}
 .plat-month{position:relative;flex:1 1 0;height:100%;display:flex;align-items:flex-end;justify-content:center;min-width:0}
 .plat-month span{display:block;width:min(100%,22px);background:var(--brand-dark);border-radius:4px 4px 0 0}
 [data-theme="dark"] .plat-month span{background:var(--brand)}
@@ -789,3 +796,44 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-ta
 }
 
 html[data-theme] .main .plat p.plat-warn-note{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--st-warn-bg);color:var(--st-warn-ink);font-size:13.5px;font-weight:700}
+
+/* Tenants: sort control beside the search box */
+.plat .plat-sort{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--p-muted)}
+.plat .plat-sort select{height:38px;border:1px solid var(--p-line);border-radius:10px;background:var(--p-card,var(--card));color:var(--p-ink);padding:0 10px;font:inherit;font-weight:600}
+.plat .plat-toolbar{flex-wrap:wrap;gap:10px 14px}
+.plat .plat-tenant-table tbody tr{transition:background .12s}
+.plat .plat-tenant-table tbody tr:hover td{background:var(--st-ok-bg)}
+
+/* Support Desk: status and priority pills keep their meaning in dark mode */
+[data-theme="dark"] .plat .desk-badge{background:#222421;color:#E7EBE3}
+[data-theme="dark"] .plat .desk-badge.new{background:#16331C;color:#A8E063}
+[data-theme="dark"] .plat .desk-badge.in_progress{background:#3A2C0A;color:#FBBF24}
+[data-theme="dark"] .plat .desk-badge.waiting_for_tenant{background:#10283A;color:#7DD3FC}
+[data-theme="dark"] .plat .desk-badge.resolved{background:#0F3322;color:#6EE7B7}
+[data-theme="dark"] .plat .desk-badge.closed{background:#262826;color:#B4B9B0}
+[data-theme="dark"] .plat .desk-badge.high{background:#3D2209;color:#FDBA74}
+[data-theme="dark"] .plat .desk-badge.urgent{background:#401414;color:#FCA5A5}
+
+/* Jobs: last outcome beside each handler */
+.plat .plat-lastrun{display:inline-flex;align-items:flex-start;gap:8px;font-size:13.5px}
+.plat .plat-lastrun .plat-dot{flex:0 0 auto;width:9px;height:9px;margin-top:5px;border-radius:50%;background:#4AB012}
+.plat .plat-lastrun .plat-dot.is-bad{background:#DC2626}
+.plat .plat-lastrun .plat-small{display:inline}
+
+/* Overview tiles: movement against last month */
+.plat .plat-metric-trend{display:inline-flex;align-items:baseline;gap:5px;margin-top:4px;font-size:12.5px;font-weight:700;color:var(--p-ink)}
+.plat .plat-metric-trend.is-up{color:var(--brand-dark)}
+.plat .plat-metric-trend.is-down{color:#B45309}
+[data-theme="dark"] .plat .plat-metric-trend.is-up{color:var(--brand-light)}
+[data-theme="dark"] .plat .plat-metric-trend.is-down{color:#FBBF24}
+.plat .plat-metric-trend.is-flat{color:var(--p-muted)}
+
+/* Billing: filters sit inside the Companies panel */
+.plat .plat-toolbar-inline{margin:4px 0 14px;padding:0}
+.plat .plat-overdue{color:#B45309;font-weight:600}
+[data-theme="dark"] .plat .plat-overdue{color:#FBBF24}
+
+/* Support queue: how long a ticket has been open */
+.plat.desk .desk-age{display:block;margin-top:2px;font-size:12.5px;color:var(--p-muted)}
+.plat.desk .desk-age.is-late{color:#B45309;font-weight:700}
+[data-theme="dark"] .plat.desk .desk-age.is-late{color:#FBBF24}

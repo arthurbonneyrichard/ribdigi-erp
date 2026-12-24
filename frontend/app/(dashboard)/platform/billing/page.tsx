@@ -112,6 +112,8 @@ export default function PlatformBillingPage() {
   const prefs = useCompanyFormat();
   const [rows, setRows] = useState<CompanyRow[]>([]);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'name' | 'renews' | 'amount'>('name');
   const [selectedSlug, setSelectedSlug] = useState('');
   const [packageCode, setPackageCode] = useState('professional');
   const [billingCurrency, setBillingCurrency] = useState('');
@@ -300,11 +302,25 @@ export default function PlatformBillingPage() {
     };
   }, [router]);
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: rows.length };
+    for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
+    return counts;
+  }, [rows]);
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((row) => row.company_name.toLowerCase().includes(needle));
-  }, [rows, query]);
+    const list = rows.filter(
+      (row) =>
+        (statusFilter === 'all' || row.status === statusFilter) &&
+        (!needle || row.company_name.toLowerCase().includes(needle)),
+    );
+    const time = (v?: string | null) => (v ? new Date(v).getTime() || Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER);
+    if (sortBy === 'renews') list.sort((a, b) => time(a.renews) - time(b.renews));
+    else if (sortBy === 'amount') list.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1));
+    else list.sort((a, b) => a.company_name.localeCompare(b.company_name));
+    return list;
+  }, [rows, query, statusFilter, sortBy]);
 
   const selected = rows.find((row) => row.slug === selectedSlug) || null;
 
@@ -720,6 +736,31 @@ export default function PlatformBillingPage() {
                 />
               </label>
             </div>
+            <div className="plat-toolbar plat-toolbar-inline">
+              <div className="plat-filters" role="group" aria-label="Company status">
+                {['all', 'active', 'trial', 'grace', 'suspended'].map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={statusFilter === key ? 'plat-chip active' : 'plat-chip'}
+                    aria-pressed={statusFilter === key}
+                    aria-label={key === 'all' ? 'Company status all' : `Company status ${key}`}
+                    onClick={() => setStatusFilter(key)}
+                  >
+                    {key === 'all' ? 'All' : key.charAt(0).toUpperCase() + key.slice(1)}
+                    <span className="plat-chip-count">{statusCounts[key] || 0}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="plat-sort">
+                <span>Sort</span>
+                <select aria-label="Sort companies" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
+                  <option value="name">Name A to Z</option>
+                  <option value="renews">Renews soonest</option>
+                  <option value="amount">Highest amount</option>
+                </select>
+              </label>
+            </div>
             {visible.length === 0 ? (
               <EmptyState title="No companies to show." />
             ) : (
@@ -757,7 +798,17 @@ export default function PlatformBillingPage() {
                         <td>
                           <TenantStatus status={row.status} />
                         </td>
-                        <td className="plat-hide-sm">{dayOnly(row.renews, prefs)}</td>
+                        <td className="plat-hide-sm">
+                          {dayOnly(row.renews, prefs)}
+                          {(() => {
+                            if (!row.renews) return null;
+                            const days = Math.round((new Date(row.renews).getTime() - Date.now()) / 86400000);
+                            if (Number.isNaN(days)) return null;
+                            const label =
+                              days === 0 ? 'today' : days > 0 ? `in ${days} day${days === 1 ? '' : 's'}` : `${-days} day${days === -1 ? '' : 's'} overdue`;
+                            return <span className={days < 0 ? 'plat-small plat-overdue' : 'plat-small'} style={{ display: 'block' }}>{label}</span>;
+                          })()}
+                        </td>
                         {canAssign ? (
                           <td className="plat-actions-cell col-right">
                             <button
