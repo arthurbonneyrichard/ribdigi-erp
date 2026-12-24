@@ -19,7 +19,7 @@ import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
-import { backupDue, backupWithDialogs, createBackup, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
+import { backupDue, backupWithDialogs, createBackup, exportForServer, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
@@ -576,6 +576,7 @@ function start(): void {
       // A test build can ask for a backup file at start (no screens); a real one reminds the person once a week.
       if (localEdition && process.env.RIBDIGI_E2E_BACKUP_OUT && fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE))) {
         fs.writeFileSync(process.env.RIBDIGI_E2E_BACKUP_OUT, await createBackup(localEdition.userData, localEdition.licence, process.env.RIBDIGI_E2E_BACKUP_PASSWORD || ''));
+        if (process.env.RIBDIGI_E2E_EXPORT_OUT) fs.writeFileSync(process.env.RIBDIGI_E2E_EXPORT_OUT, await exportForServer(localEdition.userData, localEdition.licence, process.env.RIBDIGI_E2E_BACKUP_PASSWORD || ''));
       } else if (localEdition && !fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE)) && backupDue(localEdition.userData)) {
         setTimeout(() => {
           const le = localEdition;
