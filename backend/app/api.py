@@ -624,6 +624,9 @@ from app import licence_activation_api as licence_activation_api_mod  # noqa: E4
 
 api.include_router(licence_activation_api_mod.public_router)
 api.include_router(licence_activation_api_mod.router)
+from app import lifetime_import as lifetime_import_mod  # noqa: E402
+
+api.include_router(lifetime_import_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)

@@ -15,7 +15,7 @@ export const MAGIC = Buffer.from('RIBBAK1\n');
 export const FORMAT = 1;
 export const MIN_PASSWORD = 8;
 
-export type BackupMeta = { format: number; slug: string; company: string; appVersion: string; createdAt: string };
+export type BackupMeta = { format: number; slug: string; company: string; appVersion: string; createdAt: string; /** 'lifetime-export' = made to be imported into the Ribdigi server; absent = an ordinary backup. */ kind?: 'lifetime-export' };
 export type BackupFile = { name: string; data: Buffer };
 
 const SCRYPT = { N: 1 << 15, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };

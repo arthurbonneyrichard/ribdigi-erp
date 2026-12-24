@@ -19,7 +19,7 @@ import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
-import { backupDue, backupWithDialogs, createBackup, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
+import { backupDue, backupWithDialogs, createBackup, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
@@ -538,7 +538,7 @@ function start(): void {
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
             ...(isLocalEdition
-              ? [{ label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }]
+              ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }]
               : []),
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {

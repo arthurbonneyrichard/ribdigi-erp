@@ -257,6 +257,70 @@ async function restoreWithDialogs(userData: string, licence: LicenceBody): Promi
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Move to the Ribdigi server (subscription)
+// ---------------------------------------------------------------------------------------------------------------------
+
+function exportCompany(root: string, data: string, out: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(path.join(root, 'python', 'python.exe'), [path.join(root, 'src', 'local_tools.py'), 'export', data, out], { cwd: path.join(root, 'src'), windowsHide: true, timeout: 300000, env: { SystemRoot: process.env.SystemRoot ?? '', PATH: process.env.PATH ?? '', TEMP: process.env.TEMP ?? '', PYTHONUTF8: '1' } }, (err, _o, stderr) =>
+      err ? reject(new Error(`Could not read the company data: ${String(stderr || err.message).slice(-300)}`)) : resolve(),
+    );
+  });
+}
+
+/** A password-protected file for the Ribdigi server (a company administrator uploads it there). Not the same as a backup. */
+export async function exportForServer(userData: string, licence: LicenceBody, password: string): Promise<Buffer> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-exp-'));
+  const out = path.join(dir, 'export.json');
+  try {
+    await exportCompany(backendRoot(), path.join(userData, 'local-data'), out);
+    return pack({ format: FORMAT, kind: 'lifetime-export', slug: licence.slug, company: licence.company, appVersion: app.getVersion(), createdAt: new Date().toISOString() }, [{ name: 'export.json', data: fs.readFileSync(out) }], password);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Menu action. Asks for a password, then where to save. Returns the saved path, or null if cancelled. */
+export async function exportForServerWithDialogs(userData: string, licence: LicenceBody): Promise<string | null> {
+  let problem = '';
+  let password = '';
+  for (;;) {
+    const a = await showPrompt({
+      title: TITLE,
+      heading: 'Move my data to the Ribdigi server',
+      error: problem || undefined,
+      note:
+        'Use this when you want to switch to a Ribdigi subscription. It makes one file with your products, customers, suppliers, stock, sales and accounts.\n\n' +
+        'Next: sign in to your company on the Ribdigi server, open Backup, and upload this file there with the password you choose now. People who sign in (users) are not included: create them again on the server.\n\n' +
+        `Choose a password of at least ${MIN_PASSWORD} characters.`,
+      fields: [
+        { name: 'p1', label: 'Password for this file', type: 'password' },
+        { name: 'p2', label: 'Type it again', type: 'password' },
+      ],
+      buttons: [{ id: 'go', label: 'Choose where to save…', primary: true }, { id: 'cancel', label: 'Cancel' }],
+    });
+    if (!a || a.button === 'cancel') return null;
+    if ((a.values.p1 ?? '').length < MIN_PASSWORD) problem = `The password needs at least ${MIN_PASSWORD} characters.`;
+    else if (a.values.p1 !== a.values.p2) problem = 'The two passwords are not the same.';
+    else {
+      password = a.values.p1;
+      break;
+    }
+  }
+  const target = await dialog.showSaveDialog({ title: 'Save file for the Ribdigi server', defaultPath: `Ribdigi-move-to-server-${licence.slug}-${new Date().toISOString().slice(0, 10)}.ribdigi-export`, filters: [{ name: 'Ribdigi export', extensions: ['ribdigi-export'] }] });
+  if (target.canceled || !target.filePath) return null;
+  try {
+    fs.writeFileSync(target.filePath, await exportForServer(userData, licence, password));
+    await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'File ready', detail: `${target.filePath}\n\nKeep using this app until the server company is set up and checked. This file is a copy, nothing was removed here.`, noLink: true });
+    return target.filePath;
+  } catch (err) {
+    await dialog.showMessageBox({ type: 'error', title: TITLE, message: 'The file could not be made', detail: (err as Error).message });
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 export type LocalEdition = { licence: LicenceBody; backend: Backend; userData: string };
