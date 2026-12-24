@@ -33,11 +33,22 @@ Date: 2026-12-24. Branch `feature/ribdigi-windows-desktop`.
 ## Not done (please read)
 - **Device-bound sync credential.** Sync still hands the app the signed-in person's short-lived access token (PHASE 6). A credential
   made for the device would need a new backend endpoint, which the project rules ask not to invent; it needs your decision.
-- **Outbound request allow-list.** The window can still load whatever the ERP's own pages load (CSP is the web app's). No Electron-side
-  block of other origins, to avoid breaking payment or font providers without a list of them.
 - **Not a penetration test.** Review and automated checks only; no external security assessment, no fuzzing of IPC inputs beyond the
   existing validators' unit tests.
-- Dev-only dependency advisories remain (build tooling `tar`, `semver`, `minimatch`: 8 total, 1 high, none shipped in the app). A forced
-  upgrade of electron-builder was not attempted.
+- Dev-only advisories: 7 moderate remain in build tooling (`semver`, `minimatch`); none ships in the app. The only automatic fix would
+  downgrade electron-builder to 25, which is worse, so it was not applied.
 - Code signing, auto-update integrity and installer checks belong to PHASE 10; the app is **unsigned**.
 - Still unproven on real hardware and on Windows 10 (see earlier notes).
+
+## Follow-up (2026-12-24): items from the "not done" list
+- **Outbound fence (new `security/egress.ts`)**: windows may only request https/wss sites, data/blob/about, and the ERP origin
+  itself (plain http/ws only to that origin). Requests to this computer, to private/LAN addresses, to single-word or `.local`
+  names, IPv6 literals and addresses with embedded credentials are cancelled (first 20 logged by host name only). A compromised page
+  therefore cannot probe printers, routers or other local listeners, and the old browser-only till agent port (8765) is closed to
+  pages. No provider list was needed because public https stays open (the web app's CSP already allows `https:`).
+  Verified in the real app (`e2e-egress`): the ERP works, local/LAN probes are blocked, a listener on loopback saw 0 requests.
+  Not covered: a public host name that resolves to a private address (DNS rebinding); public https sites are not restricted.
+- **Build advisory (high) fixed**: `tar` pinned to 8.2.0 through npm `overrides`; electron-builder still packages and every packaged
+  test passes. 7 moderate advisories remain (see above).
+- Still **your decision or outside my reach**: device-bound sync credential (needs a new backend endpoint), external penetration
+  test, code signing certificate.

@@ -15,6 +15,7 @@ import { loadSettings, resolveStartMode, saveSettings, type AppMode } from '../s
 import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
 import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
 import { IPC_CHANNELS, isTrustedSender } from '../security/ipcGuard';
+import { isRequestAllowed } from '../security/egress';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 
@@ -485,6 +486,18 @@ function start(): void {
     // The shell grants no browser permission. Later phases allow specific ones deliberately.
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
+    // Windows only reach the ERP, secure public sites, and nothing on this computer or the shop network (see egress.ts).
+    let blockedLogged = 0;
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+      const allowed = isRequestAllowed(details.url, config.allowedOrigins);
+      if (!allowed && blockedLogged < 20) {
+        blockedLogged += 1;
+        let host = '?';
+        try { host = new URL(details.url).host; } catch { /* keep ? */ }
+        logLine(path.join(app.getPath('userData'), 'logs'), 'warn', `blocked request to ${host}`);
+      }
+      callback({ cancel: !allowed });
+    });
     // The API records the user agent per device, so desktop tills are recognisable.
     session.defaultSession.setUserAgent(`${session.defaultSession.getUserAgent()} RibdigiDesktop/${app.getVersion()}`);
 

@@ -106,3 +106,19 @@ test('log lines never carry credentials', () => {
   assert.equal(redact('X-Print-Agent-Token: abcdef123456').includes('abcdef123456'), false);
   assert.equal(redact('print job 5543248c printed'), 'print job 5543248c printed');
 });
+
+import { isRequestAllowed } from '../electron/security/egress';
+
+test('egress: only secure public sites and the ERP origin; nothing on this computer or the shop network', () => {
+  const erp = ['http://127.0.0.1:47831'];
+  for (const ok of ['http://127.0.0.1:47831/pos', 'ws://127.0.0.1:47831/x', 'https://api.paystack.co/x', 'https://fonts.gstatic.com/a.woff2', 'wss://events.example.com/s', 'data:text/html,hi', 'blob:http://127.0.0.1:47831/abc', 'about:blank'])
+    assert.equal(isRequestAllowed(ok, erp), true, ok);
+  for (const bad of [
+    'http://example.com/', 'ftp://example.com/', 'file:///C:/x', 'ws://example.com/',
+    'http://127.0.0.1:8765/v1/print', 'http://127.0.0.1:9100/', 'https://127.0.0.1:47831/', 'https://192.168.1.130/', 'https://10.0.0.5/', 'https://172.20.1.1/',
+    'https://localhost/', 'https://printer/', 'https://router.local/', 'https://[::1]/', 'https://169.254.169.254/latest/meta-data', 'https://user:pw@example.com/', 'not a url',
+  ])
+    assert.equal(isRequestAllowed(bad, erp), false, bad);
+  assert.equal(isRequestAllowed('https://erp.example.com/api', ['https://erp.example.com']), true);
+  assert.equal(isRequestAllowed('https://192.168.1.50/app', ['https://192.168.1.50']), true, 'an on-premises ERP address is the ERP origin');
+});
