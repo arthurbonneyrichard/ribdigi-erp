@@ -48,16 +48,27 @@ Date: 2026-12-23. Branch `feature/ribdigi-windows-desktop`.
   print paper and could kick a drawer). The Windows raw-spool success path, real paper-out/cover-open behaviour, the cutter, code pages
   other than 437, 58 mm width, and a real cash drawer on the printer's DK port are unproven. "Accepted by the printer" does not prove paper
   came out.
-- `serial:COMx` (Bluetooth/serial printers the server can configure) and `file:` targets are **not supported** in the desktop agent; such a
-  job fails with a clear message. The Python agent still supports serial.
-- The Windows print-queue path reports success when Windows accepted the whole job; it does not follow the spooler job to completion
-  (the Python agent does a deeper check). A jammed or paper-out printer behind the queue is not detected on that path (LAN `tcp:` is).
+- `file:` targets are **not supported** in the desktop agent (the Python agent still has them); such a job fails with a clear message.
 - No automatic receipt on every cash sale for *offline* sales beyond what the web till already requests; no kitchen/bar ticket routing
   test; no label printer; no customer display; no cash-drawer-only (no printer) devices; no scale. Not part of this phase.
 - No UI in the ERP for hardware status (the bridge exposes only "printer chosen / paired"); problems show in the Hardware window and
   `logs/desktop.log`.
 - Pairing tokens are sealed with Windows DPAPI (per Windows user); another Windows user on the PC must pair again.
-- An unsent job report is kept in memory only: if the app is killed between printing and reporting, the server may time the job out
-  while paper has already printed.
 - The web page's print-agent address allow-list of the Python agent has no equivalent here because no network port is opened.
 - Electron `safeStorage` deprecation warnings remain (PHASE 8).
+
+## Follow-up (2026-12-24): items from the first "not done" list
+- **Serial / Bluetooth COM printers**: `serial:COM3` or `serial:COM3:19200` now work (Windows only; baud from a fixed list). Tested with
+  a mocked sender and the real PowerShell path reporting a missing COM port. **No real serial printer was tried.**
+- **Windows queue path**: after spooling, the job is watched in the print queue. A spooler error (paper out, cover, offline) or a job
+  stuck for 25 s is reported as a failure and the job is removed from the queue, so a retry cannot print it twice. Compiled and
+  checked that `Get-PrintJob` exists; the watching loop itself has **not** run against a real printer.
+- **Reports survive a kill**: each outcome is written to `hardware.json` before it is reported, the job is marked "printing" first,
+  and handled job ids are remembered (last 200). After a restart the report is sent; a job that was mid-print is reported as
+  "closed while printing, check whether it came out" and is **never printed again**, even if the server offers it again.
+- Still open: **no physical printer, drawer or paper-width/code-page test**. Needs the owner's OK to send a slip to the XP-80.
+- Packaged hardware e2e failed once (till button not found), then passed 3 of 3 reruns: treat as a timing flake in the test.
+
+## Branch base
+- The branch now includes `production-darkmode-release` (graphite dark mode, green accents, restyled sign-in pages, 23 Dec) from the
+  recovered repo (merged locally, nothing pushed). All suites were rerun on a freshly staged and packaged app after the merge.
