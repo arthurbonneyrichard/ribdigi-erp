@@ -16,6 +16,7 @@ import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
 import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
 import { IPC_CHANNELS, isTrustedSender } from '../security/ipcGuard';
 import { isRequestAllowed } from '../security/egress';
+import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 
@@ -104,6 +105,7 @@ function start(): void {
   let server: LocalServer | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
+  let updates: UpdateService | null = null;
   let hardware: HardwareService | null = null;
   let hardwareWindow: BrowserWindow | null = null;
   const syncEngine = new SyncEngine({
@@ -503,6 +505,27 @@ function start(): void {
 
     void openLocalDatabase(); // the windows do not wait for it; the store is simply unavailable until it is open
 
+    // Updates: on only when this build carries a real https update address (see services/updates.ts). Never silent.
+    const release = readReleaseInfo(path.join(app.getAppPath(), 'resources', 'release-info.json'));
+    updates = new UpdateService({
+      updater: (require('electron-updater') as { autoUpdater: UpdaterLike }).autoUpdater,
+      release,
+      ask: async (message, detail, buttons) =>
+        (await dialog.showMessageBox({ type: 'question', title: APP_NAME, message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
+      pendingCount: () => {
+        try {
+          return Object.entries(store?.counts() ?? {}).reduce((n, [state, c]) => (state === 'synced' ? n : n + c), 0);
+        } catch {
+          return 0;
+        }
+      },
+      log: (level, message) => logLine(path.join(app.getPath('userData'), 'logs'), level, `updates: ${message}`),
+    });
+    if (app.isPackaged && updates.start()) {
+      setTimeout(() => void updates?.checkNow(), 30_000);
+      setInterval(() => void updates?.checkNow(), 6 * 60 * 60 * 1000).unref();
+    }
+
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
@@ -511,6 +534,13 @@ function start(): void {
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
+            {
+              label: 'Check for updates',
+              click: () => {
+                if (updates && updates.state !== 'disabled') void updates.checkNow();
+                else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Updates are not set up in this build', detail: 'Ask your administrator for the latest installer.' });
+              },
+            },
             { type: 'separator' },
             { role: 'togglefullscreen' },
             { type: 'separator' },

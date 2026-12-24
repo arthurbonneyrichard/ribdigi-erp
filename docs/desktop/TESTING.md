@@ -36,3 +36,9 @@ at a throw-away database). Never point it at a production database.
 ## What a failing test means
 - A security test failing is a release blocker, never a test to relax.
 - An e2e timing failure (button not found, page not ready): rerun once; if it passes 3 of 3 it was timing. Note it.
+
+## Release checks (PHASE 10)
+
+- npm run release builds the installer; npm run verify-release -- <win-unpacked folder> [api url] re-checks a build. See RELEASE.md.
+- tests/updates.test.ts covers the update service (included in npm test).
+- Install, upgrade and uninstall were done by hand on Windows 11 (see PHASE10_NOTES.md). They are not automated.

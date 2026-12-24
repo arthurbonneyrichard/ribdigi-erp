@@ -26,4 +26,5 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(frontend, '.next', 'standalone'), out, { recursive: true });
 fs.copyFileSync(path.join(frontend, 'serve.cjs'), path.join(out, 'serve.cjs'));
 fs.copyFileSync(path.join(__dirname, '..', 'resources', 'desktop-entry.cjs'), path.join(out, 'desktop-entry.cjs'));
+fs.writeFileSync(path.join(out, '.staged-api'), api);
 console.log('stage-web: staged', out);

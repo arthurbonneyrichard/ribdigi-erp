@@ -24,8 +24,18 @@ win:
       arch: [x64]
   icon: resources/icon.png
   # No signing certificate is configured. Builds are UNSIGNED until one is supplied.
+publish:
+  # Placeholder. scripts/release.cjs overrides it with DESKTOP_UPDATE_URL. The app only uses it when it is a real https address.
+  - provider: generic
+    url: https://updates.example.com/ribdigi-desktop/
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ribdigi ERP Desktop
+  uninstallDisplayName: Ribdigi ERP Desktop
+  runAfterFinish: true
+  # Uninstalling never deletes the local database, which can hold sales that are not yet sent.
   deleteAppDataOnUninstall: false
