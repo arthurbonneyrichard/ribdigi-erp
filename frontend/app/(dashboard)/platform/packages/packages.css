@@ -95,3 +95,14 @@
 .pkg-grid thead th:first-child {
   text-align: left;
 }
+
+/* Companies on each package: a count, a small bar and a status split on hover */
+.pkg-list li > span:first-child { flex: 1 1 160px; min-width: 0; }
+.pkg-usage { display: inline-flex; align-items: center; gap: 12px; flex: 0 1 340px; min-width: 200px; }
+.pkg-usage-bar { flex: 1 1 90px; height: 8px; border-radius: 4px; background: var(--p-track, rgba(0, 0, 0, 0.08)); overflow: hidden; }
+.pkg-usage-bar > span { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--brand-dark); }
+[data-theme="dark"] .pkg-usage-bar > span { background: var(--brand); }
+.pkg-usage-text { flex: 0 0 210px; text-align: right; font-size: 13px; color: var(--p-muted, #4d5d56); white-space: nowrap; }
+.pkg-usage-text strong { color: var(--p-ink, inherit); font-size: 15px; }
+.pkg-usage-text em { font-style: normal; }
+@media (max-width: 640px) { .pkg-usage { flex: 1 1 100%; } }
