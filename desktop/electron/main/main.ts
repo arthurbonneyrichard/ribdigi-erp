@@ -19,6 +19,7 @@ import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
+import { prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
@@ -103,6 +104,7 @@ function start(): void {
 
   const windows: Partial<Record<AppMode, BrowserWindow>> = {};
   let server: LocalServer | null = null;
+  let localEdition: LocalEdition | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
   let updates: UpdateService | null = null;
@@ -466,6 +468,7 @@ function start(): void {
     syncEngine.setAuth(null);
     syncEngine.stop();
     server?.stop();
+    localEdition?.backend.stop();
     try {
       store?.backup();
       store?.close();
@@ -551,6 +554,19 @@ function start(): void {
     );
 
     try {
+      // Lifetime edition: check the licence and start the bundled data service before the web server.
+      if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') {
+        localEdition = await prepareLocalEdition({ userData: app.getPath('userData'), resourcesDir: path.join(app.getAppPath(), 'resources'), webOrigin: config.erpOrigin,
+          // Only a test build (it has the debug marker file) may choose the first password.
+          testPassword: fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE)) ? process.env.RIBDIGI_E2E_ADMIN_PASSWORD : undefined });
+        if (!localEdition) {
+          app.quit();
+          return;
+        }
+        void localEdition.backend.exited.then((code) => {
+          if (BrowserWindow.getAllWindows().length) dialog.showErrorBox(APP_NAME, `The data service stopped (code ${code}). Restart the app.`);
+        });
+      }
       if (config.mode === 'local' && config.localPort !== null) {
         server = await startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret);
         void server.exited.then((code) => {
@@ -568,6 +584,7 @@ function start(): void {
       if (process.argv.includes('--hardware')) openHardwareWindow();
     } catch (err) {
       server?.stop();
+      localEdition?.backend.stop();
       fatal(`Cannot start: ${(err as Error).message}`);
     }
   });

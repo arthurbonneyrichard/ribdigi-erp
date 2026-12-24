@@ -5,7 +5,7 @@ const os = require('os');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const ORIGIN = 'http://127.0.0.1:47831';
+const ORIGIN = `http://127.0.0.1:${process.env.RIBDIGI_LOCAL_PORT || 47831}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function credentials() {
@@ -127,7 +127,7 @@ async function waitPortFree(timeoutMs = 30000) {
     if (!busy) return;
     await sleep(500);
   }
-  throw new Error('port 47831 stayed busy');
+  throw new Error('port ' + ORIGIN.split(':').pop() + ' stayed busy');
 }
 
 module.exports = { waitPortFree, ORIGIN, sleep, credentials, newProfile, launch, pageSocket, cdp, waitFor, fill, signIn };
