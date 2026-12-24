@@ -83,3 +83,26 @@ test('ipc allow-list and sender check', () => {
   assert.equal(isTrustedSender('https://evil.example.com/', true, ORIGINS), false);
   assert.equal(isTrustedSender(undefined, true, ORIGINS), false);
 });
+
+import { debuggingRequested, mayStartWithDebugging } from '../electron/security/debugging';
+
+test('a packaged app refuses remote debugging and inspector switches unless the test marker exists', () => {
+  for (const a of ['--remote-debugging-port=9222', '--remote-debugging-pipe', '--remote-allow-origins=*', '--inspect', '--inspect-brk=9229', '--js-flags=--expose-gc'])
+    assert.equal(debuggingRequested(['app.exe', a]), true, a);
+  for (const a of ['--user-data-dir=C:\\x', '--pos', '--hardware', 'remote-debugging-port']) assert.equal(debuggingRequested(['app.exe', a]), false, a);
+  assert.equal(mayStartWithDebugging({ packaged: true, markerExists: false }), false);
+  assert.equal(mayStartWithDebugging({ packaged: true, markerExists: true }), true);
+  assert.equal(mayStartWithDebugging({ packaged: false, markerExists: false }), true);
+});
+
+import { redact } from '../electron/services/log';
+
+test('log lines never carry credentials', () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl';
+  assert.equal(redact(`sent with Bearer ${jwt}`).includes('eyJ'), false);
+  assert.equal(redact(`token=${jwt}`).includes('eyJ'), false);
+  assert.equal(redact('print agent rdp_SECRET_TOKEN_123 paired').includes('SECRET'), false);
+  assert.equal(redact('login failed password: hunter2xyz').includes('hunter2xyz'), false);
+  assert.equal(redact('X-Print-Agent-Token: abcdef123456').includes('abcdef123456'), false);
+  assert.equal(redact('print job 5543248c printed'), 'print job 5543248c printed');
+});

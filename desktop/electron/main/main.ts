@@ -15,6 +15,7 @@ import { loadSettings, resolveStartMode, saveSettings, type AppMode } from '../s
 import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
 import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
 import { IPC_CHANNELS, isTrustedSender } from '../security/ipcGuard';
+import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
@@ -81,6 +82,15 @@ function start(): void {
     config = loadConfig();
   } catch (err) {
     app.whenReady().then(() => fatal(`Cannot start: ${(err as Error).message}`));
+    return;
+  }
+
+  if (
+    debuggingRequested(process.argv) &&
+    !mayStartWithDebugging({ packaged: app.isPackaged, markerExists: fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE)) })
+  ) {
+    // Never start a released app with a remote control port open.
+    app.exit(3);
     return;
   }
 
@@ -177,9 +187,9 @@ function start(): void {
     const dir = path.join(app.getPath('userData'), 'offline-store');
     try {
       const key = await loadOrCreateKey(dir, {
-        isAvailable: () => safeStorage.isEncryptionAvailable(),
-        seal: (plain) => safeStorage.encryptString(plain.toString('base64')),
-        unseal: (sealed) => Buffer.from(safeStorage.decryptString(sealed), 'base64'),
+        isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+        seal: (plain) => safeStorage.encryptStringAsync(plain.toString('base64')),
+        unseal: async (sealed) => Buffer.from((await safeStorage.decryptStringAsync(sealed)).result, 'base64'),
         whenDurable: () => masterKeySaved(app.getPath('userData')),
       });
       const opened = OfflineStore.open(dir, key);
@@ -339,8 +349,9 @@ function start(): void {
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.hardwareStatus, (event) => {
+  ipcMain.handle(IPC_CHANNELS.hardwareStatus, async (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
+    await hardware?.ready;
     const s = hardware?.getSettings();
     return { ok: Boolean(s), printerChosen: Boolean(s?.receiptTarget), paired: Boolean(s?.paired) };
   });
@@ -355,7 +366,7 @@ function start(): void {
       return fn(event, ...args);
     });
 
-  hw('get', () => ({ ...(hardware?.getSettings() ?? { receiptTarget: '', drawerTarget: '', label: 'Till', paired: false }), agent: hardware?.status().agent }));
+  hw('get', async () => (await hardware?.ready, { ...(hardware?.getSettings() ?? { receiptTarget: '', drawerTarget: '', label: 'Till', paired: false }), agent: hardware?.status().agent }));
   hw('list-printers', async () => {
     const list = await hardwareWindow?.webContents.getPrintersAsync();
     return (list ?? []).map((p) => p.name).filter((n) => n && n.length <= 120);
@@ -433,6 +444,18 @@ function start(): void {
       return { action: 'deny' };
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
+    // A redirect is a navigation too: an allowed page must not be able to bounce the window to another site.
+    contents.on('will-redirect', (event, url) => {
+      if (!isAllowedNavigation(url, config.allowedOrigins)) event.preventDefault();
+    });
+    // No developer tools in a released app.
+    if (app.isPackaged) contents.on('devtools-opened', () => contents.closeDevTools());
+  });
+
+  // A bad or unknown certificate is never accepted, whatever the page asks.
+  app.on('certificate-error', (event, _wc, _url, _error, _cert, callback) => {
+    event.preventDefault();
+    callback(false);
   });
 
   app.on('before-quit', () => {
@@ -452,8 +475,8 @@ function start(): void {
   app.whenReady().then(async () => {
     hardware = new HardwareService({
       dir: path.join(app.getPath('userData'), 'hardware'),
-      seal: (plain) => safeStorage.encryptString(plain).toString('base64'),
-      unseal: (sealed) => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
+      seal: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
+      unseal: async (sealed) => (await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'))).result,
       baseUrl: `${config.erpOrigin}/api/v1`,
       extraHeaders: config.mode === 'local' ? { [SECRET_HEADER]: launchSecret } : {},
       log: (level, message) => logLine(path.join(app.getPath('userData'), 'logs'), level, `hardware: ${message}`),

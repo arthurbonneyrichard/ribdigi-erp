@@ -320,3 +320,19 @@ test('the catalogue copy round-trips encrypted, is limited in size and is cleare
   assert.equal(again.listSales('t1', 'u1').length, 1, 'sales survive a catalogue clear');
   again.close();
 });
+
+test('the database key works with an asynchronous protector (the operating system async API) and is never written in the clear', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-asynckey-'));
+  const protector: KeyProtector = {
+    isAvailable: async () => true,
+    seal: async (plain) => Buffer.concat([Buffer.from('v10'), Buffer.from(plain).reverse()]),
+    unseal: async (sealed) => Buffer.from(sealed.subarray(3)).reverse(),
+    whenDurable: async () => true,
+  };
+  const first = await loadOrCreateKey(dir, protector);
+  const again = await loadOrCreateKey(dir, protector);
+  assert.equal(first.length, 32);
+  assert.equal(first.equals(again), true);
+  assert.equal(fs.readFileSync(path.join(dir, 'db.key')).includes(first), false);
+  await assert.rejects(loadOrCreateKey(fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-nokey-')), { ...protector, isAvailable: async () => false }), /cannot protect/);
+});

@@ -14,24 +14,24 @@ import path from 'node:path';
 import { newKey } from './crypto';
 
 export type KeyProtector = {
-  isAvailable: () => boolean;
-  seal: (plain: Buffer) => Buffer;
-  unseal: (sealed: Buffer) => Buffer;
+  isAvailable: () => boolean | Promise<boolean>;
+  seal: (plain: Buffer) => Buffer | Promise<Buffer>;
+  unseal: (sealed: Buffer) => Buffer | Promise<Buffer>;
   /** Resolves true once the protector's own master key survives a crash. */
   whenDurable: () => Promise<boolean>;
 };
 
 export async function loadOrCreateKey(dir: string, protector: KeyProtector): Promise<Buffer> {
-  if (!protector.isAvailable()) throw new Error('The operating system cannot protect the local database key');
+  if (!(await protector.isAvailable())) throw new Error('The operating system cannot protect the local database key');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'db.key');
   if (fs.existsSync(file)) {
-    const key = protector.unseal(fs.readFileSync(file));
+    const key = await protector.unseal(fs.readFileSync(file));
     if (key.length !== 32) throw new Error('Local database key is damaged');
     return key;
   }
   const key = newKey();
-  const sealed = protector.seal(key); // this is what makes the OS create its master key
+  const sealed = await protector.seal(key); // this is what makes the OS create its master key
   if (!(await protector.whenDurable())) {
     throw new Error('The operating system key could not be saved in time; try again');
   }

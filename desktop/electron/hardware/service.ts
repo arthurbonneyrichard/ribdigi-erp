@@ -54,8 +54,9 @@ type Send = (target: string, data: Buffer, deps?: TransportDeps) => Promise<void
 
 export type HardwareDeps = {
   dir: string;
-  seal: (plain: string) => string;
-  unseal: (sealed: string) => string;
+  /** Sealing may be asynchronous (the operating system's async protection API). */
+  seal: (plain: string) => string | Promise<string>;
+  unseal: (sealed: string) => string | Promise<string>;
   baseUrl: string;
   extraHeaders?: Record<string, string>;
   send?: Send;
@@ -87,6 +88,7 @@ export class HardwareService {
 
   constructor(private readonly deps: HardwareDeps) {
     this.cfg = this.load();
+    this.ready = this.restoreToken();
     for (const [id, o] of Object.entries(this.cfg.pendingReports)) this.unreported.set(id, o);
     if (this.cfg.inflight) {
       // Killed between starting and finishing: we cannot know whether paper came out. Say so, never print it again.
@@ -99,6 +101,19 @@ export class HardwareService {
 
   private markHandled(id: string): void {
     this.cfg.handledJobs = [...this.cfg.handledJobs.filter((x) => x !== id), id].slice(-200);
+  }
+
+  /** Resolves once a stored pairing token has been opened (or found unusable). Await before reading paired state. */
+  readonly ready: Promise<void>;
+  private plainToken: string | null = null;
+
+  private async restoreToken(): Promise<void> {
+    if (!this.cfg.agentTokenSealed) return;
+    try {
+      this.plainToken = await this.deps.unseal(this.cfg.agentTokenSealed);
+    } catch {
+      this.plainToken = null; // sealed under another Windows account or profile: pair again
+    }
   }
 
   private persistReports(): void {
@@ -227,7 +242,8 @@ export class HardwareService {
     if (!response.ok || typeof token !== 'string' || !token) {
       throw new HardwareError(response.status === 404 || response.status === 400 ? 422 : 502, 'The server did not accept that pairing code');
     }
-    this.cfg.agentTokenSealed = this.deps.seal(token);
+    this.cfg.agentTokenSealed = await this.deps.seal(token);
+    this.plainToken = token;
     this.cfg.label = label.trim().slice(0, 60) || 'Till';
     this.save();
     this.deps.log?.('info', 'till print agent paired');
@@ -237,6 +253,7 @@ export class HardwareService {
 
   unpair(): void {
     this.cfg.agentTokenSealed = null;
+    this.plainToken = null;
     this.unreported.clear();
     this.cfg.pendingReports = {};
     this.cfg.inflight = null;
@@ -244,12 +261,7 @@ export class HardwareService {
   }
 
   private token(): string | null {
-    if (!this.cfg.agentTokenSealed) return null;
-    try {
-      return this.deps.unseal(this.cfg.agentTokenSealed);
-    } catch {
-      return null; // sealed under another Windows account or profile: pair again
-    }
+    return this.plainToken;
   }
 
   status(): { printer: string; drawer: string; agent: AgentStatus } {
@@ -269,6 +281,7 @@ export class HardwareService {
   }
 
   private async api(pathPart: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: unknown }> {
+    await this.ready;
     const token = this.token();
     if (!token) throw new HardwareError(401, 'Not paired');
     const response = await (this.deps.fetchFn ?? fetch)(this.deps.baseUrl + pathPart, {
@@ -294,6 +307,7 @@ export class HardwareService {
 
   /** Claim, print once, report. A report that cannot be sent is kept and sent again; the job is not printed twice. */
   async pollOnce(): Promise<number> {
+    await this.ready;
     for (const id of [...this.unreported.keys()]) await this.report(id);
     const r = await this.api('/printers/agent/jobs?limit=10');
     if (r.status === 401 || r.status === 403) throw new HardwareError(r.status, 'The server no longer accepts this till. Pair it again');
@@ -335,6 +349,7 @@ export class HardwareService {
     if (this.timer) return;
     const tick = async () => {
       this.timer = null;
+      await this.ready;
       if (this.token() && !this.busy) {
         this.busy = true;
         try {

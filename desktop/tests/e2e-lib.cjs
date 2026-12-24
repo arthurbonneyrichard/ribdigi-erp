@@ -21,9 +21,19 @@ function newProfile() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-e2e-'));
 }
 
+// A packaged app refuses --remote-debugging-port unless this marker sits in its resources folder (see security/debugging.ts).
+let markerFile = null;
+function allowDebugMarker(exe) {
+  if (markerFile) return;
+  markerFile = path.join(path.dirname(exe), 'resources', 'allow-e2e-debug');
+  fs.writeFileSync(markerFile, 'tests only');
+  process.on('exit', () => { try { fs.rmSync(markerFile, { force: true }); } catch { /* ignore */ } });
+}
+
 function launch(profile, extraArgs = [], port = 9333) {
   const exe = process.env.E2E_EXE || require('electron');
   const args = process.env.E2E_EXE ? [] : ['.'];
+  if (process.env.E2E_EXE) allowDebugMarker(process.env.E2E_EXE);
   args.push(`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, ...extraArgs);
   return spawn(exe, args, { cwd: path.join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, RIBDIGI_ERP_URL: '' } });
 }
