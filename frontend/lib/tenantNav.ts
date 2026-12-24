@@ -768,11 +768,12 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Email center', '/platform/email', 'platform'],
   ['Privacy requests', '/platform/privacy', 'platform'],
   ['Legal documents', '/platform/legal', 'platform'],
+  ['Lifetime licences', '/platform/licences', 'platform'],
 ];
 
 const PLATFORM_NAV_SECTIONS: { id: string; label: string; hrefs: string[] }[] = [
   { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/packages', '/platform/reports', '/platform/staff'] },
-  { id: 'plat-care', label: 'Customer care', hrefs: ['/crm', '/platform/field-marketing', '/platform/support', '/platform/email', '/platform/privacy', '/platform/legal'] },
+  { id: 'plat-care', label: 'Customer care', hrefs: ['/crm', '/platform/field-marketing', '/platform/support', '/platform/email', '/platform/privacy', '/platform/legal', '/platform/licences'] },
   { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/jobs', '/platform/settings', '/audit'] },
   { id: 'plat-account', label: 'My account', hrefs: ['/notifications', '/security'] },
 ];
@@ -815,6 +816,7 @@ export function platformNavItemsForRole(
     if (href === '/crm') return PLATFORM_SUPPORT_NAV_ROLES.has(role);
     // Public policy pages are edited by the same people (API also enforces this).
     if (href === '/platform/legal') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
+    if (href === '/platform/licences') return PLATFORM_OWNER_NAV_ROLES.has(role) || role === 'platform_admin';
     if (module === 'support') return PLATFORM_SUPPORT_NAV_ROLES.has(role);
     if (module === 'platform' || module === 'platform_tenants' || module === 'jobs') return true;
     if (allowed === '*') return true;

@@ -1,0 +1,176 @@
+'use client';
+
+/**
+ * Owner console: activation codes for the lifetime (own-machine) edition.
+ * Make a code for a customer; they type it into the app once, online. The code is shown only when it is made.
+ * "Move to a new computer" lets the same code be activated again after a computer was lost or replaced.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import PageHeader from '../../../../components/PageHeader';
+import EmptyState from '../../../../components/EmptyState';
+import { Tag } from '../../../../components/PlatformUi';
+import { api } from '../../../../lib/api';
+import { formatWhen } from '../../../../lib/format';
+
+type Row = {
+  id: string;
+  code_hint: string;
+  company: string;
+  slug: string;
+  admin_email: string;
+  industry: string;
+  status: 'issued' | 'activated' | 'cancelled';
+  machine?: string | null;
+  created_at?: string | null;
+  activated_at?: string | null;
+};
+
+const TONE: Record<Row['status'], 'ok' | 'info' | 'warn' | 'bad' | 'none'> = { issued: 'info', activated: 'ok', cancelled: 'none' };
+const WORDS: Record<Row['status'], string> = { issued: 'Not used yet', activated: 'In use', cancelled: 'Cancelled' };
+const EMPTY = { company: '', slug: '', admin_email: '', industry: 'retail' };
+
+export default function PlatformLicencesPage() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [ready, setReady] = useState(true);
+  const [form, setForm] = useState(EMPTY);
+  const [newCode, setNewCode] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api('/platform/licence-codes');
+      setRows(Array.isArray(r?.data?.items) ? r.data.items : []);
+      setReady(r?.data?.signing_ready !== false);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load activation codes');
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function create() {
+    setError('');
+    setMessage('');
+    setNewCode('');
+    setBusy('create');
+    try {
+      const r = await api('/platform/licence-codes', {
+        method: 'POST',
+        body: JSON.stringify({
+          company: form.company.trim(),
+          slug: form.slug.trim().toLowerCase(),
+          admin_email: form.admin_email.trim(),
+          industry: form.industry.trim().toLowerCase() || 'retail',
+        }),
+      });
+      setNewCode(r?.data?.code || '');
+      setForm(EMPTY);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not make the code');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function act(row: Row, what: 'cancel' | 'reset-machine') {
+    if (what === 'reset-machine' && !window.confirm(`Let ${row.company} activate on a new computer? Only do this when the old computer is lost or replaced. The old computer's licence cannot be taken back.`)) return;
+    setBusy(row.id);
+    setError('');
+    setMessage('');
+    try {
+      const r = await api(`/platform/licence-codes/${encodeURIComponent(row.id)}/${what}`, { method: 'POST' });
+      setMessage(r?.message || 'Saved');
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not save');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const canCreate = form.company.trim().length >= 2 && form.slug.trim().length >= 2 && form.admin_email.includes('@');
+
+  return (
+    <div className="plat">
+      <PageHeader
+        className="plat-hero"
+        kicker="Software owner"
+        kickerClassName="plat-kicker"
+        title="Lifetime activation codes"
+        icon="check"
+        subtitle="Make a code for a customer of the own-machine edition. They type it into the app once, online. After that it works without any server."
+        subtitleClassName="plat-sub"
+      />
+      {error ? <p className="erp-banner err" role="alert">{error}</p> : null}
+      {message ? <p className="erp-banner ok" role="status">{message}</p> : null}
+      {!ready ? <p className="erp-banner err" role="alert">Online activation is not set up on this server yet: the licence signing key is missing. Customers cannot activate until it is added.</p> : null}
+      {newCode ? (
+        <p className="erp-banner ok" role="status">
+          Activation code: <strong aria-label="New activation code">{newCode}</strong>. Copy it now. It is not shown again.{' '}
+          <button type="button" onClick={() => void navigator.clipboard?.writeText(newCode)}>Copy</button>
+        </p>
+      ) : null}
+      <div className="plat-panel">
+        <div className="plat-panel-head"><h2>New code</h2></div>
+        <div className="plat-stack">
+          <input aria-label="Licence company name" placeholder="Company name" value={form.company} maxLength={200} onChange={(e) => setForm({ ...form, company: e.target.value })} />
+          <input aria-label="Licence company code" placeholder="Company code (sign-in), e.g. acme-shop" value={form.slug} maxLength={80} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+          <input aria-label="Licence administrator email" placeholder="Administrator email" value={form.admin_email} maxLength={200} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} />
+          <input aria-label="Licence industry" placeholder="Industry (retail)" value={form.industry} maxLength={30} onChange={(e) => setForm({ ...form, industry: e.target.value })} />
+          <div>
+            <button type="button" className="btn-ok" disabled={!canCreate || busy === 'create'} onClick={create}>Make activation code</button>
+          </div>
+        </div>
+      </div>
+      <div className="plat-panel">
+        <div className="plat-panel-head"><h2>Codes</h2></div>
+        {rows.length === 0 ? (
+          <EmptyState title="No codes yet" />
+        ) : (
+          <div className="plat-table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Company</th>
+                  <th scope="col">Code ends</th>
+                  <th scope="col">Administrator</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Computer</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="plat-co">{row.company}<div className="muted">{row.slug}</div></td>
+                    <td>…{row.code_hint}</td>
+                    <td>{row.admin_email}</td>
+                    <td>
+                      <Tag tone={TONE[row.status]}>{WORDS[row.status]}</Tag>
+                      {row.activated_at ? <div className="muted">{formatWhen(row.activated_at)}</div> : null}
+                    </td>
+                    <td>{row.machine || <span className="muted">—</span>}</td>
+                    <td>
+                      {row.status === 'issued' ? (
+                        <button type="button" className="btn-danger" disabled={busy === row.id} onClick={() => act(row, 'cancel')}>Cancel code</button>
+                      ) : row.status === 'activated' ? (
+                        <button type="button" disabled={busy === row.id} onClick={() => act(row, 'reset-machine')}>Move to a new computer</button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
