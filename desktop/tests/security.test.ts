@@ -122,3 +122,20 @@ test('egress: only secure public sites and the ERP origin; nothing on this compu
   assert.equal(isRequestAllowed('https://erp.example.com/api', ['https://erp.example.com']), true);
   assert.equal(isRequestAllowed('https://192.168.1.50/app', ['https://192.168.1.50']), true, 'an on-premises ERP address is the ERP origin');
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { logLine } from '../electron/services/log';
+
+test('log file: lines are written, single-lined, redacted, and the file rotates when it grows too large', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-log-'));
+  logLine(dir, 'warn', 'first\nsecond Bearer abcdefgh12345678');
+  const text = fs.readFileSync(path.join(dir, 'desktop.log'), 'utf8');
+  assert.match(text, /WARN first second Bearer \[token\]\n$/);
+  fs.writeFileSync(path.join(dir, 'desktop.log'), 'x'.repeat(600 * 1024));
+  logLine(dir, 'info', 'after rotation');
+  assert.equal(fs.existsSync(path.join(dir, 'desktop.old.log')), true);
+  assert.match(fs.readFileSync(path.join(dir, 'desktop.log'), 'utf8'), /after rotation/);
+  logLine(path.join(dir, 'desktop.log', 'not-a-folder'), 'info', 'must not throw'); // logging never stops the app
+});

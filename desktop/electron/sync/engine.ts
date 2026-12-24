@@ -114,7 +114,12 @@ export class SyncEngine {
 
   status(): SyncStatus {
     const store = this.deps.store();
-    const counts = store ? store.counts() : {};
+    let counts: Record<string, number> = {};
+    try {
+      counts = store ? store.counts() : {};
+    } catch {
+      /* a closing database must not break a status read */
+    }
     return {
       state: this.auth ? this.state : this.state === 'running' ? 'running' : 'signin_required',
       pending: (counts.pending ?? 0) + (counts.syncing ?? 0),
@@ -131,14 +136,14 @@ export class SyncEngine {
     if (this.kickTimer) return;
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null;
-      void this.runOnce();
+      this.runQuietly();
     }, delayMs);
     this.kickTimer.unref?.();
   }
 
   start(intervalMs = 30000): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.runOnce(), intervalMs);
+    this.timer = setInterval(() => this.runQuietly(), intervalMs);
     this.timer.unref?.();
   }
 
@@ -147,6 +152,15 @@ export class SyncEngine {
     if (this.kickTimer) clearTimeout(this.kickTimer);
     this.timer = null;
     this.kickTimer = null;
+  }
+
+  /** A timer-driven run must never become an unhandled rejection in the main process (for example if the database closed). */
+  private runQuietly(): void {
+    this.runOnce().catch((err: unknown) => {
+      this.state = 'error';
+      this.lastError = 'The local database could not be read';
+      this.log('error', `sync run failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+    });
   }
 
   /** Only one run at a time; a second call joins the one in flight. */

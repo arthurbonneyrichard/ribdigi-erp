@@ -365,3 +365,30 @@ test('agent: a rejected token unpairs the till so it can be paired again', async
   svc.unpair();
   assert.equal(svc.status().agent.state, 'not_paired');
 });
+
+test('agent loop: start() polls on its own and prints a job; a second start is ignored; stop() ends it; a server error backs off but the loop survives', async () => {
+  let polls = 0;
+  let fail = false;
+  const { svc, sent } = pairedService((url) => {
+    if (url.includes('/printers/agent/jobs?')) {
+      polls += 1;
+      if (fail) return { status: 500 };
+      return { status: 200, body: { data: polls === 1 ? [{ id: 'job-loop', target: 'tcp:192.168.1.130', escpos_base64: Buffer.from('x').toString('base64') }] : [] } };
+    }
+    return { status: 200 };
+  });
+  await svc.pair('PAIR-1234', 'Till');
+  svc.start();
+  svc.start();
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(sent.length, 1);
+  assert.equal(svc.status().agent.printed, 1);
+  fail = true;
+  await new Promise((r) => setTimeout(r, 1700));
+  assert.equal(svc.status().agent.state, 'error');
+  fail = false;
+  svc.stop();
+  const seen = polls;
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(polls, seen, 'no polling after stop');
+});

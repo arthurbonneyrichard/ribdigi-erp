@@ -13,7 +13,8 @@
     "e2e": "node tests/e2e-login.cjs && node tests/e2e-pos.cjs && node tests/e2e-store.cjs && node tests/e2e-offline.cjs && node tests/e2e-sync.cjs && node tests/e2e-hardware.cjs && node tests/e2e-hardening.cjs && node tests/e2e-egress.cjs",
     "smoke": "node tests/smoke.cjs",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder --win nsis"
+    "dist": "npm run build && electron-builder --win nsis",
+    "verify": "npm test && npm run e2e"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -260,3 +260,52 @@ test('credentials from the page are shape-checked before the engine uses them', 
   assert.equal(parseSyncAuth(null), null);
   assert.equal(parseSyncAuth({ ...good, tillLocked: 'yes' })?.tillLocked, false);
 });
+
+test('a sale without a grant sends none; a resolution event is passed through; signing out makes sync wait for a sign-in', async () => {
+  const { store, server, engine } = setup(() => OK());
+  store.putSale(sale('req-0002-bbbb', { grant_id: null, resolution_event_id: 'evt-9' }));
+  engine.setAuth(AUTH);
+  await engine.runOnce();
+  const body = server.calls[0].body;
+  assert.equal('offline_grant_id' in body, false);
+  assert.equal(body.resolution_event_id, 'evt-9');
+  engine.setAuth(null);
+  assert.equal(engine.status().state, 'signin_required');
+  const idle = await engine.runOnce();
+  assert.equal(idle.sent, 0);
+  store.close();
+});
+
+test('the periodic timer starts once, runs the engine, and stop() ends it', async () => {
+  const { store, server, engine } = setup(() => OK());
+  store.putSale(sale('req-0003-cccc'));
+  engine.setAuth(AUTH);
+  engine.start(40);
+  engine.start(40); // a second start is ignored
+  await new Promise((r) => setTimeout(r, 250));
+  engine.stop();
+  const n = server.calls.length;
+  assert.equal(n >= 1, true);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(server.calls.length, n, 'nothing runs after stop');
+  store.close();
+});
+
+test('a timer-driven run on a database that has closed is logged and does not become an unhandled rejection', async () => {
+  const dir = tmp();
+  const store = OfflineStore.open(dir, KEY).store;
+  const lines: string[] = [];
+  const engine = new SyncEngine({ store: () => store, baseUrl: 'http://x/api/v1', fetchFn: (async () => new Response('{}')) as unknown as typeof fetch, log: (_l, m) => void lines.push(m) });
+  store.putSale(sale('req-0004-dddd'));
+  store.close();
+  let unhandled = 0;
+  const onUnhandled = () => (unhandled += 1);
+  process.on('unhandledRejection', onUnhandled);
+  engine.setAuth(AUTH); // schedules a run, which will find the database closed
+  await new Promise((r) => setTimeout(r, 700));
+  process.off('unhandledRejection', onUnhandled);
+  assert.equal(unhandled, 0);
+  assert.equal(lines.some((m) => m.startsWith('sync run failed')), true);
+  assert.equal(engine.status().state === 'error' || engine.status().state === 'signin_required' || engine.status().state === 'idle', true);
+  engine.stop();
+});
