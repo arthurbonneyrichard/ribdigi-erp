@@ -111,6 +111,7 @@ export default function SupportDeskPage() {
   const [rows, setRows] = useState<Ticket[]>([]);
   const [ticketTotal, setTicketTotal] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
@@ -528,6 +529,8 @@ export default function SupportDeskPage() {
       ? [...allowedCategories, { code: draftCategory, label: detail.ticket.category_label || draftCategory }]
       : [];
 
+  const moreCount = [category, assignee, fromDate, toDate].filter((v) => v && v !== 'all').length;
+
   return (
     <div className="plat desk">
       <PageHeader
@@ -588,6 +591,8 @@ export default function SupportDeskPage() {
               {INDUSTRIES.map((code) => <option key={code} value={code}>{INDUSTRY_LABELS[code] || code}</option>)}
             </select>
           </label>
+          {moreOpen || moreCount > 0 ? (
+            <>
           <label><span>Category</span>
             <select aria-label="Desk category filter" value={category} onChange={(event) => setCategory(event.target.value)}>
               <option value="">All</option>
@@ -603,8 +608,19 @@ export default function SupportDeskPage() {
           </label>
           <label><span>From</span><input aria-label="Desk from date" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
           <label><span>To</span><input aria-label="Desk to date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
+            </>
+          ) : null}
           <div className="desk-filter-actions">
             <button className="btn btn-primary" type="submit">Apply filters</button>
+            <button
+              className="btn"
+              type="button"
+              aria-expanded={moreOpen || moreCount > 0}
+              aria-label="Show more ticket filters"
+              onClick={() => setMoreOpen((open) => !(open || moreCount > 0))}
+            >
+              {moreOpen || moreCount > 0 ? 'Fewer filters' : 'More filters'}
+            </button>
             <button className="btn" type="button" aria-label="Clear ticket filters" onClick={clearFilters}>Clear</button>
           </div>
         </form>
