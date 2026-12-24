@@ -69,6 +69,7 @@ export function Metric({
   href,
   tone,
   icon,
+  trend,
   children,
 }: {
   label: string;
@@ -78,6 +79,8 @@ export function Metric({
   tone?: 'bad';
   /** DeskIcon name shown in a small tile beside the label. */
   icon?: string;
+  /** Movement against last month: an arrow and words, never colour alone. */
+  trend?: { dir: 'up' | 'down' | 'flat'; text: string };
   children?: ReactNode;
 }) {
   const body = (
@@ -92,6 +95,11 @@ export function Metric({
       </span>
       {children || <strong className="plat-metric-value">{value}</strong>}
       {note ? <span className="plat-metric-note">{note}</span> : null}
+      {trend ? (
+        <span className={`plat-metric-trend is-${trend.dir}`}>
+          <span aria-hidden="true">{trend.dir === 'up' ? '↑' : trend.dir === 'down' ? '↓' : '→'}</span> {trend.text}
+        </span>
+      ) : null}
     </>
   );
   const className = `plat-metric${tone ? ` is-${tone}` : ''}${icon ? ' has-ico' : ''}`;
