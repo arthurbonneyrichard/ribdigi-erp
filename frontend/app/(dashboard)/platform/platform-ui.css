@@ -827,3 +827,8 @@ html[data-theme] .main .plat p.plat-warn-note{margin:0 0 10px;padding:8px 12px;b
 [data-theme="dark"] .plat .plat-metric-trend.is-up{color:var(--brand-light)}
 [data-theme="dark"] .plat .plat-metric-trend.is-down{color:#FBBF24}
 .plat .plat-metric-trend.is-flat{color:var(--p-muted)}
+
+/* Billing: filters sit inside the Companies panel */
+.plat .plat-toolbar-inline{margin:4px 0 14px;padding:0}
+.plat .plat-overdue{color:#B45309;font-weight:600}
+[data-theme="dark"] .plat .plat-overdue{color:#FBBF24}
