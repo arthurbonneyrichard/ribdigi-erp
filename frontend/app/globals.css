@@ -10154,3 +10154,11 @@ html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-brand,h
 html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-hint{color:#A7AFBB!important}
 @media (max-width:899px){html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-split .login-aside{background:transparent!important;border-right:0!important}}
 html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-foot:has(img[alt="Ribdigi House"]){display:none!important}
+
+/* Sign-in fills the whole window and shows no scroll bar (it still scrolls with touch, wheel or keys when the window is very short). */
+html:has(.login-stage),html:has(.login-stage) body{margin:0;overflow:hidden;background:var(--forest-deep,#001a0e)}
+.login-stage{
+  position:fixed;inset:0;width:100%;height:100%;max-height:none;
+  scrollbar-width:none;-ms-overflow-style:none;
+}
+.login-stage::-webkit-scrollbar{width:0;height:0;display:none}
