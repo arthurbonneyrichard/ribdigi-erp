@@ -2,13 +2,13 @@
    sits under .main .hinv so retail and restaurant screens (and the global .main button styles) stay out. */
 
 .main .hinv{
-  --hi-bg:#F2F7EC;--hi-panel:#FFFFFF;--hi-ink:#10211B;--hi-muted:#4D5D56;--hi-line:#D4E5C4;
+  --hi-bg:#F2F7EC;--hi-panel:#FFFFFF;--hi-ink:#10211B;--hi-muted:var(--muted);--hi-line:#D4E5C4;
   --hi-brand:#4AB012;--hi-deep:#006B2E;--hi-forest:#003D1F;--hi-tint:#E4F2D6;
   --hi-gold:#B8862B;--hi-gold-tint:#FBF1DC;--hi-bad:#8A2A12;--hi-bad-tint:#FCE7E2;
   --hi-shadow:0 1px 2px rgba(0,61,31,.06);
   display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:20px;background:var(--hi-bg);color:var(--hi-ink)
 }
-[data-theme="dark"] .main .hinv{--hi-bg:var(--ws-page,#0B0C0B);--hi-panel:var(--ws-card,#161816);--hi-ink:var(--ws-text,#E8F2E4);--hi-muted:var(--ws-muted,#C4C7C0);--hi-line:var(--ws-line,#30332E);--hi-tint:var(--ws-panel,#222421);--hi-gold-tint:#3A2C10;--hi-bad-tint:#4A2219}
+[data-theme="dark"] .main .hinv{--hi-bg:var(--ws-page,var(--d-bg));--hi-panel:var(--ws-card,var(--d-card));--hi-ink:var(--ws-text,#E8F2E4);--hi-muted:var(--ws-muted,var(--d-text-dim));--hi-line:var(--ws-line,var(--d-line));--hi-tint:var(--ws-panel,var(--d-raised));--hi-gold-tint:#3A2C10;--hi-bad-tint:#4A2219}
 .main .hinv button:not(.menu-btn){box-shadow:none;transform:none;text-transform:none;letter-spacing:normal;font-family:inherit;cursor:pointer;border:2px solid var(--hi-line);background:var(--hi-panel);color:var(--hi-ink);border-radius:12px;min-height:44px;padding:0 14px;font-weight:700;font-size:15px}
 .main .hinv button:not(.menu-btn):disabled{opacity:.5;cursor:not-allowed}
 .main .hinv button.hi-primary{background:var(--hi-deep);border-color:var(--hi-deep);color:#fff}

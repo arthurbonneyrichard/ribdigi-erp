@@ -2,13 +2,13 @@
    so retail and restaurant screens (and the global .main button styles) stay out. */
 
 .main .hshop{
-  --hs-bg:#F2F7EC;--hs-panel:#FFFFFF;--hs-ink:#10211B;--hs-muted:#4D5D56;--hs-line:#D4E5C4;
+  --hs-bg:#F2F7EC;--hs-panel:#FFFFFF;--hs-ink:#10211B;--hs-muted:var(--muted);--hs-line:#D4E5C4;
   --hs-brand:#4AB012;--hs-deep:#006B2E;--hs-forest:#003D1F;--hs-tint:#E4F2D6;
   --hs-gold:#B8862B;--hs-gold-tint:#FBF1DC;--hs-bad:#8A2A12;--hs-bad-tint:#FCE7E2;
   --hs-shadow:0 1px 2px rgba(0,61,31,.06);
   display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:20px;background:var(--hs-bg);color:var(--hs-ink)
 }
-[data-theme="dark"] .main .hshop{--hs-bg:var(--ws-page,#0B0C0B);--hs-panel:var(--ws-card,#161816);--hs-ink:var(--ws-text,#E8F2E4);--hs-muted:var(--ws-muted,#C4C7C0);--hs-line:var(--ws-line,#30332E);--hs-tint:var(--ws-panel,#222421);--hs-gold-tint:#3A2C10;--hs-bad-tint:#4A2219}
+[data-theme="dark"] .main .hshop{--hs-bg:var(--ws-page,var(--d-bg));--hs-panel:var(--ws-card,var(--d-card));--hs-ink:var(--ws-text,#E8F2E4);--hs-muted:var(--ws-muted,var(--d-text-dim));--hs-line:var(--ws-line,var(--d-line));--hs-tint:var(--ws-panel,var(--d-raised));--hs-gold-tint:#3A2C10;--hs-bad-tint:#4A2219}
 .main .hshop.hshop-loading{align-items:center;justify-content:center;min-height:300px;font-weight:700;color:var(--hs-muted)}
 .main .hshop button:not(.menu-btn){box-shadow:none;transform:none;text-transform:none;letter-spacing:normal;font-family:inherit;cursor:pointer;border:2px solid var(--hs-line);background:var(--hs-panel);color:var(--hs-ink);border-radius:12px;min-height:44px;padding:0 14px;font-weight:700;font-size:15px}
 .main .hshop button:not(.menu-btn):disabled{opacity:.5;cursor:not-allowed}

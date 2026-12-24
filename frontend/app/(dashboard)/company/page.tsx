@@ -756,7 +756,7 @@ export default function Page() {
         </div>
       )}
       {tenant.read_only || tenant.status === 'grace' ? (
-        <div className="card" style={{ borderLeft: '4px solid #b91c1c' }}>
+        <div className="card" style={{ borderLeft: '4px solid var(--danger)' }}>
           <p>
             <b>Read-only grace period.</b> Writes are blocked until you activate.
             {tenant.grace_ends_at
