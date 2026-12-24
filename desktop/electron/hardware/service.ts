@@ -19,10 +19,27 @@ export type HardwareConfig = {
   /** Sealed (operating system protected) agent token, or null when this till is not paired. */
   agentTokenSealed: string | null;
   printedRefs: string[];
+  /** Job outcomes not yet reported to the ERP. Kept on disk so a restart still reports them (never reprints). */
+  pendingReports: Record<string, { status: string; detail: string }>;
+  /** The job being printed right now. If the app is killed mid-print, the next start reports it as interrupted. */
+  inflight: string | null;
+  /** Ids of jobs this till already handled (printed, failed or interrupted). A job offered again is never printed again. */
+  handledJobs: string[];
 };
 
 export const KEPT_REFS = 500;
-const EMPTY: HardwareConfig = { receiptTarget: '', drawerTarget: '', label: 'Till', agentTokenSealed: null, printedRefs: [] };
+const EMPTY: HardwareConfig = { receiptTarget: '', drawerTarget: '', label: 'Till', agentTokenSealed: null, printedRefs: [], pendingReports: {}, inflight: null, handledJobs: [] };
+
+function cleanReports(value: unknown): HardwareConfig['pendingReports'] {
+  const out: HardwareConfig['pendingReports'] = {};
+  if (value && typeof value === 'object') {
+    for (const [id, o] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+      const r = o as { status?: unknown; detail?: unknown } | null;
+      if (r && (r.status === 'printed' || r.status === 'failed') && typeof r.detail === 'string') out[id] = { status: r.status, detail: r.detail.slice(0, 200) };
+    }
+  }
+  return out;
+}
 
 export class HardwareError extends Error {
   constructor(
@@ -70,6 +87,27 @@ export class HardwareService {
 
   constructor(private readonly deps: HardwareDeps) {
     this.cfg = this.load();
+    for (const [id, o] of Object.entries(this.cfg.pendingReports)) this.unreported.set(id, o);
+    if (this.cfg.inflight) {
+      // Killed between starting and finishing: we cannot know whether paper came out. Say so, never print it again.
+      this.markHandled(this.cfg.inflight);
+      this.unreported.set(this.cfg.inflight, { status: 'failed', detail: 'The app closed while printing. Check whether the receipt came out' });
+      this.cfg.inflight = null;
+      this.persistReports();
+    }
+  }
+
+  private markHandled(id: string): void {
+    this.cfg.handledJobs = [...this.cfg.handledJobs.filter((x) => x !== id), id].slice(-200);
+  }
+
+  private persistReports(): void {
+    this.cfg.pendingReports = Object.fromEntries(this.unreported);
+    try {
+      this.save();
+    } catch {
+      /* disk trouble must not stop printing; the reports stay in memory */
+    }
   }
 
   private file(): string {
@@ -85,6 +123,9 @@ export class HardwareService {
         label: typeof raw.label === 'string' && raw.label ? raw.label.slice(0, 60) : 'Till',
         agentTokenSealed: typeof raw.agentTokenSealed === 'string' ? raw.agentTokenSealed : null,
         printedRefs: Array.isArray(raw.printedRefs) ? raw.printedRefs.filter((x) => typeof x === 'string').slice(-KEPT_REFS) : [],
+        pendingReports: cleanReports(raw.pendingReports),
+        inflight: typeof raw.inflight === 'string' ? raw.inflight : null,
+        handledJobs: Array.isArray(raw.handledJobs) ? raw.handledJobs.filter((x) => typeof x === 'string').slice(-200) : [],
       };
     } catch {
       return { ...EMPTY };
@@ -196,8 +237,10 @@ export class HardwareService {
 
   unpair(): void {
     this.cfg.agentTokenSealed = null;
-    this.save();
     this.unreported.clear();
+    this.cfg.pendingReports = {};
+    this.cfg.inflight = null;
+    this.save();
   }
 
   private token(): string | null {
@@ -242,7 +285,10 @@ export class HardwareService {
     if (!outcome) return;
     const r = await this.api(`/printers/agent/jobs/${encodeURIComponent(jobId)}/complete`, { method: 'POST', body: outcome });
     // 403/404/409: the job can no longer be reported (finished elsewhere or cancelled). Do not keep trying.
-    if (r.status < 400 || [403, 404, 409].includes(r.status)) this.unreported.delete(jobId);
+    if (r.status < 400 || [403, 404, 409].includes(r.status)) {
+      this.unreported.delete(jobId);
+      this.persistReports();
+    }
     else throw new Error(`report answered ${r.status}`);
   }
 
@@ -254,8 +300,14 @@ export class HardwareService {
     if (r.status >= 400) throw new Error(`jobs answered ${r.status}`);
     const jobs = ((r.body as { data?: Job[] } | null)?.data ?? []).filter((j) => j && typeof j.id === 'string');
     for (const job of jobs) {
+      if (this.unreported.has(job.id) || this.cfg.handledJobs.includes(job.id)) continue; // already handled: never print twice
+      this.cfg.inflight = job.id;
+      this.save();
       const outcome = await this.printJob(job);
+      this.cfg.inflight = null;
+      this.markHandled(job.id);
       this.unreported.set(job.id, { status: outcome.status, detail: outcome.detail.slice(0, 200) });
+      this.persistReports();
       this.agent.lastJobAt = this.now().toISOString();
       if (outcome.status === 'printed') this.agent.printed += 1;
       else this.agent.failed += 1;

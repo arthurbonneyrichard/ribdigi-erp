@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { DRAWER_KICK, FEED_AND_CUT, receiptBytes, toCp437 } from '../electron/hardware/escpos';
 import { HardwareError, HardwareService } from '../electron/hardware/service';
-import { isPrivateAddress, parseTarget, PrintError, sendToPrinter, spoolWindowsRaw, windowsSpoolMessage } from '../electron/hardware/transport';
+import { isPrivateAddress, parseSerial, parseTarget, sendSerial, serialMessage, PrintError, sendToPrinter, spoolWindowsRaw, windowsSpoolMessage } from '../electron/hardware/transport';
 
 function tmp(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ribdigi-hw-'));
@@ -58,7 +58,7 @@ test('private address rule', () => {
 test('target parsing refuses everything but tcp and windows', () => {
   assert.deepEqual(parseTarget('tcp:192.168.1.130'), { kind: 'tcp', rest: '192.168.1.130' });
   assert.deepEqual(parseTarget('windows:Xprinter XP-80'), { kind: 'windows', rest: 'Xprinter XP-80' });
-  for (const bad of ['', 'tcp:', 'file:/dev/usb/lp0', 'serial:COM5', 'http://x', 'C:\\print.txt']) assert.throws(() => parseTarget(bad), PrintError, bad);
+  for (const bad of ['', 'tcp:', 'file:/dev/usb/lp0', 'serial:', 'serial:tty0', 'serial:COM5:123', 'serial:COM5;x', 'http://x', 'C:\\print.txt']) assert.throws(() => parseTarget(bad), PrintError, bad);
 });
 
 test('a network printer receives exactly the bytes sent', async () => {
@@ -172,7 +172,7 @@ test('the drawer kick uses fixed bytes, the drawer target first, and a runaway p
 test('settings refuse unsupported targets and persist', () => {
   const { svc, dir } = service();
   assert.throws(() => svc.setPrinters({ receiptTarget: 'file:/dev/usb/lp0', drawerTarget: '' }), PrintError);
-  assert.throws(() => svc.setPrinters({ receiptTarget: 'serial:COM5', drawerTarget: '' }), PrintError);
+  assert.throws(() => svc.setPrinters({ receiptTarget: 'serial:tty0', drawerTarget: '' }), PrintError);
   svc.setPrinters({ receiptTarget: 'windows:Xprinter XP-80', drawerTarget: '', label: 'Till 2' });
   const reopened = new HardwareService({ dir, seal: (p) => p, unseal: (s) => s, baseUrl: 'http://x' });
   assert.deepEqual(reopened.getSettings(), { receiptTarget: 'windows:Xprinter XP-80', drawerTarget: '', label: 'Till 2', paired: false });
@@ -279,6 +279,83 @@ test('agent: if the report can not be sent the job is kept and reported later, n
   await svc.pollOnce();
   assert.equal(sent.length, 1, 'not printed a second time');
   assert.equal(reports.length, 1);
+});
+
+test('agent: a report not yet sent survives a restart and is sent without printing again', async () => {
+  let up = false;
+  let polls = 0;
+  const reports: Array<{ status: string }> = [];
+  const handler = (url: string, init: RequestInit) => {
+    if (url.includes('/printers/agent/jobs?')) return { status: 200, body: { data: polls++ === 0 ? [{ id: 'job-9', target: 'tcp:192.168.1.130', escpos_base64: Buffer.from('x').toString('base64') }] : [{ id: 'job-9', target: 'tcp:192.168.1.130', escpos_base64: Buffer.from('x').toString('base64') }] } };
+    if (url.includes('/complete')) {
+      if (!up) return { status: 503 };
+      reports.push(JSON.parse(init.body as string));
+      return { status: 200 };
+    }
+    return { status: 404 };
+  };
+  const first = pairedService(handler);
+  await first.svc.pair('PAIR-1234', 'Till');
+  await assert.rejects(first.svc.pollOnce());
+  assert.equal(first.sent.length, 1);
+  // the app is killed here; a new instance starts from the same folder
+  up = true;
+  const erp = fakeErp(handler);
+  const sent2: Buffer[] = [];
+  const second = new HardwareService({ dir: first.dir, seal: (p) => 'SEALED:' + Buffer.from(p).reverse().toString('base64'), unseal: (v) => Buffer.from(v.replace('SEALED:', ''), 'base64').reverse().toString(), baseUrl: 'http://x', fetchFn: erp.fetchFn, send: async (_t, d) => void sent2.push(d) });
+  await second.pollOnce();
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].status, 'printed');
+  assert.equal(sent2.length, 0, 'not printed again after the restart, even though the server offered it again');
+});
+
+test('agent: killed while a job was printing, the next start reports it as interrupted and does not print it again', async () => {
+  const erp = fakeErp((url, init) => {
+    if (url.includes('/printers/agent/jobs?')) return { status: 200, body: { data: [{ id: 'job-7', target: 'tcp:192.168.1.130', escpos_base64: Buffer.from('x').toString('base64') }] } };
+    if (url.includes('/complete')) return { status: 200, body: { echo: JSON.parse(init.body as string) } };
+    return { status: 404 };
+  });
+  const { svc, dir } = service({ fetchFn: erp.fetchFn });
+  svc.setPrinters({ receiptTarget: 'tcp:192.168.1.130', drawerTarget: '' });
+  const file = path.join(dir, 'hardware.json');
+  // simulate the state on disk at the moment of a kill: paired, and job-7 marked as printing
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cfg.agentTokenSealed = 'SEALED:' + Buffer.from('rdp_TOKEN_0123456789').reverse().toString('base64');
+  cfg.inflight = 'job-7';
+  fs.writeFileSync(file, JSON.stringify(cfg));
+  const sent: Buffer[] = [];
+  const reopened = new HardwareService({ dir, seal: (p) => p, unseal: (v) => Buffer.from(v.replace('SEALED:', ''), 'base64').reverse().toString(), baseUrl: 'http://x', fetchFn: erp.fetchFn, send: async (_t, d) => void sent.push(d) });
+  await reopened.pollOnce();
+  const complete = erp.calls.find((c) => c.url.includes('/complete'));
+  assert.ok(complete);
+  const body = JSON.parse(complete.init.body as string);
+  assert.equal(body.status, 'failed');
+  assert.match(body.detail, /closed while printing/);
+  assert.equal(sent.length, 0);
+});
+
+test('serial targets: COM port and baud are checked; anything else is refused', () => {
+  assert.deepEqual(parseSerial('com3'), { port: 'COM3', baud: 9600 });
+  assert.deepEqual(parseSerial('COM12:19200'), { port: 'COM12', baud: 19200 });
+  for (const bad of ['', 'tty0', 'COM', 'COM3:123', 'COM3:abc', 'COM3 ; calc', 'COM1234', '/dev/ttyUSB0']) assert.throws(() => parseSerial(bad), PrintError, bad);
+  assert.deepEqual(parseTarget('serial:COM4'), { kind: 'serial', rest: 'COM4' });
+  assert.match(serialMessage(3), /does not exist/);
+});
+
+test('serial targets reach the serial sender with the parsed port and baud; non-Windows is refused', async () => {
+  const seen: Array<[string, number, number]> = [];
+  await sendToPrinter('serial:COM7:19200', Buffer.from('abc'), { platform: 'win32', serial: async (p, b, d) => void seen.push([p, b, d.length]) });
+  assert.deepEqual(seen, [['COM7', 19200, 3]]);
+  await assert.rejects(sendToPrinter('serial:COM7', Buffer.from('abc'), { platform: 'linux' }), /Windows/);
+});
+
+test('real serial path: a COM port that does not exist is reported, nothing is opened', { skip: process.platform !== 'win32' }, async () => {
+  await assert.rejects(sendSerial('COM250', 9600, Buffer.from('x')), /does not exist/);
+});
+
+test('windows queue messages for a printer error and a stuck job', () => {
+  assert.match(windowsSpoolMessage(8), /error/);
+  assert.match(windowsSpoolMessage(9), /stayed in the print queue/);
 });
 
 test('agent: a rejected token unpairs the till so it can be paired again', async () => {

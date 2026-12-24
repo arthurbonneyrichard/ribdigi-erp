@@ -1,10 +1,12 @@
 /**
  * Sends ready-made ESC/POS bytes to a printer, with no print dialog.
  *   tcp:HOST[:PORT]       LAN or Wi-Fi printer on a private address (port 9100)
- *   windows:PRINTER NAME  any printer installed in Windows (USB, LAN, Bluetooth), sent RAW through the print queue
+ *   windows:PRINTER NAME  any printer installed in Windows (USB, LAN, Bluetooth), sent RAW through the print queue;
+ *                         the job is then watched in the queue and a spooler error or a stuck job is reported as a failure
+ *   serial:COMn[:BAUD]    a serial or Bluetooth-serial printer on a COM port (default 9600 baud)
  * A function returns only when the bytes were accepted, otherwise it throws PrintError. "Accepted" is not proof that
- * paper came out: a printer that takes the bytes and then jams cannot be detected from here.
- * Serial and file targets of the old Python agent are not supported in the desktop app.
+ * paper came out: a printer that takes the bytes and then jams cannot always be detected from here.
+ * File targets of the old Python agent are not supported in the desktop app.
  */
 import dns from 'node:dns/promises';
 import net from 'node:net';
@@ -13,23 +15,37 @@ import { spawn } from 'node:child_process';
 export class PrintError extends Error {}
 
 export const TCP_TIMEOUT_MS = 4000;
-export const SPOOL_TIMEOUT_MS = 15000;
+export const SPOOL_TIMEOUT_MS = 40000;
+export const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
 export type Spooler = (printerName: string, data: Buffer) => Promise<void>;
+export type SerialSender = (port: string, baud: number, data: Buffer) => Promise<void>;
 
 export type TransportDeps = {
   lookup?: (host: string) => Promise<string>;
   spool?: Spooler;
+  serial?: SerialSender;
   platform?: NodeJS.Platform;
 };
 
-export function parseTarget(target: string): { kind: 'tcp' | 'windows'; rest: string } {
+export function parseTarget(target: string): { kind: 'tcp' | 'windows' | 'serial'; rest: string } {
   const at = (target || '').indexOf(':');
   const kind = at > 0 ? target.slice(0, at).toLowerCase() : '';
   const rest = at > 0 ? target.slice(at + 1).trim() : '';
   if (!rest) throw new PrintError('No printer is set up for this till');
   if (kind === 'tcp' || kind === 'windows') return { kind, rest };
+  if (kind === 'serial') {
+    parseSerial(rest);
+    return { kind, rest };
+  }
   throw new PrintError('This printer setting is not allowed');
+}
+
+export function parseSerial(rest: string): { port: string; baud: number } {
+  const m = /^(COM\d{1,3})(?::(\d{4,6}))?$/i.exec(rest.trim());
+  const baud = m && m[2] ? Number(m[2]) : 9600;
+  if (!m || !BAUD_RATES.includes(baud)) throw new PrintError('A serial printer must be written like serial:COM3 or serial:COM3:19200');
+  return { port: m[1].toUpperCase(), baud };
 }
 
 export function isPrivateAddress(ip: string): boolean {
@@ -55,7 +71,11 @@ export async function sendToPrinter(target: string, data: Buffer, deps: Transpor
   if (!data.length) throw new PrintError('There is nothing to print');
   const { kind, rest } = parseTarget(target);
   if (kind === 'tcp') return sendTcp(rest, data, deps.lookup ?? defaultLookup);
-  if ((deps.platform ?? process.platform) !== 'win32') throw new PrintError('Windows printer names work only on a Windows till');
+  if ((deps.platform ?? process.platform) !== 'win32') throw new PrintError('Windows printer names and COM ports work only on a Windows till');
+  if (kind === 'serial') {
+    const { port, baud } = parseSerial(rest);
+    return (deps.serial ?? sendSerial)(port, baud, data);
+  }
   return (deps.spool ?? spoolWindowsRaw)(rest, data);
 }
 
@@ -143,16 +163,17 @@ public class RawPrint {
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)] public class DOCINFOA { [MarshalAs(UnmanagedType.LPStr)] public string pDocName; [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile; [MarshalAs(UnmanagedType.LPStr)] public string pDataType; }
   [DllImport("winspool.Drv", EntryPoint="OpenPrinterA", SetLastError=true, CharSet=CharSet.Ansi)] public static extern bool OpenPrinter(string n, out IntPtr h, IntPtr d);
   [DllImport("winspool.Drv", SetLastError=true)] public static extern bool ClosePrinter(IntPtr h);
-  [DllImport("winspool.Drv", EntryPoint="StartDocPrinterA", SetLastError=true, CharSet=CharSet.Ansi)] public static extern bool StartDocPrinter(IntPtr h, int l, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+  [DllImport("winspool.Drv", EntryPoint="StartDocPrinterA", SetLastError=true, CharSet=CharSet.Ansi)] public static extern int StartDocPrinter(IntPtr h, int l, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
   [DllImport("winspool.Drv", SetLastError=true)] public static extern bool EndDocPrinter(IntPtr h);
   [DllImport("winspool.Drv", SetLastError=true)] public static extern bool StartPagePrinter(IntPtr h);
   [DllImport("winspool.Drv", SetLastError=true)] public static extern bool EndPagePrinter(IntPtr h);
   [DllImport("winspool.Drv", SetLastError=true)] public static extern bool WritePrinter(IntPtr h, IntPtr b, int c, out int w);
+  public static int JobId = 0;
   public static int Send(string printer, byte[] data) {
     IntPtr h; if (!OpenPrinter(printer, out h, IntPtr.Zero)) return 5;
     try {
       DOCINFOA di = new DOCINFOA(); di.pDocName = "RIBDIGI receipt"; di.pDataType = "RAW";
-      if (!StartDocPrinter(h, 1, di)) return 6;
+      JobId = StartDocPrinter(h, 1, di); if (JobId <= 0) return 6;
       try {
         if (!StartPagePrinter(h)) return 6;
         IntPtr p = Marshal.AllocCoTaskMem(data.Length);
@@ -165,7 +186,24 @@ public class RawPrint {
   }
 }
 "@
-exit ([RawPrint]::Send($name, $bytes))
+$code = [RawPrint]::Send($name, $bytes)
+if ($code -ne 0) { exit $code }
+# Watch the job in the print queue. It leaves the queue when the printer has taken it; a queue error is a failure.
+$id = [RawPrint]::JobId
+if (-not (Get-Command Get-PrintJob -ErrorAction SilentlyContinue)) { exit 0 }
+$deadline = (Get-Date).AddSeconds(25)
+while ((Get-Date) -lt $deadline) {
+  $job = Get-PrintJob -PrinterName $name -ID $id -ErrorAction SilentlyContinue
+  if (-not $job) { exit 0 }
+  $st = [string]$job.JobStatus
+  if ($st -match 'Error|PaperOut|Offline|UserIntervention|Blocked') {
+    Remove-PrintJob -PrinterName $name -ID $id -ErrorAction SilentlyContinue
+    exit 8
+  }
+  Start-Sleep -Milliseconds 400
+}
+Remove-PrintJob -PrinterName $name -ID $id -ErrorAction SilentlyContinue
+exit 9
 `;
 
 const SPOOL_ERRORS: Record<number, string> = {
@@ -174,6 +212,8 @@ const SPOOL_ERRORS: Record<number, string> = {
   5: 'Windows could not open the printer',
   6: 'Windows would not start the print job',
   7: 'Windows did not accept all of the receipt',
+  8: 'The printer reported an error (paper, cover or connection). The receipt was removed from the queue',
+  9: 'The receipt stayed in the print queue and was removed. Check that the printer is on and has paper',
 };
 
 export function windowsSpoolMessage(code: number | null): string {
@@ -208,6 +248,58 @@ export const spoolWindowsRaw: Spooler = (printerName, data) =>
       clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new PrintError(windowsSpoolMessage(code)));
+    });
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(data.toString('base64'));
+  });
+
+// ---------------------------------------------------------------- serial / Bluetooth COM port
+
+const SERIAL_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+$port = $env:RIBDIGI_COM_PORT
+$baud = [int]$env:RIBDIGI_COM_BAUD
+$bytes = [Convert]::FromBase64String(([Console]::In.ReadToEnd()).Trim())
+if ([System.IO.Ports.SerialPort]::GetPortNames() -notcontains $port) { exit 3 }
+$sp = New-Object System.IO.Ports.SerialPort $port, $baud, 'None', 8, 'One'
+$sp.WriteTimeout = 8000
+try {
+  try { $sp.Open() } catch { exit 5 }
+  try { $sp.Write($bytes, 0, $bytes.Length); $sp.BaseStream.Flush() } catch { exit 7 }
+} finally { if ($sp.IsOpen) { $sp.Close() } }
+exit 0
+`;
+
+const SERIAL_ERRORS: Record<number, string> = {
+  3: 'That COM port does not exist on this computer',
+  5: 'The COM port could not be opened (in use by another program, or the printer is off)',
+  7: 'The printer did not take the receipt from the COM port',
+};
+
+export function serialMessage(code: number | null): string {
+  return (code !== null && SERIAL_ERRORS[code]) || 'The COM port could not be used';
+}
+
+export const sendSerial: SerialSender = (port, baud, data) =>
+  new Promise((resolve, reject) => {
+    const encoded = Buffer.from(SERIAL_SCRIPT, 'utf16le').toString('base64');
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      env: { ...process.env, RIBDIGI_COM_PORT: port, RIBDIGI_COM_BAUD: String(baud) },
+      windowsHide: true,
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new PrintError('The COM port did not answer in time. Check the printer'));
+    }, 20000);
+    child.once('error', () => {
+      clearTimeout(timer);
+      reject(new PrintError('Serial printing is not available on this computer'));
+    });
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new PrintError(serialMessage(code)));
     });
     child.stdin.on('error', () => undefined);
     child.stdin.end(data.toString('base64'));
