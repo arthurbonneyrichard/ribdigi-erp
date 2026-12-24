@@ -11,6 +11,7 @@ import EmptyState from '../../../../components/EmptyState';
 import { Tag } from '../../../../components/PlatformUi';
 import { api } from '../../../../lib/api';
 import { formatWhen } from '../../../../lib/format';
+import Installers from './Installers';
 
 type Row = {
   id: string;
@@ -101,7 +102,7 @@ export default function PlatformLicencesPage() {
         className="plat-hero"
         kicker="Software owner"
         kickerClassName="plat-kicker"
-        title="Lifetime activation codes"
+        title="Lifetime licences and installers"
         icon="check"
         subtitle="Make a code for a customer of the own-machine edition. They type it into the app once, online. After that it works without any server."
         subtitleClassName="plat-sub"
@@ -171,6 +172,7 @@ export default function PlatformLicencesPage() {
           </div>
         )}
       </div>
+      <Installers />
     </div>
   );
 }

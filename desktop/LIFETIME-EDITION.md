@@ -41,3 +41,6 @@ Data lives in `%APPDATA%\Ribdigi ERP Lifetime\local-data`.
 - The licence is checked offline with a signed file. It stops casual copying and ties a licence to a company and (optionally) a computer. It cannot stop a determined person who edits the program on their own PC.
 - Back up the customer's `local-data` folder: it holds their only copy of the books. Uninstalling does not delete it.
 - Installer is unsigned until a code-signing certificate is supplied.
+
+## Installer downloads (owner console)
+Owner console -> **Lifetime licences and installers** -> **Installers**: upload the newest `.exe` of each product (Lifetime, Desktop cloud) and download it from there. A new upload replaces the old file, so only the latest is kept. Files are in the server's `MEDIA_DIR/platform-software` (not covered by company backups: keep your own copy). Large uploads also need the web proxy in front of the server to allow a body of about 200 MB or more.
