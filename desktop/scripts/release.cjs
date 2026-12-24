@@ -11,7 +11,7 @@
  *   SKIP_STAGE=1        reuse resources/web when it was staged for the same API address
  *   SKIP_TESTS=1        skip the unit tests (not for a real release)
  *
- * A build that uses a placeholder address is named "...-PLACEHOLDER-NOT-FOR-CUSTOMERS" and is never described as ready.
+* A build that uses a placeholder API address is named "...-PLACEHOLDER-NOT-FOR-CUSTOMERS" and is never described as ready.
  * Nothing is uploaded or deployed by this script.
  */
 const fs = require('fs');
@@ -38,7 +38,8 @@ const isPlaceholderUrl = (u) => {
 };
 const placeholderApi = isPlaceholderUrl(apiUrl);
 const placeholderUpdates = isPlaceholderUrl(updateUrl);
-const placeholder = placeholderApi || placeholderUpdates;
+// Only the API address decides whether a build is a placeholder. A placeholder update address just leaves updates off.
+const placeholder = placeholderApi;
 
 function run(cmd, env = {}) {
   console.log(`\n> ${cmd}`);
@@ -55,6 +56,7 @@ console.log(`  API address:    ${apiUrl}${placeholderApi ? '   <-- PLACEHOLDER' 
 console.log(`  Update address: ${updateUrl}${placeholderUpdates ? '   <-- PLACEHOLDER' : ''}`);
 console.log(`  Code signing:   ${signed ? 'certificate supplied (CSC_LINK)' : 'NONE. The installer will be UNSIGNED.'}`);
 if (placeholder) console.log('  This is a PLACEHOLDER build. It is for checking the installer only, not for customers.');
+if (placeholderUpdates) console.log('  Updates will be OFF in this build (no real update address).');
 
 if (!/^https:\/\/[^/]+\/.+/.test(apiUrl)) {
   console.error('release: DESKTOP_API_URL must be an https address with a path, e.g. https://erp.yourcompany.com/api/v1');
@@ -117,7 +119,8 @@ const manifest = {
   readyForCustomers: !placeholder && signed,
   notes: [
     signed ? 'Signed with the supplied certificate.' : 'UNSIGNED. Windows SmartScreen will warn on first run. Do not describe this installer as signed.',
-    placeholder ? 'Placeholder addresses. Not for customers.' : 'Real addresses.',
+    placeholder ? 'Placeholder API address. Not for customers.' : 'Real API address.',
+    placeholderUpdates ? 'No update address: automatic updates are OFF.' : 'Update address set.',
     'Not uploaded anywhere by this script.',
   ],
 };
