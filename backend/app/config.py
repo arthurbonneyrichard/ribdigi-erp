@@ -174,6 +174,12 @@ class Settings(BaseSettings):
     SECURITY_ALERT_MIN_SEVERITY: str = "medium"  # low|medium|high|critical
     SECURITY_ALERT_COOLDOWN_MINUTES: int = 15  # same threat + source is sent once per window
     SECURITY_ALERT_MAX_ATTEMPTS: int = 6
+    # Detection and automatic IP blocking (app/security_defense.py)
+    SECURITY_DEFENSE_ENABLED: bool = True
+    SECURITY_BLOCK_THRESHOLD: int = 3  # attack-pattern requests from one IP inside the window
+    SECURITY_BLOCK_WINDOW_MINUTES: int = 10
+    SECURITY_BLOCK_HOURS: str = "1,24,72"  # ladder by earlier blocks; never permanent by itself
+    SECURITY_IP_ALLOWLIST: str = ""  # comma-separated IPs/CIDRs that are never blocked
     PAYSTACK_SECRET_KEY: str = ""
     FLUTTERWAVE_SECRET_KEY: str = ""
     FLUTTERWAVE_WEBHOOK_HASH: str = ""

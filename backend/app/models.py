@@ -8193,3 +8193,20 @@ class SecurityAlert(Base):
     sent_channels: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class IpBlock(Base):
+    """An IP address refused at the front door. Automatic blocks always expire."""
+
+    __tablename__ = "ip_blocks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    ip_address: Mapped[str] = mapped_column(String(64), index=True)
+    reason: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10), default="auto")  # auto|manual
+    status: Mapped[str] = mapped_column(String(10), default="active", index=True)  # active|lifted
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # None = until lifted
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    lifted_by: Mapped[str | None] = mapped_column(String(36), nullable=True)

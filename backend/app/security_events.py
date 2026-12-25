@@ -92,6 +92,14 @@ async def _latest_hash(db: AsyncSession) -> str:
     return value or GENESIS
 
 
+def client_ip(request: Any) -> str | None:
+    if request is None:
+        return None
+    from app.auth_guard import client_ip_from_request
+
+    return client_ip_from_request(request)
+
+
 def _request_bits(request: Any) -> dict[str, Any]:
     if request is None:
         return {}

@@ -21,6 +21,14 @@ Scope so far: a first read of the backend security code and the build of the eve
 - Implemented but awaiting configuration: email delivery needs the platform SMTP settings; the worker job `deliver_security_alerts` needs the Celery worker and beat restarted. Severity floor and cooldown are `SECURITY_ALERT_*` settings.
 - Not implemented: WhatsApp and SMS channels, the Security Operations Centre screens, IP blocking, detection rules, honeypots, forced MFA, infrastructure hardening.
 
+## Phase 2 and 3 status (detection and automatic blocking)
+- Fully implemented and tested (26 tests): a front-door check (`SecurityDefenseMiddleware`) that refuses strong SQL-injection, script-injection, path-traversal and shell-command patterns in the URL and query string with a plain 403, records each one, and alerts on high severity. Harmless text such as "select", "O'Brien", "drop shipping" or "union jack" is tested as NOT an attack.
+- Automatic IP blocking: 3 attack requests from one address in 10 minutes blocks it for 1 hour, then 24 hours, then 72 hours on repeat. Automatic blocks always expire. Loopback and the `SECURITY_IP_ALLOWLIST` are never blocked. A block lasting until lifted can only be made by the owner.
+- Owner controls: list, add and lift blocks (`/platform/security/blocks`). The owner cannot block their own address.
+- Fails open: if the security tables are unreachable, requests carry on.
+- Limits: only the URL and query string are scanned, not request bodies. A shared office or phone network address that attacks would block everyone behind it for the block time. Cross-tenant attempts, privilege escalation, API abuse, upload and token-misuse detection are not wired yet. Blocks apply per app process cache for up to 10 seconds.
+- Not yet checked: that the 403 front door behaves correctly behind the real reverse proxy (it relies on the existing trusted-proxy handling for the real client address).
+
 ## Deploy notes
-- Migration `20261225_0275` is additive and follows `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
+- Migrations `20261225_0275` and `20261225_0276` are additive and follow `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
 - Nothing here has been deployed or run against production.

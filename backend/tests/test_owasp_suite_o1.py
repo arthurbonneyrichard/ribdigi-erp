@@ -141,7 +141,9 @@ async def test_a03_sql_injection_product_search_safe(client):
         headers=headers,
         params={"q": payload},
     )
-    assert r.status_code == 200, r.text
+    # Safe either way: the front door now refuses a drop-table payload (403); without it the
+    # parameterised query treats it as plain text (200). Either way the table must survive.
+    assert r.status_code in (200, 403), r.text
     again = await ac.get("/api/v1/products", headers=headers)
     assert again.status_code == 200
     assert isinstance(again.json()["data"], list)
