@@ -762,3 +762,15 @@ test('Ribdigi House CRM: platform staff get the entry, finance does not, CRM sta
     assert.equal(roleHomePath(role), '/crm', role);
   }
 });
+
+test('leads and follow-ups are only in the menu and reachable for wholesale', () => {
+  for (const industry of ['retail', 'pharmacy', 'restaurant', 'hotel', 'bakery', 'fmcg', 'gym', 'hrm']) {
+    assert.equal(industryNavHrefOk('/sales/crm', industry), false, industry);
+    assert.ok(industryFeatureBlock('/sales/crm', industry, ['sales']), industry);
+  }
+  assert.equal(industryNavHrefOk('/sales/crm', 'wholesale'), true);
+  assert.equal(industryFeatureBlock('/sales/crm', 'wholesale', ['sales']), null);
+  // The rest of Sales is untouched for a shop.
+  assert.equal(industryNavHrefOk('/sales', 'retail'), true);
+  assert.equal(industryNavHrefOk('/customers', 'retail'), true);
+});

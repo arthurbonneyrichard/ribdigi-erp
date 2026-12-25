@@ -705,6 +705,8 @@ export function industryNavHrefOk(href: string, industry: string | null | undefi
   // A restaurant keeps its bills and guests on its own screens (/restaurant/bills, /restaurant/guests).
   // Restaurant and hotel keep bills and guests on their own screens
   // (/restaurant/bills, /restaurant/guests; /hotel/invoices, Guests and CRM).
+  // Leads and follow-ups are for businesses that sell to other businesses by quotation.
+  if (path === '/sales/crm') return ind === 'wholesale';
   if (path.startsWith('/sales/')) return ind === 'retail' || ind === 'pharmacy' || ind === 'wholesale';
   if (path === '/sales' || path === '/customers') {
     return ind === 'retail' || ind === 'pharmacy' || ind === 'wholesale';
@@ -896,6 +898,9 @@ export function industryFeatureBlock(
   }
   if ((path === '/pos' || path.startsWith('/pos/')) && !industryNavHrefOk('/pos', industry)) {
     return 'Point of sale is not available for this company.';
+  }
+  if (path === '/sales/crm' && !industryNavHrefOk(path, industry)) {
+    return 'Leads and follow-ups are not part of this business type.';
   }
   const salesPath = path === '/sales' || path.startsWith('/sales/') ? '/sales' : path === '/customers' || path.startsWith('/customers/') ? '/customers' : null;
   if (salesPath && !industryNavHrefOk(salesPath, industry)) {

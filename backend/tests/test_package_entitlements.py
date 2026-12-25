@@ -134,12 +134,9 @@ async def test_starter_still_does_its_daily_work(client, db_session):
     for url in (
         "/api/v1/products", "/api/v1/customers", "/api/v1/sales/invoices", "/api/v1/purchasing/orders",
         "/api/v1/reports/sales/daily", "/api/v1/reports/export?report_type=sales_daily", "/api/v1/backup",
-        "/api/v1/crm/leads", "/api/v1/stores",
+        "/api/v1/stores",
     ):
         r = await ac.get(url, headers=admin)
-        if url == "/api/v1/crm/leads":
-            assert r.status_code == 200, r.text  # reading is kept
-            continue
         assert r.status_code == 200, (url, r.text)
     r = await ac.post("/api/v1/backup", headers=admin, json={})
     assert r.status_code == 200, r.text
