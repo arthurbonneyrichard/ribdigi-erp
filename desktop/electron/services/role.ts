@@ -26,21 +26,21 @@ export function roleFilePath(o: Pick<RoleInput, 'userDataOverride' | 'appData'>)
   return o.userDataOverride ? path.join(o.userDataOverride, 'role.json') : path.join(o.appData, 'Ribdigi ERP', 'role.json');
 }
 
-export function resolveEdition(o: RoleInput): { edition: Edition; needsChoice: boolean } {
-  if (o.build !== 'shop') return { edition: o.build, needsChoice: false };
+export function resolveEdition(o: RoleInput): { edition: Edition; needsChoice: boolean; existingData: boolean } {
+  if (o.build !== 'shop') return { edition: o.build, needsChoice: false, existingData: false };
   const exists = o.fileExists ?? fs.existsSync;
   const read = o.readFile ?? ((f: string) => fs.readFileSync(f, 'utf8'));
   try {
     const role = JSON.parse(read(roleFilePath(o))).role;
-    if (role === 'server') return { edition: 'local', needsChoice: false };
-    if (role === 'client') return { edition: 'client', needsChoice: false };
-    if (role === 'cloud') return { edition: 'cloud', needsChoice: false };
+    if (role === 'server') return { edition: 'local', needsChoice: false, existingData: false };
+    if (role === 'client') return { edition: 'client', needsChoice: false, existingData: false };
+    if (role === 'cloud') return { edition: 'cloud', needsChoice: false, existingData: false };
   } catch {
     /* no answer yet */
   }
   const lifetimeDir = o.userDataOverride ?? path.join(o.appData, 'Ribdigi ERP Lifetime');
-  if (exists(path.join(lifetimeDir, 'licence.json'))) return { edition: 'local', needsChoice: false };
-  return { edition: 'local', needsChoice: true };
+  // A new install always asks. If this computer already holds Lifetime data the question says so (choosing main keeps it).
+  return { edition: 'local', needsChoice: true, existingData: exists(path.join(lifetimeDir, 'licence.json')) };
 }
 
 export function writeRole(o: Pick<RoleInput, 'userDataOverride' | 'appData'>, role: Role): void {

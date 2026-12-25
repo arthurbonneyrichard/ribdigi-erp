@@ -89,26 +89,31 @@ function fatal(message: string): void {
 
 /** One installer, two roles: asks what this computer is, remembers it, and restarts. Nothing on disk is deleted by a change. */
 async function chooseRole(changing: boolean): Promise<void> {
-  const r = await dialog.showMessageBox({
-    type: 'question',
+  const current: Role = EDITION === 'local' ? 'server' : EDITION === 'client' ? 'client' : 'cloud';
+  const badge = (r: Role) => (changing && r === current ? 'Current' : undefined);
+  const r = await showPrompt({
     title: 'Ribdigi ERP',
-    message: changing ? 'Change what this computer is?' : 'How will this computer be used?',
-    detail:
-      'Main computer: it holds the company\'s data and runs the ERP. A shop has only one. It must stay on while others work.\n\n' +
-      'Another computer in the shop: it connects to the main computer and holds no data. Set up the main computer first.\n\n' +
-      'Online server: the company\'s data is kept on the Ribdigi online service (internet needed). Nothing is stored on this computer.' +
-      (changing ? '\n\nThe app will restart. Data already on this computer is kept, not deleted.' : ''),
-    buttons: ['This is the main computer', 'This is another computer in the shop', 'Use the online Ribdigi server', 'Cancel'],
-    defaultId: 3,
-    cancelId: 3,
-    noLink: true,
+    heading: changing ? 'What is this computer?' : 'How will this computer be used?',
+    note:
+      RESOLVED.existingData && !changing
+        ? 'This computer already has Ribdigi Lifetime data. Choose "main computer" to keep using it. Nothing is deleted.'
+        : changing
+          ? 'The app will restart. Data already on this computer is kept, not deleted.'
+          : 'Choose once. You can change it later from the Window menu.',
+    fields: [],
+    cards: [
+      { id: 'server', icon: 'main', badge: badge('server'), title: 'Main computer', text: "Holds the shop's data and runs the ERP. A shop has only one. Keep it on while others work." },
+      { id: 'client', icon: 'shop', badge: badge('client'), title: 'Another computer in the shop', text: 'Connects to the main computer and holds no data. Set up the main computer first.' },
+      { id: 'cloud', icon: 'cloud', badge: badge('cloud'), title: 'Online Ribdigi server', text: 'Your data is kept on the Ribdigi online service. Needs internet. Nothing is stored here.' },
+    ],
+    buttons: [{ id: 'cancel', label: changing ? 'Cancel' : 'Not now' }],
   });
-  if (r.response === 3) {
+  if (!r || r.button === 'cancel') {
     if (!changing) app.quit();
     return;
   }
-  const role: Role = r.response === 0 ? 'server' : r.response === 1 ? 'client' : 'cloud';
-  const current: Role = EDITION === 'local' ? 'server' : EDITION === 'client' ? 'client' : 'cloud';
+  if (r.button !== 'server' && r.button !== 'client' && r.button !== 'cloud') return;
+  const role: Role = r.button;
   if (changing && role === current) return;
   writeRole({ userDataOverride: USER_DATA_OVERRIDE, appData: app.getPath('appData') }, role);
   app.relaunch();

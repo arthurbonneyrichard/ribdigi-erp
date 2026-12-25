@@ -14,11 +14,29 @@ export type PromptSpec = {
   error?: string;
   fields: { name: string; label: string; type: 'text' | 'password'; placeholder?: string }[];
   buttons: { id: string; label: string; primary?: boolean }[];
+  /** Large choice cards (a modern picker). Pressing one submits its id like a button. */
+  cards?: { id: string; title: string; text: string; icon: 'main' | 'shop' | 'cloud'; badge?: string }[];
 };
 export type PromptResult = { button: string; values: Record<string, string> } | null;
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+const ICONS: Record<string, string> = {
+  main: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2"/></svg>',
+  shop: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="12" height="9" rx="1.6"/><rect x="9.5" y="9" width="12" height="9" rx="1.6"/><path d="M6 17.5h3"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5H7z"/></svg>',
+};
+
+function renderCards(spec: PromptSpec): string {
+  if (!spec.cards?.length) return '';
+  return `<div class="cards">${spec.cards
+    .map(
+      (c) =>
+        `<button type="button" class="card" data-id="${esc(c.id)}"><span class="ico">${ICONS[c.icon] ?? ''}</span><span class="txt"><b>${esc(c.title)}${c.badge ? ` <em>${esc(c.badge)}</em>` : ''}</b><span>${esc(c.text)}</span></span><span class="go" aria-hidden="true">&#8250;</span></button>`,
+    )
+    .join('')}</div>`;
 }
 
 export function renderPromptHtml(spec: PromptSpec): string {
@@ -29,7 +47,7 @@ export function renderPromptHtml(spec: PromptSpec): string {
     )
     .join('');
   const buttons = spec.buttons
-    .map((b) => `<button type="button" data-id="${esc(b.id)}"${b.primary ? ' class="primary"' : ''}>${esc(b.label)}</button>`)
+    .map((b) => `<button type="button" data-id="${esc(b.id)}"${b.primary ? ' class="primary"' : spec.cards ? ' class="quiet"' : ''}>${esc(b.label)}</button>`)
     .join('');
   const primary = spec.buttons.find((b) => b.primary)?.id ?? '';
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -44,16 +62,32 @@ input:focus{outline:2px solid #7bd14a}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 button{padding:10px 16px;font-size:14px;border-radius:8px;border:1px solid #3c5b43;background:#16301f;color:#e9f3ea;cursor:pointer}
 button.primary{background:#4ab012;border-color:#4ab012;color:#10211b;font-weight:600}
+button.quiet{background:transparent;border-color:transparent;color:#9fb8a3;padding:8px 10px}
+button.quiet:hover{color:#fff;text-decoration:underline}
+.cards{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+button.card{display:flex;align-items:center;gap:16px;text-align:left;width:100%;padding:16px 18px;border-radius:14px;border:1px solid #27432f;background:linear-gradient(180deg,#12281a,#0e2015);color:#e9f3ea;transition:transform .12s,border-color .12s,box-shadow .12s,background .12s}
+button.card:hover,button.card:focus-visible{outline:none;transform:translateY(-1px);border-color:#4ab012;box-shadow:0 8px 24px rgba(74,176,18,.18);background:linear-gradient(180deg,#163220,#10261a)}
+button.card:active{transform:translateY(0)}
+.ico{flex:none;width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#1c3b26;color:#8fe05a}
+.txt{flex:1;display:flex;flex-direction:column;gap:3px}
+.txt b{font-size:16px;font-weight:600}.txt span{font-size:13px;color:#a9c3ad;line-height:1.4}
+.txt em{font-style:normal;font-size:11px;font-weight:600;color:#10211b;background:#8fe05a;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:1px}
+.go{flex:none;font-size:26px;color:#4f7a57;line-height:1}
+button.card:hover .go{color:#8fe05a}
+p.pill{background:#12301c;border:1px solid #2a5a36;color:#cdeccb;border-radius:10px;padding:9px 12px;font-size:13px}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.foot .row{margin:0}
 </style></head><body>
 <h1>${esc(spec.heading)}</h1>
 ${spec.error ? `<p class="err" role="alert">${esc(spec.error)}</p>` : ''}
-${spec.note ? `<p>${esc(spec.note)}</p>` : ''}
+${spec.note ? `<p${spec.cards ? ' class="pill"' : ''}>${esc(spec.note)}</p>` : ''}
 ${fields}
+${renderCards(spec)}
 <div class="row">${buttons}</div>
 <script>
 const go=(id)=>{const v={};document.querySelectorAll('input').forEach(i=>v[i.name]=i.value);window.ribdigiPrompt.submit(id,v)};
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.id)));
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&${JSON.stringify(primary)})go(${JSON.stringify(primary)})});
+${spec.cards ? "document.querySelector('button.card')&&document.querySelector('button.card').focus();" : ''}
 </script></body></html>`;
 }
 
@@ -79,8 +113,8 @@ export function showPrompt(spec: PromptSpec): Promise<PromptResult> {
   register();
   return new Promise((resolve) => {
     const win = new BrowserWindow({
-      width: 560,
-      height: 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0),
+      width: spec.cards ? 640 : 560,
+      height: spec.cards ? 250 + spec.cards.length * 96 + (spec.note ? 60 : 0) : 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0),
       title: spec.title,
       autoHideMenuBar: true,
       resizable: false,

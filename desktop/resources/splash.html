@@ -2,17 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Ribdigi ERP Desktop</title>
 <style>
   html,body{height:100%;margin:0;background:#0B0C0B;color:#F2F7EC;font-family:"Segoe UI",system-ui,sans-serif}
   main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
   h1{margin:0;font-size:28px;letter-spacing:.02em}
   p{margin:0;color:#C8E86A;font-size:14px}
+  small{color:#8fa08f;font-size:12px;margin-top:6px}
   .bar{width:180px;height:3px;background:#222421;border-radius:2px;overflow:hidden;margin-top:18px}
   .bar i{display:block;width:40%;height:100%;background:#4AB012;animation:s 1.2s ease-in-out infinite}
   @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 </style>
 </head>
-<body><main><h1>Ribdigi ERP Desktop</h1><p>Run smarter, sell faster, grow better.</p><div class="bar"><i></i></div></main></body>
+<body><main><h1>Ribdigi ERP Desktop</h1><p>Run smarter, sell faster, grow better.</p><div class="bar"><i></i></div><small id="s">Starting your data service...</small></main>
+<script>var t=Date.now(),e=document.getElementById("s");setInterval(function(){var n=Math.round((Date.now()-t)/1000);e.textContent=n<3?"Starting your data service...":"Starting your data service... "+n+" s (this takes up to half a minute)"},1000)</script></body>
 </html>
