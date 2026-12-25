@@ -484,6 +484,9 @@ function start(): void {
     store = null;
   });
 
+  // The activation and first-run prompts are windows of their own. Closing one to open the file picker (or the next
+  // prompt) leaves no window for a moment, and that must not quit the app. Every path that should exit calls app.quit().
+  let starting = true;
   app.whenReady().then(async () => {
     hardware = new HardwareService({
       dir: path.join(app.getPath('userData'), 'hardware'),
@@ -604,6 +607,7 @@ function start(): void {
       }
       const saved = loadSettings(app.getPath('userData'));
       openWindow(resolveStartMode(process.argv, process.env, saved));
+      starting = false;
       if (process.argv.includes('--hardware')) openHardwareWindow();
     } catch (err) {
       server?.stop();
@@ -613,6 +617,7 @@ function start(): void {
   });
 
   app.on('window-all-closed', () => {
+    if (starting) return;
     if (process.platform !== 'darwin') app.quit();
   });
 }
