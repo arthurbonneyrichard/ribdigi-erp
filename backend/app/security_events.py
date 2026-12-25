@@ -454,3 +454,39 @@ async def cross_tenant_attempt(db: AsyncSession, request: Any, *, token_tenant: 
         await db.commit()
     except Exception:
         logger.exception("cross-tenant event not recorded")
+
+
+async def daily_summary(db: AsyncSession, *, hours: int = 24) -> m.SecurityAlert | None:
+    """Queue one plain-language summary of the last day (sent by the normal alert delivery).
+
+    Always queued, even on a quiet day, so silence from this message means the monitoring is down.
+    """
+    key = f"daily-summary:{_now().date().isoformat()}"
+    if (await db.execute(select(m.SecurityAlert.id).where(m.SecurityAlert.dedupe_key == key).limit(1))).first():
+        return None
+    ov = await overview(db, hours=hours)
+    sev = ov["events_by_severity"]
+    cats = (await db.execute(
+        select(m.SecurityEvent.category, func.count()).where(m.SecurityEvent.created_at >= _now() - timedelta(hours=hours))
+        .group_by(m.SecurityEvent.category).order_by(func.count().desc()).limit(6)
+    )).all()
+    blocks = (await db.execute(select(func.count()).select_from(m.IpBlock).where(m.IpBlock.status == "active"))).scalar() or 0
+    chain = await verify_chain(db)
+    lines = [
+        "RIBDIGI ERP DAILY SECURITY SUMMARY", "",
+        f"Last {hours} hours: critical {sev.get('critical', 0)}, high {sev.get('high', 0)}, "
+        f"medium {sev.get('medium', 0)}, low {sev.get('low', 0)}.",
+        "Most seen: " + (", ".join(f"{c.replace('_', ' ')} ({n})" for c, n in cats) or "nothing"),
+        f"Addresses currently blocked: {blocks}.",
+        "Busiest sources: " + (", ".join(f"{r['ip']} ({r['events']})" for r in ov["top_ips"][:3]) or "none"),
+        f"Event log integrity: {'intact' if chain['ok'] else 'BROKEN - investigate'} ({chain['checked']} records).",
+        f"Overall: {ov['status']}.",
+    ]
+    alert = m.SecurityAlert(
+        id=m.uid(), event_id="summary", dedupe_key=key, severity="critical" if not chain["ok"] else "low",
+        subject="Ribdigi security: daily summary", body="\n".join(lines), status="pending", attempts=0,
+        next_attempt_at=_now(), sent_channels=[], created_at=_now(),
+    )
+    db.add(alert)
+    await db.flush()
+    return alert

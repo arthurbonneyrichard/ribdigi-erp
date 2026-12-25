@@ -479,6 +479,21 @@ async def job_deliver_security_alerts() -> dict:
             return {"ok": False, "error": "job_failed"}
 
 
+async def job_security_daily_summary() -> dict:
+    """Queue the owner's daily security summary."""
+    from app import security_events
+
+    async with SessionLocal() as db:
+        try:
+            alert = await security_events.daily_summary(db)
+            await db.commit()
+            return {"ok": True, "queued": alert is not None}
+        except Exception:  # noqa: BLE001
+            logger.exception("Security daily summary failed")
+            await db.rollback()
+            return {"ok": False, "error": "job_failed"}
+
+
 async def job_run_automation_rules() -> dict:
     """Evaluate every company's active automation rules (duplicate-protected by cooldown)."""
     from app import automation as automation_svc
@@ -560,6 +575,7 @@ JOB_HANDLERS: dict[str, Callable[[], Awaitable[dict]]] = {
     "run_automation_rules": job_run_automation_rules,
     "sample_server_health": job_sample_server_health,
     "deliver_security_alerts": job_deliver_security_alerts,
+    "security_daily_summary": job_security_daily_summary,
     "scan_low_stock": job_scan_low_stock,
     "scan_payment_due": job_scan_payment_due,
     "scan_quotation_expiry": job_scan_quotation_expiry,

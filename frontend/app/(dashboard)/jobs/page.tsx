@@ -27,6 +27,7 @@ const JOB_LABELS: Record<string, string> = {
   run_automation_rules: 'Automation rules',
   sample_server_health: 'Server health reading',
   deliver_security_alerts: 'Security alert delivery',
+  security_daily_summary: 'Daily security summary',
   scan_batch_expiry: 'Batch expiry alerts',
   expire_ecommerce_reservations: 'Release expired online order holds',
   sync_ecommerce_connectors: 'Sync online store connections',

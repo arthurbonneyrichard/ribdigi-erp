@@ -54,6 +54,16 @@ Scope so far: a first read of the backend security code and the build of the eve
 - Phase 8 (`ops/security/`): PREPARED, NOT APPLIED. A check-then-apply Ubuntu script (firewall, SSH keys only, fail2ban, automatic updates, with lock-out protection), an optional container hardening file (untested), and a read of the compose file. Nothing has run on any server. Off-site encrypted backups and restore drills already have examples in `ops/backup` and `ops/dr` and need your storage account.
 - Lifetime desktop app: not rebuilt. The new password library was installed into the app's bundled Python 3.12 (Windows wheel) and hashed and verified correctly there. A full installer rebuild needs this branch merged with the Lifetime branch.
 
+## Scans run on 25 Dec (read-only, on this machine)
+- Secrets: gitleaks over the last 1,557 commits of main with the repo's own rules found nothing. A pattern search of current files for live keys and private keys found nothing. Secrets on the live server and in Dokploy were not looked at.
+- Python dependencies (`pip-audit` on `backend/requirements.txt`): 2 known issues. `pypdf` 6.21.4 (fix is in 7.2.0, a major version, so it needs testing against the PDF reading code before upgrading) and `pillow` 13.0.0 (no fixed version listed yet). Neither upgraded.
+- Web dependencies (`npm audit`, production packages): 0 known issues.
+- Not done: Docker image scanning, and a scan of the running site.
+
+## Also added
+- Daily security summary: queued at 06:30 UTC every day, including quiet days, so a missing message means monitoring itself has stopped. It reports the last day's counts, most common threats, blocked addresses, busiest sources and whether the event log is intact. (Tested; the 06:30 schedule needs the Celery beat restart.)
+- Security event export (CSV, needs fresh confirmation, formula-safe, recorded as an event). API only: no button on the screen yet.
+
 ## Deploy notes
 - Migrations `20261225_0275`, `0276` and `0277` are additive and follow `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
 - Nothing here has been deployed or run against production.

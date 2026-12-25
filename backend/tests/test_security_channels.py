@@ -124,3 +124,23 @@ async def test_unconfigured_whatsapp_is_reported_not_silently_dropped(client, db
     await svc.deliver_pending(db_session)
     alert = (await db_session.execute(select(m.SecurityAlert))).scalars().one()
     assert alert.status == "partial" and "not set up" in alert.last_error and "whatsapp" not in alert.sent_channels
+
+
+@pytest.mark.asyncio
+async def test_daily_summary_is_queued_once_a_day_even_when_quiet(client, db_session):
+    first = await svc.daily_summary(db_session)
+    assert first is not None and "DAILY SECURITY SUMMARY" in first.body and "intact" in first.body
+    assert await svc.daily_summary(db_session) is None  # not twice on the same day
+
+
+@pytest.mark.asyncio
+async def test_export_needs_confirmation_and_blocks_spreadsheet_formulas(client, db_session):
+    ac, seed = client
+    await svc.record(db_session, category="api_abuse", severity="low", reason="=HYPERLINK(\"http://x\")", ip_address="192.0.2.9")
+    await db_session.commit()
+    plain = await platform_owner_headers(ac, seed)
+    assert (await ac.get("/api/v1/platform/security/events/export", headers=plain)).status_code == 403
+    owner = await _owner(ac, seed)
+    r = await ac.get("/api/v1/platform/security/events/export", headers=owner)
+    assert r.status_code == 200 and "text/csv" in r.headers["content-type"]
+    assert "192.0.2.9" in r.text and '\n=HYPERLINK' not in r.text and ',=HYPERLINK' not in r.text

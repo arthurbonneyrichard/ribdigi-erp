@@ -279,3 +279,35 @@ async def put_alert_settings(
                      details={"whatsapp": body.whatsapp.enabled, "sms": body.sms.enabled, "email": body.email_enabled})
     await db.commit()
     return env(_public_settings(cfg))
+
+
+@router.get("/events/export")
+async def export_events(
+    hours: int = Query(168, ge=1, le=24 * 90),
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(_critical),
+):
+    """CSV of recent security events (needs a fresh confirmation: it lists addresses and accounts)."""
+    import csv
+    import io
+    from datetime import timedelta
+
+    from fastapi.responses import Response
+
+    from app.spreadsheet import safe_text as safe_cell
+
+    rows = (await db.execute(
+        select(m.SecurityEvent).where(m.SecurityEvent.created_at >= datetime.utcnow() - timedelta(hours=hours))
+        .order_by(m.SecurityEvent.created_at.desc()).limit(50000)
+    )).scalars().all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["time_utc", "severity", "category", "reason", "response", "ip", "endpoint", "method", "user_id", "tenant_id"])
+    for e in rows:
+        w.writerow([safe_cell(x) for x in (e.created_at.isoformat(), e.severity, e.category, e.reason, e.response,
+                                          e.ip_address, e.endpoint, e.method, e.user_id, e.tenant_id)])
+    await svc.record(db, category="report_export", severity="low", user_id=claims.get("sub"),
+                     reason=f"Security events exported ({len(rows)} rows)", response="Exported", alert=False)
+    await db.commit()
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="security-events.csv"'})
