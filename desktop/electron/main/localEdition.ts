@@ -125,6 +125,16 @@ function walk(dir: string, base = ''): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), `${base}${e.name}/`) : [`${base}${e.name}`]));
 }
 
+/** Runs `local_tools.py cert <folder> <addresses...>` with the bundled Python (the shop-network certificate). */
+export function makeLanCertificate(args: string[]): Promise<void> {
+  const root = backendRoot();
+  return new Promise((resolve, reject) => {
+    execFile(path.join(root, 'python', 'python.exe'), [path.join(root, 'src', 'local_tools.py'), 'cert', ...args], { windowsHide: true, timeout: 60000 }, (err, _o, stderr) =>
+      err ? reject(new Error(`Could not make the certificate: ${String(stderr || err.message).slice(-300)}`)) : resolve(),
+    );
+  });
+}
+
 function snapshotDb(root: string, db: string, out: string): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile(path.join(root, 'python', 'python.exe'), [path.join(root, 'src', 'local_tools.py'), 'snapshot', db, out], { windowsHide: true, timeout: 120000 }, (err, _o, stderr) =>

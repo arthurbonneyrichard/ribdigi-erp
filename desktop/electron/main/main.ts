@@ -19,6 +19,7 @@ import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
+import { LanSharing } from './lanSharing';
 import { backupDue, backupWithDialogs, createBackup, exportForServer, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
 const APP_NAME = 'Ribdigi ERP Desktop';
@@ -110,6 +111,7 @@ function start(): void {
 
   const windows: Partial<Record<AppMode, BrowserWindow>> = {};
   let server: LocalServer | null = null;
+  let lanSharing: LanSharing | null = null;
   let localEdition: LocalEdition | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
@@ -475,6 +477,7 @@ function start(): void {
   });
 
   app.on('before-quit', () => {
+    void lanSharing?.stop();
     hardware?.stop();
     syncEngine.setAuth(null);
     syncEngine.stop();
@@ -552,7 +555,7 @@ function start(): void {
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
             ...(isLocalEdition
-              ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }]
+              ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Other devices on this network...', click: () => { if (lanSharing) void lanSharing.dialog(); else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Please wait a moment', detail: 'The ERP is still starting.', noLink: true }); } }]
               : []),
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {
@@ -620,6 +623,11 @@ function start(): void {
         });
       }
       const saved = loadSettings(app.getPath('userData'));
+      if (localEdition && config.mode === 'local' && config.localPort !== null) {
+        // Other devices on the shop network reach the ERP only through this HTTPS door (off until the person turns it on).
+        lanSharing = new LanSharing({ userData: localEdition.userData, title: APP_NAME, port: config.localPort + 1, upstreamPort: config.localPort, secret: launchSecret });
+        void lanSharing.restore();
+      }
       openGate();
       openWindow(resolveStartMode(process.argv, process.env, saved));
       starting = false;

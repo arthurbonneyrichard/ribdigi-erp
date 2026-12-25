@@ -15,6 +15,14 @@ No Ribdigi server is used. Internet is only needed for features that are online 
 First start: a company is created from the licence and a one-time administrator password is shown (copy it). Sign in with company code = slug.
 Data lives in `%APPDATA%\Ribdigi ERP Lifetime\local-data`.
 
+## More than one device in the shop
+The main PC holds the only copy of the data. Other computers, tablets and phones on the same shop network can open the ERP through it:
+1. On the main PC: **Window -> Other devices on this network...** -> read the notice -> **Turn on**. Windows asks to allow the app: choose **Private networks** only.
+2. The window shows an address such as `https://192.168.1.20:47832`. On the other device open it in a browser and sign in with a normal ERP account.
+3. The first time, the browser says the connection is not trusted (the certificate is made by the app itself). Choose Advanced, then Continue. The connection is still encrypted.
+How it is kept safe: it is off until turned on; only the app's own HTTPS door listens on the network (the ERP and data service stay on 127.0.0.1); only private (shop network) addresses are served, never the internet; at most 5 different devices in 15 minutes (set `RIBDIGI_LAN_MAX_DEVICES` to change, 1 to 50); each person needs their own account. Do not forward a router port to the PC.
+Limits: the main PC must be on with the ERP open; printers and the cash drawer stay on the main PC; offline selling on a tablet is not available this way; use it only on a network you trust, never public wifi. For a bigger business use **Move my data to the Ribdigi server**.
+
 ## Backup and a new computer
 - **Window -> Back up my data** (Ctrl+Shift+B): one password-protected `.ribdigi-backup` file (database, keys, uploads). The app reminds weekly.
 - New or replacement PC: install, activate (move the code first if the old PC is gone), choose **Restore from a backup**, pick the file, type its password. The backup must be for the same company as the licence.
@@ -36,7 +44,7 @@ Data lives in `%APPDATA%\Ribdigi ERP Lifetime\local-data`.
 
 ## Limits (be honest with customers)
 - No background jobs: scheduled backups, recurring expenses, reminders and emails queued for later do not run (no Celery/Redis). Manual backup works.
-- One company, one PC. No multi-device sync; other PCs cannot use it.
+- One company, one main PC. Other devices on the shop network can use it through that PC (see below); there is no sync between separate copies.
 - Updates are manual: a new installer. Newer versions add missing database columns on start (`schema_align`), but a risky migration needs a tested upgrade path first.
 - The licence is checked offline with a signed file. It stops casual copying and ties a licence to a company and (optionally) a computer. It cannot stop a determined person who edits the program on their own PC.
 - Back up the customer's `local-data` folder: it holds their only copy of the books. Uninstalling does not delete it.

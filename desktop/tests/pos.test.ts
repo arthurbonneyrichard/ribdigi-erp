@@ -24,11 +24,11 @@ test('settings round-trip, ignore junk and survive a missing file', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
   assert.equal(loadSettings(dir).lastMode, 'erp');
   assert.equal(loadSettings(dir).syncEnabled, true, 'background sync is on unless switched off');
-  saveSettings(dir, { lastMode: 'erp', syncEnabled: false });
+  saveSettings(dir, { lastMode: 'erp', syncEnabled: false, lanEnabled: false });
   assert.equal(loadSettings(dir).syncEnabled, false);
   fs.writeFileSync(path.join(dir, 'settings.json'), '{"syncEnabled":"no"}');
   assert.equal(loadSettings(dir).syncEnabled, true, 'only an explicit false switches it off');
-  saveSettings(dir, { lastMode: 'pos', syncEnabled: true });
+  saveSettings(dir, { lastMode: 'pos', syncEnabled: true, lanEnabled: false });
   assert.equal(loadSettings(dir).lastMode, 'pos');
   fs.writeFileSync(path.join(dir, 'settings.json'), '{"lastMode":"admin"}');
   assert.equal(loadSettings(dir).lastMode, 'erp');
@@ -39,11 +39,11 @@ test('settings round-trip, ignore junk and survive a missing file', () => {
 });
 
 test('start mode: flag beats env beats saved setting', () => {
-  const saved = { lastMode: 'erp' as const, syncEnabled: true };
+  const saved = { lastMode: 'erp' as const, syncEnabled: true, lanEnabled: false };
   assert.equal(resolveStartMode([], {}, saved), 'erp');
-  assert.equal(resolveStartMode([], {}, { lastMode: 'pos', syncEnabled: true }), 'pos');
+  assert.equal(resolveStartMode([], {}, { lastMode: 'pos', syncEnabled: true, lanEnabled: false }), 'pos');
   assert.equal(resolveStartMode([], { RIBDIGI_MODE: 'pos' }, saved), 'pos');
   assert.equal(resolveStartMode(['--erp'], { RIBDIGI_MODE: 'pos' }, saved), 'erp');
   assert.equal(resolveStartMode(['--pos'], {}, saved), 'pos');
-  assert.equal(resolveStartMode([], { RIBDIGI_MODE: 'junk' }, { lastMode: 'pos', syncEnabled: true }), 'pos');
+  assert.equal(resolveStartMode([], { RIBDIGI_MODE: 'junk' }, { lastMode: 'pos', syncEnabled: true, lanEnabled: false }), 'pos');
 });
