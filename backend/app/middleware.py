@@ -318,6 +318,9 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
         try:
             finding = defense.scan(request.url.path, request.url.query)
             ip = client_ip_from_request(request)
+            from app import upload_scan
+
+            upload_scan.request_context.set({"ip": ip, "path": request.url.path[:300]})
             async with db_mod.SessionLocal() as db:
                 if await defense.is_blocked(db, ip):
                     return forbidden

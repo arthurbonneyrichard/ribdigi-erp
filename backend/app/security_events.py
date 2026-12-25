@@ -338,3 +338,30 @@ async def overview(db: AsyncSession, *, hours: int = 24) -> dict[str, Any]:
         "open_serious": open_serious, "top_ips": [{"ip": ip, "events": n} for ip, n in top_ips],
         "alerts": alerts,
     }
+
+
+async def cross_tenant_attempt(db: AsyncSession, request: Any, *, token_tenant: str, asked_tenant: str, user_id: str | None) -> None:
+    """A signed-in caller named a different company in X-Tenant-ID.
+
+    One mismatch is MEDIUM, because a browser can keep an old company header after switching. Three
+    or more from one address in 10 minutes is probing: CRITICAL, and it alerts. Never raises.
+    """
+    try:
+        ip = client_ip(request)
+        since = _now() - timedelta(minutes=10)
+        earlier = (await db.execute(
+            select(func.count()).select_from(m.SecurityEvent).where(
+                m.SecurityEvent.category == "cross_tenant", m.SecurityEvent.ip_address == ip,
+                m.SecurityEvent.created_at >= since)
+        )).scalar() or 0
+        critical = earlier >= 2
+        await record(
+            db, category="cross_tenant", severity="critical" if critical else "medium", request=request,
+            tenant_id=token_tenant, user_id=user_id, alert=critical,
+            reason=("Repeated requests naming another company" if critical else "Request named another company")
+                   + f" (asked {str(asked_tenant)[:8]}…)",
+            response="Request refused (403)",
+        )
+        await db.commit()
+    except Exception:
+        logger.exception("cross-tenant event not recorded")

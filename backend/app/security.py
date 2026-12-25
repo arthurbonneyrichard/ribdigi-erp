@@ -267,6 +267,9 @@ async def current_claims(
         raise HTTPException(status_code=401, detail="Invalid token claims")
 
     if x_tenant_id and x_tenant_id != tenant_id:
+        from app import security_events
+
+        await security_events.cross_tenant_attempt(db, request, token_tenant=tenant_id, asked_tenant=x_tenant_id, user_id=user_id)
         raise HTTPException(status_code=403, detail="Cross-tenant access denied")
 
     jti = data.get("jti")
