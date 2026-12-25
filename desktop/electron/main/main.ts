@@ -1,3 +1,4 @@
+import { messageBox, errorBox } from './modernDialog';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, safeStorage, session, shell, utilityProcess } from 'electron';
 import { HardwareError, HardwareService } from '../hardware/service';
 import { PrintError } from '../hardware/transport';
@@ -210,7 +211,7 @@ function start(): void {
         const { host, port } = parseAddress(answer.values.address ?? '');
         const ca = await downloadCa(host, port);
         const fingerprint = fingerprintOf(ca);
-        const sure = await dialog.showMessageBox({
+        const sure = await messageBox({
           type: 'question', title: APP_NAME, message: 'Does this security number match the one on the main computer?',
           detail: `${fingerprint}\n\nOn the main computer it is shown in Window, then "Other devices on this network...". Continue only if every part matches. If it does not, another device may be answering: choose No and tell your administrator.`,
           buttons: ['Yes, it matches', 'No'], defaultId: 1, cancelId: 1, noLink: true,
@@ -230,7 +231,7 @@ function start(): void {
   async function mainComputerUnreachable(win: BrowserWindow, retry: () => void): Promise<void> {
     if (unreachableShown || win.isDestroyed()) return;
     unreachableShown = true;
-    const r = await dialog.showMessageBox(win, {
+    const r = await messageBox(win, {
       type: 'warning', title: APP_NAME, message: 'The main computer cannot be reached',
       detail: 'Check that the main computer is on, that Ribdigi ERP Lifetime is open there with "Other devices on this network" turned on, and that this computer is on the same network.',
       buttons: ['Try again', 'Connect to a different main computer...', 'Exit'], defaultId: 0, cancelId: 2, noLink: true,
@@ -311,7 +312,7 @@ function start(): void {
         if (err.errno === -3 || /ERR_ABORTED/.test(err.message)) return;
         if (EDITION === 'client') return; // did-fail-load above asks the person what to do
         // Not blocking: a modal box would freeze the whole app, including background sync and printing.
-        if (!win.isDestroyed()) void dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: `Cannot open the page: ${err.message}` });
+        if (!win.isDestroyed()) void messageBox(win, { type: 'error', title: APP_NAME, message: `Cannot open the page: ${err.message}` });
       });
   }
 
@@ -345,7 +346,7 @@ function start(): void {
       }, 6 * 60 * 60 * 1000);
       timer.unref();
       if (opened.quarantined) {
-        void dialog.showMessageBox({
+        void messageBox({
           type: 'warning',
           title: APP_NAME,
           message: 'The local sales database was damaged.',
@@ -357,7 +358,7 @@ function start(): void {
     } catch (err) {
       store = null;
       logLine(path.join(app.getPath('userData'), 'logs'), 'error', `local database not opened: ${(err as Error).message}`);
-      void dialog.showMessageBox({
+      void messageBox({
         type: 'warning',
         title: APP_NAME,
         message: 'The local sales database could not be opened.',
@@ -663,7 +664,7 @@ function start(): void {
       updater: (require('electron-updater') as { autoUpdater: UpdaterLike }).autoUpdater,
       release,
       ask: async (message, detail, buttons) =>
-        (await dialog.showMessageBox({ type: 'question', title: APP_NAME, message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
+        (await messageBox({ type: 'question', title: APP_NAME, message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
       pendingCount: () => {
         try {
           return Object.entries(store?.counts() ?? {}).reduce((n, [state, c]) => (state === 'synced' ? n : n + c), 0);
@@ -687,7 +688,7 @@ function start(): void {
             { label: 'Open ERP window', accelerator: 'CmdOrCtrl+Shift+E', click: () => openWindow('erp') },
             { label: 'Open Point of Sale window', accelerator: 'CmdOrCtrl+Shift+P', click: () => openWindow('pos') },
             ...(isLocalEdition
-              ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Other devices on this network...', click: () => { if (lanSharing) void lanSharing.dialog(); else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Please wait a moment', detail: 'The ERP is still starting.', noLink: true }); } }]
+              ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Other devices on this network...', click: () => { if (lanSharing) void lanSharing.dialog(); else void messageBox({ type: 'info', title: APP_NAME, message: 'Please wait a moment', detail: 'The ERP is still starting.', noLink: true }); } }]
               : []),
             ...(BUILD === 'shop' ? [{ label: 'Change what this computer is...', click: () => void chooseRole(true) }] : []),
             ...(EDITION === 'client' ? [{ label: 'Connect to a different main computer...', click: () => void changeMainComputer() }] : []),
@@ -696,7 +697,7 @@ function start(): void {
               label: 'Check for updates',
               click: () => {
                 if (updates && updates.state !== 'disabled') void updates.checkNow();
-                else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Updates are not set up in this build', detail: 'Ask your administrator for the latest installer.' });
+                else void messageBox({ type: 'info', title: APP_NAME, message: 'Updates are not set up in this build', detail: 'Ask your administrator for the latest installer.' });
               },
             },
             { type: 'separator' },
@@ -730,7 +731,7 @@ function start(): void {
           return;
         }
         void localEdition.backend.exited.then((code) => {
-          if (BrowserWindow.getAllWindows().length) dialog.showErrorBox(APP_NAME, `The data service stopped (code ${code}). Restart the app.`);
+          if (BrowserWindow.getAllWindows().length) void errorBox(APP_NAME, `The data service stopped (code ${code}). Restart the app.`);
         });
       }
       // A test build can ask for a backup file at start (no screens); a real one reminds the person once a week.
@@ -741,14 +742,14 @@ function start(): void {
         setTimeout(() => {
           const le = localEdition;
           if (!le) return;
-          void dialog.showMessageBox({ type: 'question', title: APP_NAME, message: 'Back up your data', detail: 'You have not made a backup in the last 7 days. A backup on a USB stick or cloud storage protects your books if this computer is lost or breaks.', buttons: ['Back up now', 'Later'], defaultId: 0, cancelId: 1, noLink: true }).then((r) => { if (r.response === 0) void backupWithDialogs(le.userData, le.licence); });
+          void messageBox({ type: 'question', title: APP_NAME, message: 'Back up your data', detail: 'You have not made a backup in the last 7 days. A backup on a USB stick or cloud storage protects your books if this computer is lost or breaks.', buttons: ['Back up now', 'Later'], defaultId: 0, cancelId: 1, noLink: true }).then((r) => { if (r.response === 0) void backupWithDialogs(le.userData, le.licence); });
         }, 20_000);
       }
       if (config.mode === 'local' && config.localPort !== null) {
         server = await (earlyServer ?? startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret));
         void server.exited.then((code) => {
           if (BrowserWindow.getAllWindows().length) {
-            dialog.showErrorBox(APP_NAME, `The built-in web server stopped (code ${code}). Restart the app.`);
+            void errorBox(APP_NAME, `The built-in web server stopped (code ${code}). Restart the app.`);
           }
         });
         // Only this app's own session carries the secret, so only this app can use the local server.

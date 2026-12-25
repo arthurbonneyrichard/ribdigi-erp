@@ -14,6 +14,10 @@ export type PromptSpec = {
   error?: string;
   fields: { name: string; label: string; type: 'text' | 'password'; placeholder?: string }[];
   buttons: { id: string; label: string; primary?: boolean }[];
+  /** Message-box style: a coloured round icon beside the heading. */
+  tone?: 'info' | 'warning' | 'error' | 'question';
+  /** Make the note box taller or shorter (message boxes with long text scroll inside it). */
+  noteLines?: number;
   /** Large choice cards (a modern picker). Pressing one submits its id like a button. */
   cards?: { id: string; title: string; text: string; icon: 'main' | 'shop' | 'cloud'; badge?: string }[];
 };
@@ -53,14 +57,20 @@ export function renderPromptHtml(spec: PromptSpec): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#0b1f14;color:#e9f3ea;padding:26px 30px}
+body{margin:0;font-family:'Segoe UI Variable Text','Segoe UI',Arial,sans-serif;background:radial-gradient(900px 400px at 100% -10%,#173d22 0,transparent 60%),#0a1a10;color:#e9f3ea;padding:26px 30px;-webkit-font-smoothing:antialiased}
+.hd{display:flex;align-items:center;gap:12px;margin:0 0 10px}.hd h1{margin:0}
+.tone{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#10211b;background:#8fe05a}
+.tone-warning{background:#f2c14e}.tone-error{background:#ff8a80}.tone-question{background:#8fe05a}.tone-info{background:#7cc4ff}
+p.scroll{max-height:290px;overflow-y:auto;user-select:text;padding-right:6px}
+input{transition:border-color .12s,box-shadow .12s}input:focus{box-shadow:0 0 0 3px rgba(123,209,74,.25)}
+button{transition:background .12s,border-color .12s,transform .12s}button:hover{border-color:#4ab012}button.primary:hover{background:#5cc41c}
 h1{font-size:20px;margin:0 0 8px}p{margin:0 0 14px;color:#b8cfba;white-space:pre-line;line-height:1.45}
 p.err{color:#ffb4b4;background:#3b1515;border-radius:8px;padding:8px 10px}
 label{display:block;font-size:13px;margin:12px 0 0;color:#cfe3d0}
-input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:10px 12px;font-size:15px;border-radius:8px;border:1px solid #3c5b43;background:#06150c;color:#fff}
+input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 13px;font-size:15px;border-radius:10px;border:1px solid #3c5b43;background:#06150c;color:#fff}
 input:focus{outline:2px solid #7bd14a}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
-button{padding:10px 16px;font-size:14px;border-radius:8px;border:1px solid #3c5b43;background:#16301f;color:#e9f3ea;cursor:pointer}
+button{padding:10px 18px;font-size:14px;border-radius:10px;border:1px solid #3c5b43;background:#16301f;color:#e9f3ea;cursor:pointer}
 button.primary{background:#4ab012;border-color:#4ab012;color:#10211b;font-weight:600}
 button.quiet{background:transparent;border-color:transparent;color:#9fb8a3;padding:8px 10px}
 button.quiet:hover{color:#fff;text-decoration:underline}
@@ -77,16 +87,16 @@ button.card:hover .go{color:#8fe05a}
 p.pill{background:#12301c;border:1px solid #2a5a36;color:#cdeccb;border-radius:10px;padding:9px 12px;font-size:13px}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.foot .row{margin:0}
 </style></head><body>
-<h1>${esc(spec.heading)}</h1>
+${spec.tone ? `<div class="hd"><span class="tone tone-${spec.tone}" aria-hidden="true">${{ info: 'i', warning: '!', error: '&#215;', question: '?' }[spec.tone]}</span><h1>${esc(spec.heading)}</h1></div>` : `<h1>${esc(spec.heading)}</h1>`}
 ${spec.error ? `<p class="err" role="alert">${esc(spec.error)}</p>` : ''}
-${spec.note ? `<p${spec.cards ? ' class="pill"' : ''}>${esc(spec.note)}</p>` : ''}
+${spec.note ? `<p class="${spec.cards ? 'pill' : 'scroll'}">${esc(spec.note)}</p>` : ''}
 ${fields}
 ${renderCards(spec)}
 <div class="row">${buttons}</div>
 <script>
 const go=(id)=>{const v={};document.querySelectorAll('input').forEach(i=>v[i.name]=i.value);window.ribdigiPrompt.submit(id,v)};
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.id)));
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&${JSON.stringify(primary)})go(${JSON.stringify(primary)})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')window.close();if(e.key==='Enter'&&${JSON.stringify(primary)})go(${JSON.stringify(primary)})});
 ${spec.cards ? "document.querySelector('button.card')&&document.querySelector('button.card').focus();" : ''}
 </script></body></html>`;
 }
@@ -109,12 +119,13 @@ function register(): void {
 }
 
 /** Resolves with the pressed button and the typed values, or null when the person closes the window. */
-export function showPrompt(spec: PromptSpec): Promise<PromptResult> {
+export function showPrompt(spec: PromptSpec, parent?: BrowserWindow): Promise<PromptResult> {
   register();
   return new Promise((resolve) => {
     const win = new BrowserWindow({
       width: spec.cards ? 640 : 560,
-      height: spec.cards ? 250 + spec.cards.length * 96 + (spec.note ? 60 : 0) : 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0),
+      height: spec.cards ? 250 + spec.cards.length * 96 + (spec.note ? 60 : 0) : spec.tone ? 190 + Math.min(290, (spec.noteLines ?? 1) * 21) : 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0),
+      ...(parent && !parent.isDestroyed() ? { parent, modal: true } : {}),
       title: spec.title,
       autoHideMenuBar: true,
       resizable: false,

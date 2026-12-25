@@ -2,6 +2,7 @@
  * "Let other devices on this network connect" (Lifetime edition). Off until the person turns it on, and every step is explained
  * first: what it allows, what it does not protect, and what the other device will show.
  */
+import { messageBox, errorBox } from './modernDialog';
 import { clipboard, dialog } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
@@ -75,7 +76,7 @@ export class LanSharing {
       await this.start();
     } catch (err) {
       logLine(path.join(this.o.userData, 'logs'), 'error', `other devices: could not restore the door: ${(err as Error).message}`);
-      void dialog.showMessageBox({ type: 'warning', title: this.o.title, message: 'Other devices cannot connect right now', detail: `${(err as Error).message}\n\nThis computer's own ERP is not affected. Open Window, then "Other devices on this network..." to try again.`, noLink: true });
+      void messageBox({ type: 'warning', title: this.o.title, message: 'Other devices cannot connect right now', detail: `${(err as Error).message}\n\nThis computer's own ERP is not affected. Open Window, then "Other devices on this network..." to try again.`, noLink: true });
     }
   }
 
@@ -83,7 +84,7 @@ export class LanSharing {
   async dialog(): Promise<void> {
     if (!this.proxy) return this.askToTurnOn();
     const urls = this.urls();
-    const r = await dialog.showMessageBox({
+    const r = await messageBox({
       type: 'info',
       title: this.o.title,
       message: 'Other devices can connect',
@@ -105,12 +106,12 @@ export class LanSharing {
     if (r.response === 1) {
       await this.stop();
       this.remember(false);
-      void dialog.showMessageBox({ type: 'info', title: this.o.title, message: 'Other devices can no longer connect', noLink: true });
+      void messageBox({ type: 'info', title: this.o.title, message: 'Other devices can no longer connect', noLink: true });
     }
   }
 
   private async askToTurnOn(): Promise<void> {
-    const r = await dialog.showMessageBox({
+    const r = await messageBox({
       type: 'question',
       title: this.o.title,
       message: 'Let other devices on this network use this ERP?',
@@ -134,14 +135,14 @@ export class LanSharing {
       await this.start();
     } catch (err) {
       logLine(path.join(this.o.userData, 'logs'), 'error', `other devices: could not turn on: ${(err as Error).message}`);
-      dialog.showErrorBox(this.o.title, `Could not turn this on. ${(err as Error).message}`);
+      void errorBox(this.o.title, `Could not turn this on. ${(err as Error).message}`);
       return;
     }
     this.remember(true);
     const ruleOk = await addFirewallRule(this.o.port);
     logLine(path.join(this.o.userData, 'logs'), ruleOk ? 'info' : 'warn', `other devices: firewall rule ${ruleOk ? 'added' : 'not added'}`);
     if (!ruleOk) {
-      await dialog.showMessageBox({ type: 'warning', title: this.o.title, message: 'Windows did not allow the firewall rule', detail: 'Other devices will probably not be able to connect. Turn this on again and answer Yes to the Windows prompt, or ask your IT person to allow incoming TCP port ' + this.o.port + ' from your local network.', noLink: true });
+      await messageBox({ type: 'warning', title: this.o.title, message: 'Windows did not allow the firewall rule', detail: 'Other devices will probably not be able to connect. Turn this on again and answer Yes to the Windows prompt, or ask your IT person to allow incoming TCP port ' + this.o.port + ' from your local network.', noLink: true });
     }
     await this.dialog();
   }

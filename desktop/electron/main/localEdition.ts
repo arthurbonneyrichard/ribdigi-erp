@@ -2,6 +2,7 @@
  * Lifetime (own-machine) edition: activation, first-run company or restore, backups, and the bundled backend.
  * After activation nothing here talks to a Ribdigi server.
  */
+import { messageBox } from './modernDialog';
 import { app, clipboard, dialog } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -235,10 +236,10 @@ export async function backupWithDialogs(userData: string, licence: LicenceBody):
   try {
     fs.writeFileSync(target.filePath, await createBackup(userData, licence, password));
     fs.writeFileSync(path.join(userData, 'last-backup.json'), JSON.stringify({ at: new Date().toISOString() }));
-    await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'Backup saved', detail: `${target.filePath}\n\nCopy it to a USB stick or cloud storage too. To use it on another computer, install Ribdigi ERP Lifetime there, activate, and choose "Restore from a backup".` });
+    await messageBox({ type: 'info', title: TITLE, message: 'Backup saved', detail: `${target.filePath}\n\nCopy it to a USB stick or cloud storage too. To use it on another computer, install Ribdigi ERP Lifetime there, activate, and choose "Restore from a backup".` });
     return target.filePath;
   } catch (err) {
-    await dialog.showMessageBox({ type: 'error', title: TITLE, message: 'The backup could not be saved', detail: (err as Error).message });
+    await messageBox({ type: 'error', title: TITLE, message: 'The backup could not be saved', detail: (err as Error).message });
     return null;
   }
 }
@@ -262,7 +263,7 @@ async function restoreWithDialogs(userData: string, licence: LicenceBody): Promi
     if (r.ok) return true;
     problem = r.message;
     if (!problem.startsWith('Wrong password')) {
-      await dialog.showMessageBox({ type: 'warning', title: TITLE, message: 'This backup cannot be used', detail: problem });
+      await messageBox({ type: 'warning', title: TITLE, message: 'This backup cannot be used', detail: problem });
       return false;
     }
   }
@@ -324,10 +325,10 @@ export async function exportForServerWithDialogs(userData: string, licence: Lice
   if (target.canceled || !target.filePath) return null;
   try {
     fs.writeFileSync(target.filePath, await exportForServer(userData, licence, password));
-    await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'File ready', detail: `${target.filePath}\n\nKeep using this app until the server company is set up and checked. This file is a copy, nothing was removed here.`, noLink: true });
+    await messageBox({ type: 'info', title: TITLE, message: 'File ready', detail: `${target.filePath}\n\nKeep using this app until the server company is set up and checked. This file is a copy, nothing was removed here.`, noLink: true });
     return target.filePath;
   } catch (err) {
-    await dialog.showMessageBox({ type: 'error', title: TITLE, message: 'The file could not be made', detail: (err as Error).message });
+    await messageBox({ type: 'error', title: TITLE, message: 'The file could not be made', detail: (err as Error).message });
     return null;
   }
 }
@@ -393,9 +394,9 @@ export async function prepareLocalEdition(opts: { userData: string; resourcesDir
   if (firstRun) {
     fs.writeFileSync(marker, new Date().toISOString(), 'utf8');
     if (restored) {
-      if (!opts.test) await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'Your data is back', detail: 'Sign in with the same company code, email and password you used on the old computer.', noLink: true });
+      if (!opts.test) await messageBox({ type: 'info', title: TITLE, message: 'Your data is back', detail: 'Sign in with the same company code, email and password you used on the old computer.', noLink: true });
     } else if (!opts.test?.adminPassword) {
-      const r = await dialog.showMessageBox({
+      const r = await messageBox({
         type: 'info',
         title: TITLE,
         message: 'Your company is ready',

@@ -104,3 +104,13 @@ test('the business type must be one the edition supports', () => {
   }
   assert.deepEqual(checkLicence(signLicence(body({ industry: 'retial' }), priv), pub, MACHINE), { ok: false, reason: 'invalid-fields' });
 });
+
+test('message-box style prompts and choice cards escape their text and render the buttons', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const box = renderPromptHtml({ title: 't', heading: evil, note: evil, tone: 'warning', fields: [], buttons: [{ id: '0', label: 'OK', primary: true }] });
+  assert.ok(box.includes('tone-warning') && box.includes('data-id="0"'));
+  assert.ok(!box.includes(evil));
+  const cards = renderPromptHtml({ title: 't', heading: 'h', fields: [], cards: [{ id: 'server', icon: 'main', title: evil, text: evil, badge: 'Current' }], buttons: [{ id: 'cancel', label: 'Not now' }] });
+  assert.ok(cards.includes('class="card"') && cards.includes('data-id="server"') && cards.includes('Current'));
+  assert.ok(!cards.includes(evil));
+});
