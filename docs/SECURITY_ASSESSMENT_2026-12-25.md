@@ -34,6 +34,12 @@ Scope so far: a first read of the backend security code and the build of the eve
 - Isolation: the decoy handlers touch only the security event and block tables. The decoy sign-in never reads or stores the password. A test confirms no real route shares a decoy path. Real traffic is unaffected.
 - Limits: decoys exist only on the API host. Scans of the web address itself (outside `/api`) are served by Next.js and are not caught; that needs a proxy rule. No decoy credentials are planted anywhere real. The honeypot is an in-app decoy, not a separate isolated machine. Switch off with `SECURITY_HONEYPOT_ENABLED=false`.
 
+## Phase 5 status (identity and containment)
+- Already existed and verified by reading the code: two-step sign-in is enforced for company admins, super admins and platform owners and admins (`TOTP_ENFORCED_ROLES`) whenever `LOGIN_2FA_ENABLED=true`, and production refuses to start with it off. Sessions list, revoke one and revoke others already existed.
+- Fully implemented and tested (6 tests): fresh confirmation (`POST /auth/step-up`: password plus authenticator code when enrolled; a 5 minute token tied to one session, sent in `X-Step-Up`). It is required for blocking and unblocking IPs, sending a test alert, suspending an account and revoking someone's sessions. Wrong answers count toward the normal account lockout. Staff can suspend an account (disables it and ends its sessions) and revoke all sessions of any user. Users can sign out everywhere (`/auth/sessions/revoke-all`). A sign-in from a browser an account has not used before records a LOW `new_device` event.
+- Behaviour change: the earlier block, unblock and test-alert routes now need the step-up header. The console screens must call `/auth/step-up` first.
+- Not implemented: passwords stay on bcrypt (no Argon2id move, no breached-password check); the new-device event is not yet emailed to the user; no unusual-location detection; people with a passkey but no authenticator code confirm with the password only; the production setting `LOGIN_2FA_ENABLED=true` must be confirmed on the live server (not checked).
+
 ## Deploy notes
 - Migrations `20261225_0275` and `20261225_0276` are additive and follow `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
 - Nothing here has been deployed or run against production.

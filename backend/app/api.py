@@ -622,9 +622,11 @@ from app import platform_monitor_api as platform_monitor_api_mod  # noqa: E402
 api.include_router(platform_monitor_api_mod.router)
 from app import security_events_api as security_events_api_mod  # noqa: E402
 from app import security_honeypot as security_honeypot_mod  # noqa: E402
+from app import security_stepup as security_stepup_mod  # noqa: E402
 
 api.include_router(security_events_api_mod.router)
 api.include_router(security_honeypot_mod.router)
+api.include_router(security_stepup_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
@@ -886,6 +888,10 @@ async def create_session(
     )
     db.add(session)
     await db.flush()
+    if login_method:
+        from app import security_stepup
+
+        await security_stepup.note_sign_in(db, user, session, request)
     # Interactive login only — refresh must not fan out user.login.
     if login_method:
         await _optional_login_step(

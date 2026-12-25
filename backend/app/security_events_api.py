@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app import security_events as svc
+from app import security_stepup as stepup
 from app.db import get_db
 from app.rbac import is_platform_owner_role
 from app.security import require_platform_permission
@@ -26,6 +27,11 @@ def _owner_or_admin(claims: dict = Depends(require_platform_permission("platform
     role = claims.get("role") or ""
     if not (is_platform_owner_role(role) or role == "platform_admin"):
         raise HTTPException(status_code=403, detail="Only the software owner or a platform admin can do this")
+    return claims
+
+
+async def _critical(claims: dict = Depends(stepup.require_step_up), _who: dict = Depends(_owner_or_admin)) -> dict:
+    """Owner/admin who has just confirmed their password again."""
     return claims
 
 
@@ -86,7 +92,7 @@ async def verify(
 @router.post("/test-alert")
 async def test_alert(
     db: AsyncSession = Depends(get_db),
-    claims: dict = Depends(_owner_or_admin),
+    claims: dict = Depends(_critical),
 ):
     """Queue and deliver a LOW test alert so the owner can confirm the channels work."""
     event = await svc.record(
@@ -141,7 +147,7 @@ async def add_block(
     body: BlockIn,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    claims: dict = Depends(_owner_or_admin),
+    claims: dict = Depends(_critical),
 ):
     try:
         ip = str(ipaddress.ip_address(body.ip.strip()))
@@ -160,7 +166,7 @@ async def add_block(
 async def lift_block(
     block_id: str,
     db: AsyncSession = Depends(get_db),
-    claims: dict = Depends(_owner_or_admin),
+    claims: dict = Depends(_critical),
 ):
     row = await db.get(m.IpBlock, block_id)
     if row is None:
@@ -171,3 +177,42 @@ async def lift_block(
                      alert=False)
     await db.commit()
     return env(_block_json(row))
+
+
+# --- account containment -----------------------------------------------------------------------
+@router.post("/users/{user_id}/revoke-sessions")
+async def revoke_user_sessions(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(_critical),
+):
+    user = await db.get(m.User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    n = await stepup.revoke_sessions(db, user.id)
+    await svc.record(db, category="sessions_revoked", severity="medium", user_id=user.id, tenant_id=user.tenant_id,
+                     reason=f"All sessions revoked by staff ({claims.get('sub')})", response=f"{n} sessions ended",
+                     alert=False)
+    await db.commit()
+    return env({"revoked": n})
+
+
+@router.post("/users/{user_id}/suspend")
+async def suspend_user(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(_critical),
+):
+    """Disable a compromised account and end its sessions. Re-enable from the Users screen."""
+    if user_id == claims.get("sub"):
+        raise HTTPException(status_code=409, detail="You cannot suspend your own account")
+    user = await db.get(m.User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = False
+    n = await stepup.revoke_sessions(db, user.id)
+    await svc.record(db, category="account_suspended", severity="high", user_id=user.id, tenant_id=user.tenant_id,
+                     reason=f"Account suspended by staff ({claims.get('sub')})",
+                     response=f"Account disabled, {n} sessions ended")
+    await db.commit()
+    return env({"suspended": True, "revoked": n})

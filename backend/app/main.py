@@ -89,6 +89,7 @@ cors_kwargs = {
         "X-API-Key",
         "X-Request-ID",
         "Idempotency-Key",
+        "X-Step-Up",
         "Accept",
         "Origin",
     ],

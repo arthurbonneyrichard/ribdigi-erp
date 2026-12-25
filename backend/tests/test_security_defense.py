@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app import models as m
 from app import security_defense as defense
-from tests.conftest import auth_headers, platform_owner_headers
+from tests.conftest import auth_headers, platform_owner_headers, stepped_up
 
 ATTACKS = [
     "/api/v1/products?q=1' OR '1'='1",
@@ -108,7 +108,7 @@ async def test_loopback_and_allowlist_are_never_blocked(client, db_session, monk
 @pytest.mark.asyncio
 async def test_owner_can_block_and_lift_and_tenants_cannot(client, db_session):
     ac, seed = client
-    owner = await platform_owner_headers(ac, seed)
+    owner = await stepped_up(ac, seed, await platform_owner_headers(ac, seed))
     r = await ac.post("/api/v1/platform/security/blocks", headers=owner,
                       json={"ip": "203.0.113.50", "reason": "Scanner seen in logs", "hours": 2})
     assert r.status_code == 200, r.text
