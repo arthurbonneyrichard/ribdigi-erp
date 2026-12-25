@@ -1,7 +1,8 @@
 /**
- * One installer, two roles. A "shop" build asks once what this computer is:
+ * One installer, three roles. A "shop" build asks once what this computer is:
  *   - the main computer: runs the company's data (the Lifetime edition), or
- *   - another computer in the shop: the Client, which connects to the main one.
+ *   - another computer in the shop: the Client, which connects to the main one, or
+ *   - the online Ribdigi server (the cloud edition): the company's data lives on the hosted service, not on this computer.
  * The answer is kept in a small file. A computer that already has a Lifetime licence is the main computer without being asked,
  * so existing customers upgrade without a question and their data folder is untouched.
  */
@@ -10,7 +11,7 @@ import path from 'node:path';
 
 export type BuildEdition = 'cloud' | 'local' | 'client' | 'shop';
 export type Edition = 'cloud' | 'local' | 'client';
-export type Role = 'server' | 'client';
+export type Role = 'server' | 'client' | 'cloud';
 
 export type RoleInput = {
   build: BuildEdition;
@@ -33,6 +34,7 @@ export function resolveEdition(o: RoleInput): { edition: Edition; needsChoice: b
     const role = JSON.parse(read(roleFilePath(o))).role;
     if (role === 'server') return { edition: 'local', needsChoice: false };
     if (role === 'client') return { edition: 'client', needsChoice: false };
+    if (role === 'cloud') return { edition: 'cloud', needsChoice: false };
   } catch {
     /* no answer yet */
   }

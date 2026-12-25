@@ -51,3 +51,9 @@ test('a damaged or unknown role file means ask again, never guess', () => {
     assert.equal(resolveEdition({ build: 'shop', userDataOverride: null, appData }).needsChoice, true, text);
   }
 });
+
+test('the online-server choice is remembered and uses the cloud edition', () => {
+  const appData = tmp();
+  writeRole({ userDataOverride: null, appData }, 'cloud');
+  assert.deepEqual(resolveEdition({ build: 'shop', userDataOverride: null, appData }), { edition: 'cloud', needsChoice: false });
+});

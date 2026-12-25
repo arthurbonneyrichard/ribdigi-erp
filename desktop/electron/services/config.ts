@@ -54,6 +54,14 @@ export function parsePort(raw: string | undefined): number {
   return n;
 }
 
+/** The hosted Ribdigi service, for a computer that uses the online server instead of its own data. */
+export const CLOUD_ERP_URL = 'https://erp.ribdigihouse.com/';
+
+export function cloudConfig(): DesktopConfig {
+  const url = assertSecureUrl(CLOUD_ERP_URL);
+  return { mode: 'remote', erpUrl: url.toString(), erpOrigin: url.origin, localPort: null, allowedOrigins: [url.origin] };
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): DesktopConfig {
   const override = (env.RIBDIGI_ERP_URL || '').trim();
   if (override) {

@@ -6,7 +6,7 @@ import { parseSyncAuth } from '../sync/auth';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig, type DesktopConfig } from '../services/config';
+import { cloudConfig, loadConfig, type DesktopConfig } from '../services/config';
 import { startLocalServer, type ChildHandle, type Launcher, type LocalServer } from '../services/localServer';
 import { OfflineStore } from '../storage/database';
 import { loadOrCreateKey } from '../storage/keystore';
@@ -95,19 +95,21 @@ async function chooseRole(changing: boolean): Promise<void> {
     message: changing ? 'Change what this computer is?' : 'How will this computer be used?',
     detail:
       'Main computer: it holds the company\'s data and runs the ERP. A shop has only one. It must stay on while others work.\n\n' +
-      'Another computer in the shop: it connects to the main computer and holds no data. Set up the main computer first.' +
+      'Another computer in the shop: it connects to the main computer and holds no data. Set up the main computer first.\n\n' +
+      'Online server: the company\'s data is kept on the Ribdigi online service (internet needed). Nothing is stored on this computer.' +
       (changing ? '\n\nThe app will restart. Data already on this computer is kept, not deleted.' : ''),
-    buttons: ['This is the main computer', 'This is another computer in the shop', 'Cancel'],
-    defaultId: 2,
-    cancelId: 2,
+    buttons: ['This is the main computer', 'This is another computer in the shop', 'Use the online Ribdigi server', 'Cancel'],
+    defaultId: 3,
+    cancelId: 3,
     noLink: true,
   });
-  if (r.response === 2) {
+  if (r.response === 3) {
     if (!changing) app.quit();
     return;
   }
-  const role: Role = r.response === 0 ? 'server' : 'client';
-  if (changing && ((role === 'server') === (EDITION === 'local'))) return;
+  const role: Role = r.response === 0 ? 'server' : r.response === 1 ? 'client' : 'cloud';
+  const current: Role = EDITION === 'local' ? 'server' : EDITION === 'client' ? 'client' : 'cloud';
+  if (changing && role === current) return;
   writeRole({ userDataOverride: USER_DATA_OVERRIDE, appData: app.getPath('appData') }, role);
   app.relaunch();
   app.exit(0);
@@ -128,10 +130,14 @@ function start(): void {
   if (EDITION === 'client' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
     app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Client'));
   }
+  // The shop build used as the online-server role keeps its own folder, apart from the main-computer data.
+  if (EDITION === 'cloud' && BUILD === 'shop' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
+    app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Online'));
+  }
   if (!process.env.RIBDIGI_LOCAL_PORT && EDITION === 'local') process.env.RIBDIGI_LOCAL_PORT = '47832';
   let config: DesktopConfig;
   try {
-    config = EDITION === 'client' ? (() => { const p = loadPairing(app.getPath('userData')); return p ? clientConfig(p) : unpairedConfig(); })() : loadConfig();
+    config = EDITION === 'client' ? (() => { const p = loadPairing(app.getPath('userData')); return p ? clientConfig(p) : unpairedConfig(); })() : BUILD === 'shop' && EDITION === 'cloud' ? cloudConfig() : loadConfig();
   } catch (err) {
     app.whenReady().then(() => fatal(`Cannot start: ${(err as Error).message}`));
     return;
