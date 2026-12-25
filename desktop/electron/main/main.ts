@@ -20,9 +20,12 @@ import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/up
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 import { LanSharing } from './lanSharing';
+import { clientConfig, downloadCa, fingerprintOf, loadPairing, parseAddress, savePairing, unpairedConfig, verifyServerCertificate, type Pairing } from '../services/clientPairing';
+import { showPrompt } from './promptWindow';
 import { backupDue, backupWithDialogs, createBackup, exportForServer, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
-const APP_NAME = 'Ribdigi ERP Desktop';
+const EDITION = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition;
+const APP_NAME = EDITION === 'client' ? 'Ribdigi ERP Client' : 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
 
 /** Packaged: resources/web (copied by scripts/after-pack.cjs). Development: RIBDIGI_WEB_ROOT or desktop/resources/web. */
@@ -86,10 +89,14 @@ function start(): void {
   if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
     app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Lifetime'));
   }
+  // The Client edition connects to a main Lifetime computer; it has its own data folder and no local server or database.
+  if (EDITION === 'client' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
+    app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Client'));
+  }
   if (!process.env.RIBDIGI_LOCAL_PORT && readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') process.env.RIBDIGI_LOCAL_PORT = '47832';
   let config: DesktopConfig;
   try {
-    config = loadConfig();
+    config = EDITION === 'client' ? (() => { const p = loadPairing(app.getPath('userData')); return p ? clientConfig(p) : unpairedConfig(); })() : loadConfig();
   } catch (err) {
     app.whenReady().then(() => fatal(`Cannot start: ${(err as Error).message}`));
     return;
@@ -112,6 +119,7 @@ function start(): void {
   const windows: Partial<Record<AppMode, BrowserWindow>> = {};
   let server: LocalServer | null = null;
   let lanSharing: LanSharing | null = null;
+  let pairing: Pairing | null = EDITION === 'client' ? loadPairing(app.getPath('userData')) : null;
   let localEdition: LocalEdition | null = null;
   const launchSecret = crypto.randomBytes(32).toString('hex');
   let store: OfflineStore | null = null;
@@ -138,6 +146,61 @@ function start(): void {
   // The window opens (with its splash) as soon as the licence is checked; the page loads once the data service and web server are ready.
   let readyGate: Promise<void> = Promise.resolve();
   let openGate: () => void = () => undefined;
+
+  /** Client edition: ask for the main computer's address, show its security number, save only after the person confirms it matches. */
+  async function pairWithPrompts(): Promise<Pairing | null> {
+    let error: string | undefined;
+    for (;;) {
+      const answer = await showPrompt({
+        title: APP_NAME,
+        heading: 'Connect to the main computer',
+        note: 'On the main computer open Ribdigi ERP Lifetime, choose Window, then "Other devices on this network...", and turn it on. Type the address it shows (numbers such as 192.168.1.20).',
+        error,
+        fields: [{ name: 'address', label: 'Main computer address', type: 'text', placeholder: '192.168.1.20' }],
+        buttons: [{ id: 'connect', label: 'Connect', primary: true }, { id: 'cancel', label: 'Cancel' }],
+      });
+      if (!answer || answer.button === 'cancel') return null;
+      try {
+        const { host, port } = parseAddress(answer.values.address ?? '');
+        const ca = await downloadCa(host, port);
+        const fingerprint = fingerprintOf(ca);
+        const sure = await dialog.showMessageBox({
+          type: 'question', title: APP_NAME, message: 'Does this security number match the one on the main computer?',
+          detail: `${fingerprint}\n\nOn the main computer it is shown in Window, then "Other devices on this network...". Continue only if every part matches. If it does not, another device may be answering: choose No and tell your administrator.`,
+          buttons: ['Yes, it matches', 'No'], defaultId: 1, cancelId: 1, noLink: true,
+        });
+        if (sure.response !== 0) { error = 'Not connected: the security number was not confirmed.'; continue; }
+        const found: Pairing = { host, port, ca, fingerprint };
+        savePairing(app.getPath('userData'), found);
+        return found;
+      } catch (err) {
+        error = (err as Error).message;
+      }
+    }
+  }
+
+  let unreachableShown = false;
+  /** Client edition: the main computer is off or not reachable. One calm question, never a stack of boxes. */
+  async function mainComputerUnreachable(win: BrowserWindow, retry: () => void): Promise<void> {
+    if (unreachableShown || win.isDestroyed()) return;
+    unreachableShown = true;
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', title: APP_NAME, message: 'The main computer cannot be reached',
+      detail: 'Check that the main computer is on, that Ribdigi ERP Lifetime is open there with "Other devices on this network" turned on, and that this computer is on the same network.',
+      buttons: ['Try again', 'Connect to a different main computer...', 'Exit'], defaultId: 0, cancelId: 2, noLink: true,
+    });
+    unreachableShown = false;
+    if (r.response === 0) retry();
+    else if (r.response === 1) void changeMainComputer();
+    else app.quit();
+  }
+
+  async function changeMainComputer(): Promise<void> {
+    const next = await pairWithPrompts();
+    if (!next) return;
+    app.relaunch();
+    app.exit(0);
+  }
 
   function openWindow(mode: AppMode): void {
     const existing = windows[mode];
@@ -188,6 +251,11 @@ function start(): void {
     }
 
     const target = new URL(pos ? POS_HOME : '/', config.erpUrl).toString();
+    if (EDITION === 'client') {
+      win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+        if (isMain && code !== -3 && url.startsWith(config.erpOrigin)) void mainComputerUnreachable(win, () => void win.loadURL(target).catch(() => undefined));
+      });
+    }
     void win
       .loadURL(splashUrl())
       .then(() => readyGate)
@@ -195,6 +263,7 @@ function start(): void {
       .catch((err: Error & { errno?: number }) => {
         // ERR_ABORTED means another navigation took over (a redirect, or the till guard returning to /pos): not a failure.
         if (err.errno === -3 || /ERR_ABORTED/.test(err.message)) return;
+        if (EDITION === 'client') return; // did-fail-load above asks the person what to do
         // Not blocking: a modal box would freeze the whole app, including background sync and printing.
         if (!win.isDestroyed()) void dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: `Cannot open the page: ${err.message}` });
       });
@@ -496,12 +565,29 @@ function start(): void {
   // prompt) leaves no window for a moment, and that must not quit the app. Every path that should exit calls app.quit().
   let starting = true;
   app.whenReady().then(async () => {
+    if (EDITION === 'client') {
+      if (!pairing) {
+        pairing = await pairWithPrompts();
+        if (!pairing) {
+          app.quit();
+          return;
+        }
+        config = clientConfig(pairing);
+      }
+      // The main computer's certificate is its own: accept exactly the one signed by the authority the person confirmed.
+      const paired = pairing;
+      session.defaultSession.setCertificateVerifyProc((request, callback) => {
+        if (request.hostname === paired.host) callback(verifyServerCertificate(paired, request.hostname, request.certificate.data) ? 0 : -2);
+        else callback(-3);
+      });
+    }
     hardware = new HardwareService({
       dir: path.join(app.getPath('userData'), 'hardware'),
       seal: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
       unseal: async (sealed) => (await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'))).result,
       baseUrl: `${config.erpOrigin}/api/v1`,
       extraHeaders: config.mode === 'local' ? { [SECRET_HEADER]: launchSecret } : {},
+      fetchFn: EDITION === 'client' ? (((url: string, init?: object) => net.fetch(url, init as RequestInit)) as unknown as typeof fetch) : undefined,
       log: (level, message) => logLine(path.join(app.getPath('userData'), 'logs'), level, `hardware: ${message}`),
     });
     hardware.start();
@@ -523,7 +609,7 @@ function start(): void {
     // The API records the user agent per device, so desktop tills are recognisable.
     session.defaultSession.setUserAgent(`${session.defaultSession.getUserAgent()} RibdigiDesktop/${app.getVersion()}`);
 
-    void openLocalDatabase(); // the windows do not wait for it; the store is simply unavailable until it is open
+    if (EDITION !== 'client') void openLocalDatabase(); // the windows do not wait for it; the store is simply unavailable until it is open
 
     // Updates: on only when this build carries a real https update address (see services/updates.ts). Never silent.
     const release = readReleaseInfo(path.join(app.getAppPath(), 'resources', 'release-info.json'));
@@ -557,6 +643,7 @@ function start(): void {
             ...(isLocalEdition
               ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Other devices on this network...', click: () => { if (lanSharing) void lanSharing.dialog(); else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Please wait a moment', detail: 'The ERP is still starting.', noLink: true }); } }]
               : []),
+            ...(EDITION === 'client' ? [{ label: 'Connect to a different main computer...', click: () => void changeMainComputer() }] : []),
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {
               label: 'Check for updates',

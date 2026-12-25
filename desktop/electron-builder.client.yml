@@ -1,0 +1,40 @@
+# Client edition: connects to a main Ribdigi ERP Lifetime computer on the shop network. No data, no web app, no data service of its own.
+# Built by scripts/release-client.cjs. No update feed.
+appId: com.ribdigi.erp.client
+productName: Ribdigi ERP Client
+directories:
+  output: release-client
+files:
+  - dist/electron/**
+  - resources/**
+  - '!resources/web/**'
+  - '!resources/backend/**'
+  - '!resources/licence-public.pem'
+  - package.json
+asar: true
+afterPack: scripts/after-pack.cjs
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+  # No signing certificate is configured. Builds are UNSIGNED until one is supplied.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ribdigi ERP Client
+  uninstallDisplayName: Ribdigi ERP Client
+  runAfterFinish: true
+  # Uninstalling keeps the saved main-computer address; the company's data is not on this computer at all.
+  deleteAppDataOnUninstall: false

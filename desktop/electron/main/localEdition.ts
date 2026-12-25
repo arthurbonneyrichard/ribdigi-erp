@@ -23,11 +23,12 @@ const MAX_BACKUP_BYTES = 1_500_000_000;
 export const BACKUP_EXT = 'ribdigi-backup';
 export const REMIND_AFTER_DAYS = 7;
 
-export type EditionInfo = { edition: 'cloud' | 'local' };
+export type EditionInfo = { edition: 'cloud' | 'local' | 'client' };
 
 export function readEdition(file: string): EditionInfo {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')).edition === 'local' ? { edition: 'local' } : { edition: 'cloud' };
+    const e = JSON.parse(fs.readFileSync(file, 'utf8')).edition;
+    return e === 'local' ? { edition: 'local' } : e === 'client' ? { edition: 'client' } : { edition: 'cloud' };
   } catch {
     return { edition: 'cloud' };
   }

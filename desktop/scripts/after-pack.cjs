@@ -5,6 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 exports.default = async function afterPack(context) {
+  const editionName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'resources', 'edition.json'), 'utf8')).edition;
+  // The Client edition shows the main computer's web app; it carries neither a web app nor a data service of its own.
+  if (editionName === 'client') return;
   const src = path.join(__dirname, '..', 'resources', 'web');
   if (!fs.existsSync(path.join(src, 'server.js')) || !fs.existsSync(path.join(src, 'desktop-entry.cjs'))) {
     throw new Error('afterPack: resources/web is not staged. Run "npm run stage-web" first.');

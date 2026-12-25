@@ -23,6 +23,13 @@ The main PC holds the only copy of the data. Other computers, tablets and phones
 How it is kept safe: it is off until turned on; only the app's own HTTPS door listens on the network (the ERP and data service stay on 127.0.0.1); only private (shop network) addresses are served, never the internet; at most 5 different devices in 15 minutes (set `RIBDIGI_LAN_MAX_DEVICES` to change, 1 to 50); each person needs their own account. Do not forward a router port to the PC.
 Limits: the main PC must be on with the ERP open; printers and the cash drawer stay on the main PC; offline selling on a tablet is not available this way; use it only on a network you trust, never public wifi. For a bigger business use **Move my data to the Ribdigi server**.
 
+### Ribdigi ERP Client (other Windows computers)
+`Ribdigi-ERP-Client-Setup-<version>.exe` is a small app for the other Windows computers in the shop. It holds no data. Build it with `npm run release-client`.
+1. Turn on **Window -> Other devices on this network...** on the main PC (as above).
+2. Install the Client on the other computer and open it. Type the main PC's address (numbers, e.g. `192.168.1.104`).
+3. It shows a security number. It must match the number in the main PC's dialog. Press **Yes, it matches**. Nothing is saved until you do.
+From then on the Client trusts only a certificate from that shop's authority that names that address, so there is no browser warning and no certificate to install. If the main PC is off it asks what to do. **Window -> Connect to a different main computer...** changes it. The Client can drive its own receipt printer and cash drawer (Hardware settings). Same limits as above: the main PC must be on; no offline selling. Like the other installers it is unsigned.
+
 ## Backup and a new computer
 - **Window -> Back up my data** (Ctrl+Shift+B): one password-protected `.ribdigi-backup` file (database, keys, uploads). The app reminds weekly.
 - New or replacement PC: install, activate (move the code first if the old PC is gone), choose **Restore from a backup**, pick the file, type its password. The backup must be for the same company as the licence.
