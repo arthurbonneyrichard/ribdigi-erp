@@ -7875,6 +7875,9 @@ class HcConversation(Base):
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     first_reply_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_preview: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Set when a person has the chat or the AI receptionist handed it over.
+    ai_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    ai_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -7908,8 +7911,46 @@ class HcMessage(Base):
     template_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     client_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sent_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    by_ai: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     status_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HcReceptionist(Base):
+    """Settings of the AI receptionist, one row for the House workspace."""
+
+    __tablename__ = "hc_receptionist"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    enabled_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    knowledge: Mapped[str] = mapped_column(Text, default="")
+    max_per_chat: Mapped[int] = mapped_column(Integer, default=10)
+    max_per_day: Mapped[int] = mapped_column(Integer, default=200)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HcAiTurn(Base):
+    """One incoming message the AI receptionist took up, with what it cost."""
+
+    __tablename__ = "hc_ai_turns"
+    __table_args__ = (
+        UniqueConstraint("message_id", name="uq_hc_ai_turns_message"),
+        Index("ix_hc_ai_turns_period", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("hc_conversations.id"), index=True)
+    message_id: Mapped[str] = mapped_column(String(36))
+    status: Mapped[str] = mapped_column(String(10), default="thinking", index=True)  # thinking | sent | handover | dropped | failed
+    model: Mapped[str] = mapped_column(String(60))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class HcWebhookEvent(Base):

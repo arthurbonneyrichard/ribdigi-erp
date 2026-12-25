@@ -16,6 +16,7 @@ import { Campaigns } from './campaigns';
 import { Companies } from './companies';
 import { Contacts } from './contacts';
 import { Quotations } from './quotations';
+import { Receptionist } from './receptionist';
 import { Reports } from './reports';
 import { Inbox } from './inbox';
 import { Leads } from './leads';
@@ -34,6 +35,7 @@ const TABS: [string, string, string | null][] = [
   ['automation', 'Automation', 'automation'],
   ['reports', 'Reports', 'reports'],
   ['team', 'CRM team', 'team'],
+  ['receptionist', 'AI receptionist', 'settings'],
   ['whatsapp', 'WhatsApp settings', 'settings'],
 ];
 
@@ -85,6 +87,7 @@ function Crm() {
           {tab === 'automation' ? <Automation say={say} caps={caps} staff={staff.data || []} /> : null}
           {tab === 'reports' ? <Reports say={say} caps={caps} staff={staff.data || []} /> : null}
           {tab === 'team' ? <Team say={say} onChange={staff.reload} /> : null}
+          {tab === 'receptionist' ? <Receptionist say={say} /> : null}
           {tab === 'whatsapp' ? <WhatsappSettings say={say} /> : null}
         </>
       ) : (

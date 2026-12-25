@@ -15,6 +15,7 @@ export type Conversation = {
   id: string; contact_id: string; name: string; business_name: string | null; phone: string | null; category: string;
   status: string; assignee_id: string | null; assignee: string | null; department: string; topic: string; priority: string;
   unread_count: number; last_preview: string | null; last_message_at: string | null; window_open: boolean; is_new: boolean;
+  ai_paused: boolean; ai_note: string | null;
 };
 
 export type Message = {

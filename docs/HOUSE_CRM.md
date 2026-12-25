@@ -27,8 +27,35 @@ stand-in. It has not talked to Meta, and will not until the steps below are done
 
 ## What is not built
 
-The AI assistant, AI-to-human handover and AI cost controls (left for later at the owner's request).
-There is no AI menu, setting or figure anywhere in the CRM.
+Phone calls. The AI receptionist answers WhatsApp text messages only.
+
+## AI receptionist
+
+CRM tab **AI receptionist** (capability `settings`). Code: `house_receptionist.py`, migration
+`20261225_0274`. It has not talked to the real Claude API or to Meta; both are stand-ins in
+`tests/test_house_receptionist.py`.
+
+**Set up.** Put `ANTHROPIC_API_KEY` in the server environment and redeploy (API, worker and beat).
+Write the facts it may use in the tab, try it in **Try it**, add to the privacy notice that
+WhatsApp messages are processed by Anthropic, then switch it on. `RECEPTIONIST_MODEL` changes the
+model (default `claude-opus-5-6`; `claude-sonnet-5-6` costs about half. Haiku is not supported:
+the request asks for server-side refusal fallbacks). It is separate from `AI_ENABLED`.
+
+**Behaviour.** It answers from the written facts and the active billing plan prices. Its first
+reply in a chat says it is automated. It saves a name and business where staff left them empty; a
+demonstration request becomes a lead and a follow-up for the person who switched it on. It hands
+over (and stops for that chat) when unsure or asked, on a file, picture or voice note, at a limit,
+or when the AI or WhatsApp fails. A staff reply or assignment stops it too; staff can turn it back
+on in the chat panel. It does not answer STOP/START, messages older than 15 minutes, or anything
+received before it was switched on. It reads no company's data.
+
+A chat with a sales or support owner, or assigned to someone, starts with the AI off. Chats it
+answers still show as *Not answered yet* until a person replies. **An automation rule that sends a
+template on "A WhatsApp message arrives" sends as well as the AI reply**: switch such a rule off
+while the receptionist is on.
+
+**Cost.** One request per message taken up, at most the two daily limits. The tab shows tokens for
+30 days; Anthropic bills them. Messages sent in a quick burst get one reply.
 
 ## Rules worth knowing
 
