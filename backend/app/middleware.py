@@ -143,6 +143,10 @@ CRM_PREFIX = "/api/v1/platform/crm/"
 CRM_READ_PER_MINUTE = 900
 
 
+import logging as _logging
+
+logger = _logging.getLogger(__name__)
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         response = await call_next(request)
@@ -293,3 +297,36 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             duration_seconds=time.perf_counter() - start,
         )
         return response
+
+
+class SecurityDefenseMiddleware(BaseHTTPMiddleware):
+    """First in line: refuse blocked IPs, refuse and record strong attack signatures in the URL.
+
+    Fails open: if the security tables are unreachable the request carries on, because a broken
+    defence must never take the business offline. Answers are a plain generic 403.
+    """
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        if not settings.SECURITY_DEFENSE_ENABLED or request.method == "OPTIONS":
+            return await call_next(request)
+        from fastapi.responses import JSONResponse
+
+        from app import db as db_mod
+        from app import security_defense as defense
+
+        forbidden = JSONResponse({"detail": "Forbidden"}, status_code=403)
+        try:
+            finding = defense.scan(request.url.path, request.url.query)
+            ip = client_ip_from_request(request)
+            from app import upload_scan
+
+            upload_scan.request_context.set({"ip": ip, "path": request.url.path[:300]})
+            async with db_mod.SessionLocal() as db:
+                if await defense.is_blocked(db, ip):
+                    return forbidden
+                if finding is not None:
+                    await defense.react(db, request, finding)
+                    return forbidden
+        except Exception:
+            logger.exception("security defence check skipped")
+        return await call_next(request)

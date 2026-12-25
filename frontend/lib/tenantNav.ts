@@ -761,6 +761,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
   ['Settings', '/platform/settings', 'platform'],
   ['Jobs', '/jobs', 'jobs'],
   ['Server health', '/platform/monitor', 'platform'],
+  ['Security centre', '/platform/security', 'platform'],
   ['Notifications', '/notifications', 'notifications'],
   ['Audit', '/audit', 'audit'],
   ['Security', '/security', 'security'],
@@ -774,7 +775,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
 const PLATFORM_NAV_SECTIONS: { id: string; label: string; hrefs: string[] }[] = [
   { id: 'plat-business', label: 'Business', hrefs: ['/platform', '/platform/tenants', '/platform/billing', '/platform/packages', '/platform/reports', '/platform/staff'] },
   { id: 'plat-care', label: 'Customer care', hrefs: ['/crm', '/platform/field-marketing', '/platform/support', '/platform/email', '/platform/privacy', '/platform/legal', '/platform/licences'] },
-  { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/jobs', '/platform/settings', '/audit'] },
+  { id: 'plat-system', label: 'System', hrefs: ['/platform/monitor', '/platform/security', '/jobs', '/platform/settings', '/audit'] },
   { id: 'plat-account', label: 'My account', hrefs: ['/notifications', '/security'] },
 ];
 

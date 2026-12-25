@@ -127,7 +127,9 @@ async def test_platform_reports_export_rejects_unknown_report(client):
     headers = await _owner(ac, seed)
     for bad in ("", "tenants", "SUMMARY!", "../x"):
         res = await ac.get(f"/api/v1/platform/reports/export?report={bad}", headers=headers)
-        assert res.status_code == 422, (bad, res.text)
+        # "../x" is a path-traversal pattern: the security front door refuses it (403) before
+        # validation (422) would; both are refusals.
+        assert res.status_code == (403 if "../" in bad else 422), (bad, res.text)
     res = await ac.get(
         "/api/v1/platform/reports/export?report=trials&within_days=0", headers=headers
     )

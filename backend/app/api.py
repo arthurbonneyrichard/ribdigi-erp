@@ -400,6 +400,7 @@ from app.security import (
     require_roles,
     validate_password_strength,
     verify_password,
+    upgrade_hash_if_needed,
 )
 from app import totp as totp_svc
 from app import platform_staff as platform_staff_svc
@@ -630,6 +631,13 @@ api.include_router(lifetime_import_mod.router)
 from app import platform_software_api as platform_software_api_mod  # noqa: E402
 
 api.include_router(platform_software_api_mod.router)
+from app import security_events_api as security_events_api_mod  # noqa: E402
+from app import security_honeypot as security_honeypot_mod  # noqa: E402
+from app import security_stepup as security_stepup_mod  # noqa: E402
+
+api.include_router(security_events_api_mod.router)
+api.include_router(security_honeypot_mod.router)
+api.include_router(security_stepup_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)
@@ -891,6 +899,10 @@ async def create_session(
     )
     db.add(session)
     await db.flush()
+    if login_method:
+        from app import security_stepup
+
+        await security_stepup.note_sign_in(db, user, session, request)
     # Interactive login only — refresh must not fan out user.login.
     if login_method:
         await _optional_login_step(
@@ -2688,6 +2700,11 @@ async def _password_login(payload: Login, request: Request, db: AsyncSession):
         raise auth_guard.reject_generic()
     # Counters are cleared only when a session is issued (below, or after the second factor), so a
     # caller who knows the password cannot reset them between second-factor guesses.
+    if await asyncio.to_thread(upgrade_hash_if_needed, user, payload.password):
+        try:
+            await db.commit()  # old bcrypt hash replaced by Argon2id
+        except SQLAlchemyError:
+            await db.rollback()
 
     # Company state (trial ended, suspended) only after a correct password: see the docstring.
     tenant = await tenants_svc.ensure_trial_state(db, tenant)
