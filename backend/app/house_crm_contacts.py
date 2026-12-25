@@ -332,6 +332,9 @@ async def merge(db: AsyncSession, claims: dict, source_id: str, target_id: str) 
             continue
         await db.execute(update(m.HcMessage).where(m.HcMessage.conversation_id == conversation.id).values(conversation_id=keep.id))
         await db.execute(update(m.SupportTicket).where(m.SupportTicket.conversation_id == conversation.id).values(conversation_id=keep.id))
+        await db.execute(update(m.HcAiTurn).where(m.HcAiTurn.conversation_id == conversation.id).values(conversation_id=keep.id))
+        if conversation.ai_paused and not keep.ai_paused:
+            keep.ai_paused, keep.ai_note = True, conversation.ai_note
         keep.unread_count += conversation.unread_count
         newer = (conversation.last_message_at or datetime.min) > (keep.last_message_at or datetime.min)
         if newer:

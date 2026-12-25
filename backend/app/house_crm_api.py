@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import field_accounts, field_leads
 from app import house_crm_contacts as contacts
 from app import house_crm_inbox as inbox
+from app import house_receptionist as receptionist
 from app import house_crm_tickets as tickets
 from app import house_whatsapp as wa
 from app import support_tickets as support
@@ -315,6 +316,26 @@ async def whatsapp_disconnect(number_id: UuidIdValue, claims: dict = Depends(req
     return await _commit(db, _number(row))
 
 
+# ------------------------------------------------------------------ AI receptionist
+
+
+@router.get("/receptionist")
+async def receptionist_get(claims: dict = Depends(require_crm("settings")), db: AsyncSession = Depends(get_db)):
+    row = await receptionist.config(db, claims["tenant_id"])
+    return env({**receptionist.serialize_config(row), "usage": await receptionist.usage(db, claims["tenant_id"])})
+
+
+@router.put("/receptionist")
+async def receptionist_save(payload: ReceptionistBody, claims: dict = Depends(require_crm("settings")), db: AsyncSession = Depends(get_db)):
+    row = await receptionist.save_config(db, claims, payload.model_dump())
+    return await _commit(db, receptionist.serialize_config(row))
+
+
+@router.post("/receptionist/try")
+async def receptionist_try(payload: TryBody, claims: dict = Depends(require_crm("settings")), db: AsyncSession = Depends(get_db)):
+    return env(await receptionist.try_out(db, payload.knowledge, [line.model_dump() for line in payload.messages]))
+
+
 # ------------------------------------------------------------------ Meta webhook (no sign-in; signed)
 
 
@@ -331,7 +352,7 @@ async def webhook_verify(
 
 
 @webhook_router.post("/webhook")
-async def webhook_receive(request: Request, db: AsyncSession = Depends(get_db)):
+async def webhook_receive(request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     if int(request.headers.get("content-length") or 0) > 1_000_000:
         raise HTTPException(status_code=413, detail="Too large")
     raw = await request.body()
@@ -352,6 +373,10 @@ async def webhook_receive(request: Request, db: AsyncSession = Depends(get_db)):
     # Database work only (no calls out), so it fits in Meta's reply time. Failures are retried by a job.
     await inbox.process_event(db, event)
     await db.commit()
+    waiting = await receptionist.conversations_to_answer(db, house.id, inbox.incoming_ids(payload))
+    await db.commit()  # the reply runs after this; hold no connection meanwhile
+    if waiting:
+        background.add_task(receptionist.answer_soon, waiting)
     return env({"accepted": True})
 
 
@@ -364,6 +389,24 @@ class ConversationUpdate(Body):
     department: Department | None = None
     topic: Literal["general", "sales", "support", "complaint"] | None = None
     priority: PriorityValue | None = None
+    ai_paused: bool | None = None
+
+
+class ReceptionistBody(Body):
+    enabled: bool
+    knowledge: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20000)]
+    max_per_chat: int = Field(default=10, ge=1, le=50)
+    max_per_day: int = Field(default=200, ge=1, le=5000)
+
+
+class TryLine(Body):
+    who: Literal["customer", "us"]
+    text: Message
+
+
+class TryBody(Body):
+    knowledge: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20000)]
+    messages: list[TryLine] = Field(min_length=1, max_length=20)
 
 
 class SendBody(Body):

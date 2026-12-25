@@ -215,6 +215,10 @@ class Settings(BaseSettings):
     REQUEST_LOG_ENABLED: bool = True
     LOG_LEVEL: str = "INFO"
     # AI Business Assistant (fail-closed until enabled + approved provider + key)
+    # AI receptionist on WhatsApp (Ribdigi House only). Separate from AI_ENABLED, which companies see.
+    ANTHROPIC_API_KEY: str = ""
+    RECEPTIONIST_MODEL: str = "claude-opus-5-6"
+    RECEPTIONIST_DELAY_SECONDS: float = 6.0
     AI_ENABLED: bool = False
     AI_PROVIDER: str = "none"  # none | openai | mock (mock = non-production only)
     AI_API_KEY: str = ""

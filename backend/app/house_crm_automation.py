@@ -368,6 +368,7 @@ async def _act(db: AsyncSession, run: m.HcAutomationRun, index: int, action: dic
             await tickets.change(db, claims, ticket, {"assignee_user_id": user.id})
         elif conversation is not None:
             conversation.assignee_id, conversation.updated_at = user.id, utcnow()
+            conversation.ai_paused, conversation.ai_note = True, "Assigned to a person"
         elif lead is not None:
             lead.assigned_to, lead.updated_at = user.id, utcnow()
         elif contact is not None:

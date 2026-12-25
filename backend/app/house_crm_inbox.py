@@ -220,6 +220,9 @@ async def _incoming(db: AsyncSession, number: m.HcWhatsappNumber, message: dict,
             contact_id=contact.id,
             department="support" if contact.category == "erp_tenant" else "general",
             assignee_id=contact.support_owner_id or contact.sales_owner_id,
+            # A contact somebody already looks after is theirs, not the AI receptionist's.
+            ai_paused=bool(contact.support_owner_id or contact.sales_owner_id),
+            ai_note="This customer has an owner" if contact.support_owner_id or contact.sales_owner_id else None,
             unread_count=0,
             created_at=utcnow(),
         )
@@ -310,6 +313,19 @@ async def _status(db: AsyncSession, tenant_id: str, status: dict) -> None:
         conversation.updated_at = utcnow()
 
 
+def incoming_ids(payload: dict) -> list[str]:
+    """WhatsApp ids of the customer messages in one webhook delivery."""
+    try:
+        return [
+            str(message["id"])[:160]
+            for entry in payload.get("entry") or []
+            for change in entry.get("changes") or []
+            for message in (change.get("value") or {}).get("messages") or []
+        ]
+    except (AttributeError, KeyError, TypeError):
+        return []
+
+
 # ------------------------------------------------------------------ reading
 
 
@@ -359,6 +375,8 @@ def serialize_conversation(row: m.HcConversation, contact: m.HcContact, names: d
         "last_message_at": iso(row.last_message_at),
         "window_open": window_open(row),
         "is_new": row.first_reply_at is None,
+        "ai_paused": row.ai_paused,
+        "ai_note": row.ai_note,
     }
 
 
@@ -415,7 +433,7 @@ def serialize_message(row: m.HcMessage, names: dict[str, str]) -> dict:
         "wa_message_id": row.wa_message_id,
         "reply_to": row.reply_to_wa_id,
         "template_name": row.template_name,
-        "sent_by": names.get(row.sent_by or ""),
+        "sent_by": "AI receptionist" if row.by_ai else names.get(row.sent_by or ""),
         "created_at": iso(row.created_at),
     }
 
@@ -618,6 +636,7 @@ async def deliver(
     if by_person:
         conversation.first_reply_at = conversation.first_reply_at or row.created_at
         conversation.assignee_id = conversation.assignee_id or sent_by
+        conversation.ai_paused, conversation.ai_note = True, "A person replied"
         conversation.unread_count = 0
     conversation.updated_at = utcnow()
     contact.last_contact_at = row.created_at
@@ -741,12 +760,17 @@ async def update_conversation(db: AsyncSession, claims: dict, conversation_id: s
                 raise HTTPException(status_code=422, detail="Choose an active inbox user")
         if target != conversation.assignee_id:
             conversation.assignee_id = target
+            if target:
+                conversation.ai_paused, conversation.ai_note = True, "Assigned to a person"
             if target and target != claims["sub"]:
                 contact = await contacts.get(db, claims["tenant_id"], conversation.contact_id)
                 await notifications_svc.create_notification(
                     db, tenant_id=claims["tenant_id"], user_id=target, title="A conversation was assigned to you",
                     message=contact.name, entity_type="hc_conversation", entity_id=conversation.id, send_email=False,
                 )
+    if data.get("ai_paused") is not None:
+        conversation.ai_paused = data["ai_paused"]
+        conversation.ai_note = "Turned off by a person" if data["ai_paused"] else None
     for field in ("status", "department", "topic", "priority"):
         if data.get(field):
             setattr(conversation, field, data[field])

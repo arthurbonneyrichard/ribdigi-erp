@@ -181,6 +181,7 @@ export function Inbox({ say, caps, staff, initial, go }: { say: Say; caps: strin
                   <small>{CATEGORY_WORDS[row.category]}</small>
                   <small>{row.assignee || 'Unassigned'}</small>
                   <small>{row.department}</small>
+                  {row.ai_paused && row.ai_note ? <small>AI off</small> : null}
                   {row.priority !== 'normal' ? <small>{PRIORITY_WORDS[row.priority]}</small> : null}
                   {row.status !== 'open' ? <small>{row.status}</small> : null}
                 </span>
@@ -430,6 +431,12 @@ function Profile({ thread, say, caps, staff, done, go }: { thread: Thread; say: 
       {field('Department', 'department', conversation.department, [['general', 'General'], ['sales', 'Sales'], ['support', 'Support'], ['technical', 'Technical']])}
       {field('About', 'topic', conversation.topic, [['general', 'General'], ['sales', 'Sales enquiry'], ['support', 'Technical support'], ['complaint', 'Complaint']])}
       {field('Priority', 'priority', conversation.priority, Object.entries(PRIORITY_WORDS))}
+      <p>
+        AI receptionist: {conversation.ai_paused ? `off for this chat (${conversation.ai_note || 'turned off'})` : 'may answer this chat when switched on'}
+      </p>
+      <button type="button" disabled={busy} onClick={() => void change({ ai_paused: !conversation.ai_paused })}>
+        {conversation.ai_paused ? 'Let the AI answer this chat again' : 'Stop the AI for this chat'}
+      </button>
       {caps.includes('tickets') ? (
         <>
           <h4>Support tickets</h4>

@@ -369,6 +369,8 @@ DATASET_SPECS: list[tuple[str, type]] = [
     ("hc_messages", m.HcMessage),
     ("hc_quick_replies", m.HcQuickReply),
     ("hc_quotes", m.HcQuote),
+    ("hc_receptionist", m.HcReceptionist),
+    ("hc_ai_turns", m.HcAiTurn),
     ("hc_support_access", m.HcSupportAccess),
     ("hc_support_actions", m.HcSupportAction),
     ("hc_templates", m.HcTemplate),
