@@ -7,7 +7,7 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { lanAddresses, normaliseAddress, startLanProxy, type LanProxy } from '../electron/services/lanProxy';
+import { CA_PATH, INSTALL_PATH, caFingerprint, lanAddresses, normaliseAddress, startLanProxy, type LanProxy } from '../electron/services/lanProxy';
 import { ensureLanCert } from '../electron/services/lanCert';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../electron/services/settings';
 
@@ -15,9 +15,9 @@ const SECRET = crypto.randomBytes(32).toString('hex');
 const toolsPy = path.join(__dirname, '..', '..', '..', 'backend', 'local_tools.py');
 const python = process.env.PYTHON || 'python';
 
-function certIn(dir: string, names: string[]): { key: string; cert: string } {
+function certIn(dir: string, names: string[]): { key: string; cert: string; ca: string } {
   execFileSync(python, [toolsPy, 'cert', dir, ...names], { stdio: 'pipe' });
-  return { key: fs.readFileSync(path.join(dir, 'key.pem'), 'utf8'), cert: fs.readFileSync(path.join(dir, 'cert.pem'), 'utf8') };
+  return { key: fs.readFileSync(path.join(dir, 'key.pem'), 'utf8'), cert: fs.readFileSync(path.join(dir, 'cert.pem'), 'utf8'), ca: fs.readFileSync(path.join(dir, 'ca.pem'), 'utf8') };
 }
 
 /** A stand-in for the built-in web server: it echoes what it was sent, and can redirect. */
@@ -54,8 +54,8 @@ function call(port: number, opts: { path?: string; method?: string; headers?: Re
 async function withProxy(over: Partial<Parameters<typeof startLanProxy>[0]>, run: (p: LanProxy, up: number) => Promise<void>): Promise<void> {
   const up = await upstream();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-'));
-  const { key, cert } = certIn(dir, ['127.0.0.1']);
-  const proxy = await startLanProxy({ port: 0, bind: '127.0.0.1', upstreamPort: up.port, secret: SECRET, key, cert, maxDevices: 3, ...over });
+  const { key, cert, ca } = certIn(dir, ['127.0.0.1']);
+  const proxy = await startLanProxy({ port: 0, bind: '127.0.0.1', upstreamPort: up.port, secret: SECRET, key, cert, ca, maxDevices: 3, ...over });
   try {
     await run(proxy, up.port);
   } finally {
@@ -187,6 +187,8 @@ test('the certificate names this PC\'s addresses, is reused, and is made again w
   const moved = await ensureLanCert(dir, ['192.168.1.99', 'localhost'], run);
   assert.equal(made, 2);
   assert.match(new crypto.X509Certificate(moved.cert).subjectAltName ?? '', /192\.168\.1\.99/);
+  assert.equal(moved.ca, first.ca, 'devices that trusted the authority keep trusting it after the address changes');
+  assert.ok(new crypto.X509Certificate(moved.cert).verify(new crypto.X509Certificate(moved.ca).publicKey));
   // About to expire: made again.
   await ensureLanCert(dir, ['192.168.1.99', 'localhost'], run, Date.now() + 5 * 365 * 86_400_000);
   assert.equal(made, 3);
@@ -202,4 +204,62 @@ test('the network door is off by default and the setting is remembered', () => {
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ lanEnabled: 'yes' }));
   assert.equal(loadSettings(dir).lanEnabled, false); // only a real true turns it on
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+
+test('the certificate is genuinely valid: a client that trusts only the shop authority connects with full checking on', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lanca-'));
+  const { key, cert, ca } = certIn(dir, ['127.0.0.1', 'localhost']);
+  const up = await upstream();
+  const proxy = await startLanProxy({ port: 0, bind: '127.0.0.1', upstreamPort: up.port, secret: SECRET, key, cert, ca, maxDevices: 3 });
+  const strict = (host: string, trust?: string) => new Promise<number | string>((resolve) => {
+    const req = https.request({ host: '127.0.0.1', servername: host, port: proxy.port, path: '/', ca: trust, agent: false, rejectUnauthorized: true }, (res) => resolve(res.statusCode ?? 0));
+    req.on('error', (e) => resolve((e as NodeJS.ErrnoException).code || e.message));
+    req.end();
+  });
+  try {
+    assert.equal(await strict('127.0.0.1', ca), 200);
+    assert.notEqual(await strict('127.0.0.1'), 200); // without installing the authority the browser still warns
+    assert.notEqual(await strict('192.168.9.9', ca), 200); // a name the certificate does not carry
+    // The authority itself may only vouch for private addresses: a certificate for a public one does not verify.
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lanca2-'));
+    execFileSync(python, [toolsPy, 'cert', other, '8.8.8.8'], { stdio: 'pipe' });
+    const leaf = new crypto.X509Certificate(fs.readFileSync(path.join(other, 'cert.pem')));
+    const authority = new crypto.X509Certificate(fs.readFileSync(path.join(other, 'ca.pem')));
+    assert.ok(leaf.verify(authority.publicKey)); // signed by it, but a validating client refuses the name:
+    const check = (() => { try { execFileSync('openssl', ['verify', '-CAfile', path.join(other, 'ca.pem'), path.join(other, 'cert.pem')], { stdio: 'pipe' }); return 'ok'; } catch (e) { return String((e as { stdout?: Buffer }).stdout); } })();
+    assert.notEqual(check, 'ok', 'permitted-subtree violation expected');
+    fs.rmSync(other, { recursive: true, force: true });
+  } finally {
+    await proxy.stop();
+    up.server.closeAllConnections();
+    up.server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the authority is offered for download, on https and on plain http, only to the shop network', async () => {
+  await withProxy({}, async (proxy) => {
+    const viaHttps = await call(proxy.port, { path: CA_PATH });
+    assert.equal(viaHttps.status, 200);
+    assert.equal(viaHttps.headers['content-type'], 'application/x-x509-ca-cert');
+    assert.match(viaHttps.text, /BEGIN CERTIFICATE/);
+    assert.doesNotMatch(viaHttps.text, /PRIVATE KEY/);
+    const fp = caFingerprint(viaHttps.text);
+    const page = await call(proxy.port, { path: INSTALL_PATH });
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes(fp), 'the page shows the same security number');
+    assert.match(String(page.headers['content-security-policy']), /default-src 'none'/);
+    const plain = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: proxy.port, path: CA_PATH, agent: false }, (res) => { let t = ''; res.on('data', (c) => (t += c)); res.on('end', () => resolve({ status: res.statusCode ?? 0, text: t })); });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(plain.status, 200);
+    assert.equal(plain.text, viaHttps.text);
+  });
+  await withProxy({ addressOf: () => '8.8.8.8' }, async (proxy) => {
+    assert.equal((await call(proxy.port, { path: CA_PATH })).status, 403);
+    assert.equal((await call(proxy.port, { path: INSTALL_PATH })).status, 403);
+  });
 });

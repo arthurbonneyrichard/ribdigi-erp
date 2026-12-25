@@ -61,17 +61,21 @@ def export_company(data_dir: str, dest: str) -> None:
 
 
 def make_certificate(out_dir: str, names: list[str]) -> None:
-    """A self-signed certificate for the shop's own network (other devices reach this PC by its local address).
-    Written as key.pem and cert.pem in the folder. It names the addresses given, so a browser's warning is only about
-    trust, never about a wrong name. Valid for 5 years."""
+    """The certificates for the shop's own network.
+
+    A small private certificate authority is made once (ca.pem + ca-key.pem; the key never leaves this PC). It may only vouch
+    for private-network addresses and localhost, so even if another device trusts it, it cannot be used to impersonate a public
+    website. The door's own certificate (cert.pem + key.pem) is signed by it and made again whenever the PC's addresses change;
+    devices that installed ca.pem once keep trusting every new one. Named addresses go on the door's certificate."""
     import datetime
     import ipaddress
+    import socket
     from pathlib import Path
 
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
     san: list[x509.GeneralName] = []
     for name in names:
@@ -81,23 +85,74 @@ def make_certificate(out_dir: str, names: list[str]) -> None:
             san.append(x509.DNSName(name))
     if not san:
         raise SystemExit("cert needs at least one address or name")
-    key = ec.generate_private_key(ec.SECP256R1())
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ribdigi ERP (this shop)")])
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
     now = datetime.datetime.now(datetime.timezone.utc)
+    ca_key_file, ca_file = out / "ca-key.pem", out / "ca.pem"
+
+    if ca_key_file.exists() and ca_file.exists():
+        ca_key = serialization.load_pem_private_key(ca_key_file.read_bytes(), password=None)
+        ca_cert = x509.load_pem_x509_certificate(ca_file.read_bytes())
+    else:
+        ca_key = ec.generate_private_key(ec.SECP256R1())
+        try:
+            shop = socket.gethostname()[:40]
+        except OSError:
+            shop = "this PC"
+        ca_name = x509.Name([
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ribdigi ERP"),
+            x509.NameAttribute(NameOID.COMMON_NAME, f"Ribdigi ERP shop network ({shop})"),
+        ])
+        private_nets = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"]
+        ca_cert = (
+            x509.CertificateBuilder()
+            .subject_name(ca_name)
+            .issuer_name(ca_name)
+            .public_key(ca_key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=365 * 10))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(
+                x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False, data_encipherment=False,
+                              key_agreement=False, key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False),
+                critical=True,
+            )
+            .add_extension(
+                x509.NameConstraints(
+                    permitted_subtrees=[x509.IPAddress(ipaddress.ip_network(n)) for n in private_nets] + [x509.DNSName("localhost")],
+                    excluded_subtrees=None,
+                ),
+                critical=True,
+            )
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
+            .sign(ca_key, hashes.SHA256())
+        )
+        ca_key_file.write_bytes(
+            ca_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        )
+        ca_file.write_bytes(ca_cert.public_bytes(serialization.Encoding.PEM))
+
+    key = ec.generate_private_key(ec.SECP256R1())
     cert = (
         x509.CertificateBuilder()
-        .subject_name(subject)
-        .issuer_name(subject)
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ribdigi ERP (this shop)")]))
+        .issuer_name(ca_cert.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - datetime.timedelta(days=1))
-        .not_valid_after(now + datetime.timedelta(days=365 * 5))
+        .not_valid_after(now + datetime.timedelta(days=800))
         .add_extension(x509.SubjectAlternativeName(san), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .sign(key, hashes.SHA256())
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .add_extension(
+            x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False, data_encipherment=False,
+                          key_agreement=False, key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False),
+            critical=True,
+        )
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_cert.public_key()), critical=False)
+        .sign(ca_key, hashes.SHA256())
     )
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
     (out / "key.pem").write_bytes(
         key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     )

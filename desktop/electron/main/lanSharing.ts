@@ -4,10 +4,9 @@
  */
 import { clipboard, dialog } from 'electron';
 import { execFile } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import { ensureLanCert } from '../services/lanCert';
-import { lanAddresses, startLanProxy, type LanProxy } from '../services/lanProxy';
+import { caFingerprint, lanAddresses, startLanProxy, INSTALL_PATH, type LanProxy } from '../services/lanProxy';
 import { logLine } from '../services/log';
 import { loadSettings, saveSettings } from '../services/settings';
 import { makeLanCertificate } from './localEdition';
@@ -29,6 +28,7 @@ export type LanSharingOptions = { userData: string; title: string; port: number;
 
 export class LanSharing {
   private proxy: LanProxy | null = null;
+  private fingerprint = '';
 
   constructor(private readonly o: LanSharingOptions) {}
 
@@ -48,9 +48,10 @@ export class LanSharing {
 
   async start(): Promise<void> {
     if (this.proxy) return;
-    const names = [...lanAddresses(), os.hostname(), 'localhost'];
-    const { key, cert } = await ensureLanCert(path.join(this.o.userData, 'lan'), names, makeLanCertificate);
-    this.proxy = await startLanProxy({ port: this.o.port, upstreamPort: this.o.upstreamPort, secret: this.o.secret, key, cert, maxDevices: this.limit });
+    const names = [...lanAddresses(), 'localhost'];
+    const { key, cert, ca } = await ensureLanCert(path.join(this.o.userData, 'lan'), names, makeLanCertificate);
+    this.fingerprint = caFingerprint(ca);
+    this.proxy = await startLanProxy({ port: this.o.port, upstreamPort: this.o.upstreamPort, secret: this.o.secret, key, cert, ca, maxDevices: this.limit });
     logLine(path.join(this.o.userData, 'logs'), 'info', `other devices: door open on port ${this.o.port} for ${lanAddresses().join(', ') || 'no address found'}`);
   }
 
@@ -89,8 +90,12 @@ export class LanSharing {
       detail:
         `On the other device, open a browser and go to:\n\n${urls.join('\n') || '(no shop network address found)'}\n\n` +
         `Connected in the last 15 minutes: ${this.proxy.devices().length} of ${this.limit} devices.\n\n` +
-        'The first time, the browser warns that the connection is not trusted. That is expected: choose Advanced, then Continue. ' +
-        'The connection is still encrypted. Keep this computer on and the ERP open while the other devices work.',
+        'To remove the "not secure" warning, do this once on each device: open\n' +
+        `${lanAddresses().map((ip) => `http://${ip}:${this.o.port}${INSTALL_PATH}`).join('\n') || '(no address)'}\n` +
+        'and follow the steps there (note: http:// for this one page). Its security number must match:\n' +
+        `${this.fingerprint}\n\n` +
+        'Until then you can still choose Advanced, then Continue; the connection is encrypted either way. Keep this computer on and the ERP open while the other devices work. ' +
+        'If this computer\'s address changes, give it a fixed address in your router so it stays the same.',
       buttons: ['Copy address', 'Turn off', 'Close'],
       defaultId: 2,
       cancelId: 2,
