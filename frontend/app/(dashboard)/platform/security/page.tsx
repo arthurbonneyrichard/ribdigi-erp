@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import PageSkeleton from '../../../../components/PageSkeleton';
 import { Metric, Tabs, Tag } from '../../../../components/PlatformUi';
-import { api } from '../../../../lib/api';
+import { api, apiFetch } from '../../../../lib/api';
 import { getMe } from '../../../../lib/meCache';
 import './security.css';
 
@@ -111,6 +111,16 @@ export default function SecurityOperationsCentre() {
   const act = (token: string, path: string, body?: unknown) =>
     api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers: { 'X-Step-Up': token }, errorDialog: false });
 
+  const exportCsv = () => critical('Download the security event log', async (t) => {
+    const r = await apiFetch('/platform/security/events/export?hours=168', { headers: { 'X-Step-Up': t }, errorDialog: false });
+    if (!r.ok) throw new Error('Could not export the log');
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = 'security-events.csv'; a.click();
+    URL.revokeObjectURL(url);
+    setNotice('Last 7 days of events downloaded');
+  });
+
   async function verifyChain() {
     try { const r = await api('/platform/security/verify', { method: 'POST', errorDialog: false });
       setChain(r.data.ok ? `Log intact (${r.data.checked} records checked)` : `LOG TAMPERED near record ${r.data.broken_at}`);
@@ -166,7 +176,8 @@ export default function SecurityOperationsCentre() {
             <option value="">All</option><option value="critical">Critical</option><option value="high">High</option>
             <option value="medium">Medium</option><option value="low">Low</option>
           </select></label>{' '}
-        <button className="btn" onClick={verifyChain}>Check log integrity</button> {chain && <strong>{chain}</strong>}
+        <button className="btn" onClick={verifyChain}>Check log integrity</button>{' '}
+        {canAct && <button className="btn" aria-label="Download security events as CSV" onClick={exportCsv}>Download events (CSV)</button>} {chain && <strong>{chain}</strong>}
         <EventTable rows={events} canAct={canAct} onBlock={(ip) => { setBlockIp(ip); setTab('blocks'); }} />
       </>)}
 
