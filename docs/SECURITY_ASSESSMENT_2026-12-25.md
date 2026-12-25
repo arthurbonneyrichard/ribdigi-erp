@@ -1,0 +1,26 @@
+# Security assessment, phase 0 and 1 (25 Dec 2026)
+
+Scope so far: a first read of the backend security code and the build of the event log and alert queue. This is not a full audit. Items marked "not yet checked" have not been looked at.
+
+## Already in place (found in the code, covered by existing tests)
+- Account lockout ladder (15/30/60/120 min), per-IP login buckets, generic 401 answers (`auth_guard.py`).
+- TOTP and passkeys, optional at login (`LOGIN_2FA_ENABLED` defaults to false).
+- Hash-chained, per-company audit log with a verify function (`audit.py`).
+- Security headers and a nonce-based CSP (`middleware.py`, `frontend/proxy.ts`).
+- Production refuses a weak `JWT_SECRET_KEY` (`config.py`).
+- Server monitor with alerts to platform staff.
+
+## Findings
+- Medium: passwords use bcrypt, not Argon2id. bcrypt is acceptable. Changing the algorithm needs a rehash-on-login step, so it is planned, not done.
+- Medium: `LOGIN_2FA_ENABLED` defaults to false. Production must set it true. Platform and company administrators are not yet forced to enrol (phase 5).
+- Medium: failures were only written to a log line and the per-company audit log. The owner had no platform-wide event list and no push alert. Phase 1 adds both.
+- Not yet checked: upload file-signature checks and malware scanning, tenant isolation tests across every route, database account privileges, row-level security, Docker and firewall settings, secrets in git history, dependency scans.
+
+## Phase 1 status
+- Fully implemented and tested: hash-chained `security_events` with tamper detection; durable `security_alerts` queue with retry and backoff, a cooldown that counts repeats instead of re-sending, and a stop after the maximum attempts; secrets redacted from event details; owner-only API under `/platform/security`; a lockout now records a HIGH event and queues one alert (7 tests).
+- Implemented but awaiting configuration: email delivery needs the platform SMTP settings; the worker job `deliver_security_alerts` needs the Celery worker and beat restarted. Severity floor and cooldown are `SECURITY_ALERT_*` settings.
+- Not implemented: WhatsApp and SMS channels, the Security Operations Centre screens, IP blocking, detection rules, honeypots, forced MFA, infrastructure hardening.
+
+## Deploy notes
+- Migration `20261225_0275` is additive and follows `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
+- Nothing here has been deployed or run against production.

@@ -163,6 +163,13 @@ def sample_server_health() -> dict:
     return jobs_svc.run_async(jobs_svc.job_sample_server_health())
 
 
+@celery.task(name="app.tasks.deliver_security_alerts")
+def deliver_security_alerts() -> dict:
+    if not settings.CELERY_ENABLED:
+        return {"skipped": True, "reason": "CELERY_ENABLED=false"}
+    return jobs_svc.run_async(jobs_svc.job_deliver_security_alerts())
+
+
 @celery.task(name="app.tasks.hotel_daily_close")
 def hotel_daily_close() -> dict:
     if not settings.CELERY_ENABLED:

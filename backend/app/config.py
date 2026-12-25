@@ -170,6 +170,10 @@ class Settings(BaseSettings):
     # SaaS subscription billing (tenants paying for Ribdigi). mock | paystack | flutterwave.
     # mock never charges in production. A live provider charges only with its secret.
     BILLING_PROVIDER: str = "mock"
+    # Security Operations Centre alerts (app/security_events.py)
+    SECURITY_ALERT_MIN_SEVERITY: str = "medium"  # low|medium|high|critical
+    SECURITY_ALERT_COOLDOWN_MINUTES: int = 15  # same threat + source is sent once per window
+    SECURITY_ALERT_MAX_ATTEMPTS: int = 6
     PAYSTACK_SECRET_KEY: str = ""
     FLUTTERWAVE_SECRET_KEY: str = ""
     FLUTTERWAVE_WEBHOOK_HASH: str = ""
