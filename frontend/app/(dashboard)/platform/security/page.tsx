@@ -46,16 +46,19 @@ export default function SecurityOperationsCentre() {
   const [blockWhy, setBlockWhy] = useState('');
   const [blockHours, setBlockHours] = useState('24');
   const [filter, setFilter] = useState('');
+  const [cfg, setCfg] = useState<any>(null);
 
   const load = useCallback(async () => {
     try {
-      const [o, e, a, b] = await Promise.all([
+      const [o, e, a, b, s] = await Promise.all([
         api('/platform/security/overview', { errorDialog: false }),
         api(`/platform/security/events?limit=200${filter ? `&severity=${filter}` : ''}`, { errorDialog: false }),
         api('/platform/security/alerts?limit=100', { errorDialog: false }),
         api('/platform/security/blocks', { errorDialog: false }),
+        api('/platform/security/settings', { errorDialog: false }),
       ]);
       setOverview(o.data); setEvents(e.data || []); setAlerts(a.data || []); setBlocks(b.data || []);
+      setCfg((prev: any) => prev || s.data);
       setError('');
     } catch (err: any) {
       setError(err.message || 'Could not load security data');
@@ -154,6 +157,7 @@ export default function SecurityOperationsCentre() {
         { key: 'honeypot', label: 'Honeypot', count: honeypot.length },
         { key: 'alerts', label: 'Alert delivery', count: alerts.length, alert: alerts.some((a) => a.status === 'failed') },
         { key: 'sources', label: 'Top sources' },
+        { key: 'settings', label: 'Alert channels' },
       ]} />
 
       {tab === 'incidents' && (<>
@@ -214,6 +218,38 @@ export default function SecurityOperationsCentre() {
             <tr key={r.ip}><td>{r.ip}</td><td>{r.events}</td>
               <td>{canAct && <button className="btn btn-danger" onClick={() => { setBlockIp(r.ip); setTab('blocks'); }}>Block…</button>}</td></tr>))}
             {!overview?.top_ips?.length && <tr><td colSpan={3}>Nothing in the last day.</td></tr>}</tbody></table>
+      )}
+      {tab === 'settings' && cfg && (
+        <form className="plat-form" aria-label="Alert channels" onSubmit={(ev) => {
+          ev.preventDefault();
+          const lines = (s: string) => s.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+          const body = {
+            email_enabled: cfg.email_enabled,
+            whatsapp: { enabled: cfg.whatsapp.enabled, min_severity: cfg.whatsapp.min_severity, to: Array.isArray(cfg.whatsapp.to) ? cfg.whatsapp.to : lines(cfg.whatsapp.to) },
+            sms: { enabled: cfg.sms.enabled, min_severity: cfg.sms.min_severity, to: Array.isArray(cfg.sms.to) ? cfg.sms.to : lines(cfg.sms.to) },
+          };
+          critical('Save alert channels', async (t) => {
+            const r = await api('/platform/security/settings', { method: 'PUT', body: JSON.stringify(body), headers: { 'X-Step-Up': t }, errorDialog: false });
+            setCfg(r.data); setNotice('Alert channels saved');
+          });
+        }}>
+          <label><input type="checkbox" checked={cfg.email_enabled} onChange={(e) => setCfg({ ...cfg, email_enabled: e.target.checked })} /> Email to platform staff</label>
+          {(['whatsapp', 'sms'] as const).map((ch) => (
+            <fieldset key={ch}>
+              <legend>{ch === 'whatsapp' ? 'WhatsApp' : 'SMS'} {cfg[`${ch}_ready`] ? '' : '(not set up on the server yet)'}</legend>
+              <label><input type="checkbox" checked={cfg[ch].enabled} onChange={(e) => setCfg({ ...cfg, [ch]: { ...cfg[ch], enabled: e.target.checked } })} /> Send</label>{' '}
+              <label>From level{' '}
+                <select aria-label={`${ch} minimum level`} value={cfg[ch].min_severity} onChange={(e) => setCfg({ ...cfg, [ch]: { ...cfg[ch], min_severity: e.target.value } })}>
+                  <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical only</option>
+                </select></label>
+              <textarea aria-label={`${ch} phone numbers`} rows={2} placeholder="+233241234567 (one per line)"
+                value={Array.isArray(cfg[ch].to) ? cfg[ch].to.join('\n') : cfg[ch].to}
+                onChange={(e) => setCfg({ ...cfg, [ch]: { ...cfg[ch], to: e.target.value } })} />
+            </fieldset>
+          ))}
+          <button className="btn btn-primary" type="submit">Save</button>
+          <p style={{ opacity: 0.7 }}>Phone numbers need the country code. Keys and tokens are kept on the server, never here.</p>
+        </form>
       )}
       <p style={{ opacity: 0.7, marginTop: 16 }}>Location is not shown: an address does not prove who someone is or where they are.</p>
 
