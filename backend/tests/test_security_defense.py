@@ -122,3 +122,14 @@ async def test_owner_can_block_and_lift_and_tenants_cannot(client, db_session):
     assert (await ac.get("/api/v1/platform/security/blocks", headers=tenant)).status_code == 403
     assert (await ac.post("/api/v1/platform/security/blocks", headers=tenant,
                           json={"ip": "203.0.113.51", "reason": "should not work"})).status_code == 403
+
+
+def test_private_network_addresses_are_never_blocked():
+    import ipaddress
+
+    from app import security_defense as d
+
+    for ip in ("10.0.0.5", "172.18.0.4", "192.168.1.130", "169.254.1.1", "100.64.0.9", "fd00::1", "fe80::1"):
+        assert d.is_internal(ipaddress.ip_address(ip)), ip
+    for ip in ("203.0.113.7", "198.51.100.23", "8.8.8.8"):
+        assert not d.is_internal(ipaddress.ip_address(ip)), ip
