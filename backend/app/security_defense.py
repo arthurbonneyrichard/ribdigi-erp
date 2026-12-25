@@ -131,7 +131,7 @@ async def lift(db: AsyncSession, row: m.IpBlock, *, by: str | None) -> None:
     await db.flush()
 
 
-async def react(db: AsyncSession, request, finding: tuple[str, str, str]) -> bool:
+async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False) -> bool:
     """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked."""
     category, severity, reason = finding
     ip = security_events.client_ip(request)
@@ -151,17 +151,17 @@ async def react(db: AsyncSession, request, finding: tuple[str, str, str]) -> boo
                 )
             )
         ).scalar() or 0
-        if recent >= max(int(settings.SECURITY_BLOCK_THRESHOLD), 1):
+        if force_block or recent >= max(int(settings.SECURITY_BLOCK_THRESHOLD), 1):
             earlier = (
                 await db.execute(select(func.count()).select_from(m.IpBlock).where(m.IpBlock.ip_address == ip))
             ).scalar() or 0
             ladder = _ladder()
             hours = ladder[min(earlier, len(ladder) - 1)]
-            await block(db, ip, reason=f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+            await block(db, ip, reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                         hours=hours)
             await security_events.record(
                 db, category="ip_blocked", severity="high", ip_address=ip, endpoint=request.url.path[:300],
-                reason=f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+                reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                 response=f"Address blocked for {hours} hours (expires on its own)",
             )
             blocked = True

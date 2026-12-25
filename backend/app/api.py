@@ -621,8 +621,10 @@ from app import platform_monitor_api as platform_monitor_api_mod  # noqa: E402
 
 api.include_router(platform_monitor_api_mod.router)
 from app import security_events_api as security_events_api_mod  # noqa: E402
+from app import security_honeypot as security_honeypot_mod  # noqa: E402
 
 api.include_router(security_events_api_mod.router)
+api.include_router(security_honeypot_mod.router)
 from app import privacy_api as privacy_api_mod  # noqa: E402
 
 api.include_router(privacy_api_mod.router)

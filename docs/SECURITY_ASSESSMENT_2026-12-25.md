@@ -29,6 +29,11 @@ Scope so far: a first read of the backend security code and the build of the eve
 - Limits: only the URL and query string are scanned, not request bodies. A shared office or phone network address that attacks would block everyone behind it for the block time. Cross-tenant attempts, privilege escalation, API abuse, upload and token-misuse detection are not wired yet. Blocks apply per app process cache for up to 10 seconds.
 - Not yet checked: that the 403 front door behaves correctly behind the real reverse proxy (it relies on the existing trusted-proxy handling for the real client address).
 
+## Phase 4 status (honeypots)
+- Fully implemented and tested (5 tests): 13 decoy GET paths and 3 decoy POST sign-ins under `/api/v1` (for example `/admin/backup.sql`, `/.env`, `/phpmyadmin`, `/wp-login.php`). A hit records a HIGH `honeypot` event, queues an alert, blocks the address at once (expiring, 1 hour first) and answers a generic 404 or 401 after a 2 second delay.
+- Isolation: the decoy handlers touch only the security event and block tables. The decoy sign-in never reads or stores the password. A test confirms no real route shares a decoy path. Real traffic is unaffected.
+- Limits: decoys exist only on the API host. Scans of the web address itself (outside `/api`) are served by Next.js and are not caught; that needs a proxy rule. No decoy credentials are planted anywhere real. The honeypot is an in-app decoy, not a separate isolated machine. Switch off with `SECURITY_HONEYPOT_ENABLED=false`.
+
 ## Deploy notes
 - Migrations `20261225_0275` and `20261225_0276` are additive and follow `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
 - Nothing here has been deployed or run against production.
