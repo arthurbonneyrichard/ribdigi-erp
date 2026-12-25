@@ -1,0 +1,35 @@
+{
+  "name": "ribdigi-erp-desktop",
+  "productName": "Ribdigi ERP Desktop",
+  "version": "0.1.0",
+  "description": "Ribdigi ERP Desktop. Run smarter, sell faster, grow better.",
+  "private": true,
+  "main": "dist/electron/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.cjs",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test dist/tests/security.test.js dist/tests/localServer.test.js dist/tests/pos.test.js dist/tests/storage.test.js dist/tests/sync.test.js dist/tests/hardware.test.js dist/tests/updates.test.js dist/tests/licence.test.js dist/tests/backup.test.js",
+    "stage-web": "node scripts/stage-web.cjs",
+    "e2e": "node tests/e2e-login.cjs && node tests/e2e-pos.cjs && node tests/e2e-store.cjs && node tests/e2e-offline.cjs && node tests/e2e-sync.cjs && node tests/e2e-hardware.cjs && node tests/e2e-hardening.cjs && node tests/e2e-egress.cjs",
+    "smoke": "node tests/smoke.cjs",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win nsis",
+    "release": "node scripts/release.cjs",
+    "release-local": "node scripts/release-local.cjs",
+    "verify-release": "node scripts/verify-release.cjs",
+    "verify": "npm test && npm run e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "typescript": "5.9.2"
+  },
+  "overrides": {
+    "tar": "^8.2.0",
+    "semver": "^7.8.6"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

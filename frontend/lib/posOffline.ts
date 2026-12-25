@@ -20,7 +20,9 @@ import {
   type PassphraseCiphertext,
 } from './deviceCrypto';
 import { fetchOutsideJournal, mirrorSaleToOutsideJournal } from './posOfflineJournal';
+import { desktopCatalogCache, desktopJournal, desktopSync } from './desktop';
 import { clearOfflineVerifier, isTillLocked } from './posLock';
+import { appVersionLabel } from './desktop';
 
 const DB_NAME = 'ribdigi-pos-offline';
 const DB_VERSION = 3;
@@ -397,7 +399,7 @@ export function envelopeFromGrant(grant: ServerGrant): OfflineAuthEnvelope {
     })),
     allocations_refreshed_at: now,
     catalog_version: now,
-    application_version: 'web',
+    application_version: appVersionLabel('web'),
     scope: partitionScope(grant.tenant_id, grant.user_id, grant.store_id),
   };
 }
@@ -454,6 +456,44 @@ export async function cacheOfflineCatalog(input: {
     customer_count: input.customers.length,
   });
   catalogMem = { scope: input.scope, products: input.products, customers: input.customers };
+  await mirrorCatalogToDesktop(input.scope, cached_at, input.products.length, {
+    products: input.products,
+    customers: input.customers,
+  }).catch(() => undefined);
+}
+
+/** Inside Ribdigi ERP Desktop a second copy of the catalogue lives in the local database. */
+async function mirrorCatalogToDesktop(scope: string, cachedAt: string, count: number, data: unknown): Promise<void> {
+  const cache = desktopCatalogCache();
+  if (!cache) return;
+  const result = await cache.cachePut(scope, cachedAt, count, JSON.stringify(data));
+  if (!result?.ok) throw new Error(result?.message || 'The desktop database did not accept the catalogue');
+}
+
+/** When the browser copy is gone (site data cleared) bring the catalogue back from the desktop database. */
+async function restoreCatalogFromDesktop(scope: string): Promise<boolean> {
+  const cache = desktopCatalogCache();
+  if (!cache || !scope) return false;
+  try {
+    const hit = await cache.cacheGet(scope);
+    if (!hit?.ok || !hit.found || typeof hit.data !== 'string' || !hit.cached_at) return false;
+    const data = JSON.parse(hit.data) as { products?: Array<Record<string, unknown>>; customers?: Array<Record<string, unknown>> };
+    const products = Array.isArray(data.products) ? data.products : [];
+    const customers = Array.isArray(data.customers) ? data.customers : [];
+    requireCrypto();
+    await idbPut('catalog', {
+      id: catalogKey(scope),
+      _scope: scope,
+      enc: await encryptJson({ products, customers }),
+      cached_at: hit.cached_at,
+      count: products.length,
+      customer_count: customers.length,
+    });
+    catalogMem = { scope, products, customers };
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function loadCatalog(): Promise<typeof catalogMem> {
@@ -461,7 +501,8 @@ async function loadCatalog(): Promise<typeof catalogMem> {
   const scope = env?.scope || activeScopeMem;
   if (!scope) return null;
   if (catalogMem && catalogMem.scope === scope) return catalogMem;
-  const row = await idbGet<{ id: string; enc?: string }>('catalog', catalogKey(scope));
+  let row = await idbGet<{ id: string; enc?: string }>('catalog', catalogKey(scope));
+  if (!row?.enc && (await restoreCatalogFromDesktop(scope))) return catalogMem;
   if (!row?.enc) return null;
   try {
     const data = await decryptJson<{ products: Array<Record<string, unknown>>; customers: Array<Record<string, unknown>> }>(
@@ -478,7 +519,10 @@ export async function getCachedCatalogMeta(): Promise<{ cached_at: string; count
   const env = await getOfflineAuthEnvelope();
   const scope = env?.scope || activeScopeMem;
   if (!scope) return null;
-  const meta = await idbGet<{ id: string; cached_at: string; count: number }>('catalog', catalogKey(scope));
+  let meta = await idbGet<{ id: string; cached_at: string; count: number }>('catalog', catalogKey(scope));
+  if (!meta?.cached_at && (await restoreCatalogFromDesktop(scope))) {
+    meta = await idbGet<{ id: string; cached_at: string; count: number }>('catalog', catalogKey(scope));
+  }
   if (!meta?.cached_at) return null;
   return { cached_at: meta.cached_at, count: meta.count || 0 };
 }
@@ -556,6 +600,80 @@ export async function listQueuedSales(): Promise<QueuedSale[]> {
   for (const row of rows) out.push(await revealRecord(row));
   out.sort((a, b) => a.created_at.localeCompare(b.created_at));
   return out;
+}
+
+/**
+ * Inside the desktop app a background sync may have sent (or flagged) a sale while this page was closed.
+ * Bring the browser queue in line with what the desktop database recorded, so the screen shows the truth
+ * and the page does not send the same sale again. Returns how many records changed.
+ */
+export async function adoptDesktopOutcomes(tenantId: string, userId: string): Promise<number> {
+  if (!desktopJournal() || !tenantId || !userId) return 0;
+  let changed = 0;
+  const remote = await fetchOutsideJournal(tenantId, userId);
+  if (!remote.length) return 0;
+  const byId = new Map(remote.map((r) => [r.client_request_id, r as QueuedSale & Record<string, unknown>]));
+  for (const rec of await listQueuedSales()) {
+    const theirs = byId.get(rec.client_request_id);
+    if (!theirs || !isUnsynced(rec.state)) continue;
+    if (theirs.state === 'synced') {
+      rec.state = 'synced';
+      rec.synced_at = (theirs.synced_at as string | null) || new Date().toISOString();
+      rec.server_sale_id = (theirs.server_sale_id as string | null) ?? rec.server_sale_id;
+      rec.server_reference = (theirs.server_reference as string | null) ?? rec.server_reference;
+      rec.last_error_code = null;
+      rec.last_error_message = null;
+      rec.next_retry_at = null;
+      rec.conflict = null;
+    } else if (theirs.state === 'needs_attention' && rec.state !== 'needs_attention') {
+      rec.state = 'needs_attention';
+      rec.last_error_code = (theirs.last_error_code as string | null) ?? null;
+      rec.last_error_message = (theirs.last_error_message as string | null) ?? null;
+      rec.sync_event_id = (theirs.sync_event_id as string | null) ?? rec.sync_event_id ?? null;
+      rec.conflict = (theirs.conflict as QueuedSale['conflict']) ?? rec.conflict ?? null;
+      rec.next_retry_at = null;
+    } else {
+      continue;
+    }
+    await persistRecord(rec);
+    changed += 1;
+  }
+  return changed;
+}
+
+/**
+ * Copies every queued sale into the desktop database. Needed because the local database opens a few seconds after
+ * the app starts, so a sale saved in that window reached only the browser queue. Safe to repeat: a sale already
+ * saved there is left as it is. Returns how many sales are still not copied (0 = all safe).
+ */
+export async function copyQueueToDesktop(): Promise<number> {
+  if (!desktopJournal()) return 0;
+  let missing = 0;
+  for (const rec of await listQueuedSales()) {
+    try {
+      await mirrorSaleToOutsideJournal(rec);
+    } catch {
+      missing += 1;
+    }
+  }
+  return missing;
+}
+
+/** Retries copyQueueToDesktop while the desktop database is still opening. */
+let copyInFlight: Promise<number> | null = null;
+export function copyQueueToDesktopWhenReady(attempts = 15, waitMs = 4000): Promise<number> {
+  if (copyInFlight) return copyInFlight;
+  copyInFlight = (async () => {
+    let missing = await copyQueueToDesktop();
+    for (let i = 1; missing > 0 && i < attempts; i += 1) {
+      await new Promise((r) => setTimeout(r, waitMs));
+      missing = await copyQueueToDesktop();
+    }
+    return missing;
+  })().finally(() => {
+    copyInFlight = null;
+  });
+  return copyInFlight;
 }
 
 /** Older builds stored `expired` for sales they refused to sync. Put them back in the queue. */
@@ -1069,7 +1187,7 @@ export async function revalidateOfflineAccess(
         store_id: ctx.store_id,
         pending_items,
         label: ctx.label || null,
-        app_version: 'web',
+        app_version: appVersionLabel('web'),
         pending_queue_count: summary.pending + summary.syncing + summary.needs_attention,
       }),
     })) as { data: ServerGrant };
@@ -1352,6 +1470,8 @@ export async function importRecoveryPackage(
 export async function clearOfflineOnLogout(): Promise<void> {
   clearOfflineVerifier();
   catalogMem = null;
+  await desktopCatalogCache()?.cacheClear().catch(() => undefined);
+  await desktopSync()?.syncSetAuth(null).catch(() => undefined);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['catalog', 'device_state'], 'readwrite');

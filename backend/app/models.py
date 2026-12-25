@@ -8145,3 +8145,23 @@ class ApprovalRequest(Base):
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class LicenceActivation(Base):
+    """An activation code for the lifetime (own-machine) edition. Only a hash of the code is kept; it is shown once."""
+
+    __tablename__ = "licence_activations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    code_hint: Mapped[str] = mapped_column(String(8))
+    company: Mapped[str] = mapped_column(String(200))
+    slug: Mapped[str] = mapped_column(String(80))
+    admin_email: Mapped[str] = mapped_column(String(200))
+    industry: Mapped[str] = mapped_column(String(30), default="retail")
+    status: Mapped[str] = mapped_column(String(12), default="issued", index=True)  # issued|activated|cancelled
+    machine: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    licence_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

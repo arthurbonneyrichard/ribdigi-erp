@@ -125,6 +125,8 @@ class Settings(BaseSettings):
     TOTP_ENCRYPTION_KEY: str = ""
     # Own key for billing and online-shop gateway secrets. Empty keeps the JWT-derived key.
     SECRETS_ENCRYPTION_KEY: str = ""
+    # Ed25519 private key (PEM) that signs lifetime-edition licences. Empty = online activation is off (503).
+    LICENCE_SIGNING_KEY: str = ""
     # Keys the cashier passcode lookup. Empty derives it from JWT_SECRET_KEY, so rotating that
     # secret would mean reissuing every passcode. Set this once in production.
     POS_PASSCODE_PEPPER: str = ""

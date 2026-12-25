@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+release/
+resources/web/
+resources/release-info.json
+resources/backend/
+release-local/

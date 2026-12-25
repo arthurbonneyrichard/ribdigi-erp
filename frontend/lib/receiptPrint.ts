@@ -6,6 +6,8 @@
  * (components/ReceiptPrinter.tsx) shows the real job status. No browser print dialog is opened.
  */
 
+import { desktopHardware } from './desktop';
+
 export type ReceiptSource =
   | 'pos_sale'
   | 'restaurant_order'
@@ -194,6 +196,18 @@ export function offlineReceiptText(receipt: ReceiptView, width = 32): string {
 
 /** Ask the till agent on this computer to print. Throws with words for the cashier. */
 export async function sendToTillAgent(ref: string, text: string, again = false): Promise<void> {
+  const desktop = desktopHardware();
+  if (desktop) {
+    // Ribdigi ERP Desktop prints by itself: no separate till agent to install.
+    let result: { ok: boolean; message?: string };
+    try {
+      result = await desktop.printLocal(ref, text, again);
+    } catch {
+      throw new Error('The printer in the desktop app could not be reached.');
+    }
+    if (!result?.ok) throw new Error(result?.message || 'The printer could not print.');
+    return;
+  }
   let response: Response;
   try {
     response = await fetch(TILL_AGENT_PRINT_URL, {

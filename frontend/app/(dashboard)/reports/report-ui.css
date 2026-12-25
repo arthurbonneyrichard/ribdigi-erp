@@ -89,7 +89,7 @@
 .report-ui-page .report-generated { flex: 0 0 auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 
 /* ---------- Retail: the modern desk look (scoped like the rest of retail) ---------- */
-.main[data-look="retail"] .report-ui-page { --rp-green: #006B2E; --rp-up: #006B2E; --rp-down: #B42318; }
+.main[data-look="retail"] .report-ui-page { --rp-green: #006B2E; --rp-up: #006B2E; --rp-down: var(--danger); }
 [data-theme="dark"] .main[data-look="retail"] .report-ui-page { --rp-green: #8BDB5C; --rp-up: #8BDB5C; --rp-down: #FF8A80; }
 
 .main[data-look="retail"] .report-ui-page .reports-layout { grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); gap: 22px; }
@@ -173,7 +173,7 @@
   box-shadow: none;
 }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn):hover { background: linear-gradient(135deg, #00592A, #006B2E); }
-[data-theme="dark"] .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn) { background: #7BD14A; color: #0B0C0B; }
+[data-theme="dark"] .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-primary:not(.menu-btn) { background: #7BD14A; color: var(--d-bg); }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-quiet:not(.menu-btn) { background: transparent; border-color: transparent; color: var(--rm-muted); }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-quiet:not(.menu-btn):hover { background: var(--rm-soft); border-color: var(--rm-line); color: var(--rm-ink); }
 .main[data-look="retail"] .report-ui-page .reports-actions button.report-btn-print:not(.menu-btn) { margin-left: auto; }
