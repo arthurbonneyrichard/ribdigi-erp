@@ -690,6 +690,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/crm': 'd:map',
   '/platform/legal': 'document',
   '/platform/monitor': 'd:chart',
+  '/platform/security': 'd:alert',
   '/company/billing': 'd:wallet',
   // Retail entries in the same group would repeat one picture, so each gets its own (d: = DeskIcon).
   '/inventory?tab=products': 'd:box',

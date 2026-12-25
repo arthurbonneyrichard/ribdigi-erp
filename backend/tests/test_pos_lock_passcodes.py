@@ -60,7 +60,7 @@ async def test_passcode_is_hashed_never_stored_plain(client, db_session):
         await db_session.execute(select(m.PosCashierPasscode).where(m.PosCashierPasscode.user_id == seed["u1"].id))
     ).scalar_one()
     assert CODE_A not in row.passcode_hash and CODE_A not in row.lookup_hash
-    assert row.passcode_hash.startswith("$2")
+    assert row.passcode_hash.startswith(("$2", "$argon2id$"))  # bcrypt (older) or Argon2id (new)
 
 
 async def test_duplicate_passcode_rejected_within_company_but_not_across(client, db_session):
