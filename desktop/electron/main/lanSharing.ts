@@ -3,14 +3,27 @@
  * first: what it allows, what it does not protect, and what the other device will show.
  */
 import { clipboard, dialog } from 'electron';
+import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureLanCert } from '../services/lanCert';
 import { lanAddresses, startLanProxy, type LanProxy } from '../services/lanProxy';
+import { logLine } from '../services/log';
 import { loadSettings, saveSettings } from '../services/settings';
 import { makeLanCertificate } from './localEdition';
 
 export const DEFAULT_MAX_DEVICES = 5;
+const RULE = 'Ribdigi ERP Lifetime (shop network)';
+
+/** One Windows firewall rule for this one port, only for devices on the same subnet, on any network type (home wifi is often labelled Public). Asks Windows for permission (UAC). */
+export function addFirewallRule(port: number): Promise<boolean> {
+  if (process.platform !== 'win32') return Promise.resolve(true);
+  const rule = `advfirewall firewall add rule name="${RULE}" dir=in action=allow protocol=TCP localport=${port} remoteip=LocalSubnet profile=any`;
+  const script = `netsh advfirewall firewall delete rule name="${RULE}" | Out-Null; $p = Start-Process netsh -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '${rule.replace(/'/g, "''")}'; exit $p.ExitCode`;
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 120000 }, (err) => resolve(!err));
+  });
+}
 
 export type LanSharingOptions = { userData: string; title: string; port: number; upstreamPort: number; secret: string; maxDevices?: number };
 
@@ -38,12 +51,16 @@ export class LanSharing {
     const names = [...lanAddresses(), os.hostname(), 'localhost'];
     const { key, cert } = await ensureLanCert(path.join(this.o.userData, 'lan'), names, makeLanCertificate);
     this.proxy = await startLanProxy({ port: this.o.port, upstreamPort: this.o.upstreamPort, secret: this.o.secret, key, cert, maxDevices: this.limit });
+    logLine(path.join(this.o.userData, 'logs'), 'info', `other devices: door open on port ${this.o.port} for ${lanAddresses().join(', ') || 'no address found'}`);
   }
 
   async stop(): Promise<void> {
     const p = this.proxy;
     this.proxy = null;
-    if (p) await p.stop();
+    if (p) {
+      await p.stop();
+      logLine(path.join(this.o.userData, 'logs'), 'info', 'other devices: door closed');
+    }
   }
 
   private remember(on: boolean): void {
@@ -56,6 +73,7 @@ export class LanSharing {
     try {
       await this.start();
     } catch (err) {
+      logLine(path.join(this.o.userData, 'logs'), 'error', `other devices: could not restore the door: ${(err as Error).message}`);
       void dialog.showMessageBox({ type: 'warning', title: this.o.title, message: 'Other devices cannot connect right now', detail: `${(err as Error).message}\n\nThis computer's own ERP is not affected. Open Window, then "Other devices on this network..." to try again.`, noLink: true });
     }
   }
@@ -99,20 +117,27 @@ export class LanSharing {
         ' - Only devices on a private (shop) network can connect, never the internet. Do not forward a port on the router to this computer.\n' +
         ` - At most ${this.limit} different devices at a time.\n` +
         ' - Printers and the cash drawer stay connected to this computer. Receipts printed from another device are not sent to them.\n' +
-        ' - Windows will ask to allow this app on the network. Choose Private networks only.',
+        ' - Next, Windows will ask permission (a shield prompt) to add one firewall rule for this port, for devices on your own network only. Please say Yes, or other devices cannot connect.',
       buttons: ['Turn on', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
     });
     if (r.response !== 0) return;
+    logLine(path.join(this.o.userData, 'logs'), 'info', 'other devices: turn on chosen');
     try {
       await this.start();
     } catch (err) {
+      logLine(path.join(this.o.userData, 'logs'), 'error', `other devices: could not turn on: ${(err as Error).message}`);
       dialog.showErrorBox(this.o.title, `Could not turn this on. ${(err as Error).message}`);
       return;
     }
     this.remember(true);
+    const ruleOk = await addFirewallRule(this.o.port);
+    logLine(path.join(this.o.userData, 'logs'), ruleOk ? 'info' : 'warn', `other devices: firewall rule ${ruleOk ? 'added' : 'not added'}`);
+    if (!ruleOk) {
+      await dialog.showMessageBox({ type: 'warning', title: this.o.title, message: 'Windows did not allow the firewall rule', detail: 'Other devices will probably not be able to connect. Turn this on again and answer Yes to the Windows prompt, or ask your IT person to allow incoming TCP port ' + this.o.port + ' from your local network.', noLink: true });
+    }
     await this.dialog();
   }
 }

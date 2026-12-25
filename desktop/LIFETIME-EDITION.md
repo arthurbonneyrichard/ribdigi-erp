@@ -17,7 +17,7 @@ Data lives in `%APPDATA%\Ribdigi ERP Lifetime\local-data`.
 
 ## More than one device in the shop
 The main PC holds the only copy of the data. Other computers, tablets and phones on the same shop network can open the ERP through it:
-1. On the main PC: **Window -> Other devices on this network...** -> read the notice -> **Turn on**. Windows asks to allow the app: choose **Private networks** only.
+1. On the main PC: **Window -> Other devices on this network...** -> read the notice -> **Turn on**. Windows then asks permission (shield prompt) to add one firewall rule for that port, limited to your own network: say Yes.
 2. The window shows an address such as `https://192.168.1.20:47833`. On the other device open it in a browser and sign in with a normal ERP account.
 3. The first time, the browser says the connection is not trusted (the certificate is made by the app itself). Choose Advanced, then Continue. The connection is still encrypted.
 How it is kept safe: it is off until turned on; only the app's own HTTPS door listens on the network (the ERP and data service stay on 127.0.0.1); only private (shop network) addresses are served, never the internet; at most 5 different devices in 15 minutes (set `RIBDIGI_LAN_MAX_DEVICES` to change, 1 to 50); each person needs their own account. Do not forward a router port to the PC.
