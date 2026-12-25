@@ -68,12 +68,24 @@ def _allowlist() -> list:
     return out
 
 
+_INTERNAL = tuple(
+    ipaddress.ip_network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10")
+)
+
+
+def is_internal(addr) -> bool:
+    return any(addr in net for net in _INTERNAL)
+
+
 def never_block(ip: str | None) -> bool:
     try:
         addr = ipaddress.ip_address(ip or "")
     except ValueError:
         return True  # unknown or malformed: cannot be blocked meaningfully
-    return addr.is_loopback or any(addr in net for net in _allowlist())
+    # Never block the server's own network. If a proxy hides the visitor's address, one block on the proxy's
+    # internal address would lock out every user. (Documentation ranges such as 203.0.113.0/24 stay blockable.)
+    return addr.is_loopback or is_internal(addr) or any(addr in net for net in _allowlist())
 
 
 # --- fast check on every request: a short in-process cache in front of the table -------------
