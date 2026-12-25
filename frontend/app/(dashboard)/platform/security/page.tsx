@@ -67,7 +67,7 @@ export default function SecurityOperationsCentre() {
 
   useEffect(() => {
     getMe().then((me: any) => {
-      const role = String(me?.role || '');
+      const role = String(me?.data?.role || '');
       setAllowed(PLATFORM_ROLES.includes(role));
       setCanAct(ACT_ROLES.includes(role));
     }).catch(() => setAllowed(false));
