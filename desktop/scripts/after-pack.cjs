@@ -17,7 +17,7 @@ exports.default = async function afterPack(context) {
   fs.cpSync(src, dest, { recursive: true });
   // Lifetime edition: also carry the bundled backend (embedded Python, packages, backend code).
   const edition = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'resources', 'edition.json'), 'utf8')).edition;
-  if (edition === 'local') {
+  if (edition === 'local' || edition === 'shop') {
     const b = path.join(__dirname, '..', 'resources', 'backend');
     if (!fs.existsSync(path.join(b, 'python', 'python.exe')) || !fs.existsSync(path.join(b, 'src', 'local_edition.py'))) {
       throw new Error('afterPack: resources/backend is not staged. Run "node scripts/stage-backend.cjs" first.');

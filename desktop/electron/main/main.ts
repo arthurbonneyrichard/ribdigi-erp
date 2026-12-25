@@ -20,11 +20,15 @@ import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/up
 import { DEBUG_MARKER_FILE, debuggingRequested, mayStartWithDebugging } from '../security/debugging';
 import { preloadPath, secureWebPreferences, versionArgument } from './window';
 import { LanSharing } from './lanSharing';
+import { resolveEdition, writeRole, type Role } from '../services/role';
 import { clientConfig, downloadCa, fingerprintOf, loadPairing, parseAddress, savePairing, unpairedConfig, verifyServerCertificate, type Pairing } from '../services/clientPairing';
 import { showPrompt } from './promptWindow';
 import { backupDue, backupWithDialogs, createBackup, exportForServer, exportForServerWithDialogs, prepareLocalEdition, readEdition, type LocalEdition } from './localEdition';
 
-const EDITION = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition;
+const BUILD = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition;
+const USER_DATA_OVERRIDE = (process.argv.find((a) => a.startsWith('--user-data-dir=')) ?? '').slice('--user-data-dir='.length) || null;
+const RESOLVED = resolveEdition({ build: BUILD, userDataOverride: USER_DATA_OVERRIDE, appData: app.getPath('appData') });
+const EDITION = RESOLVED.edition;
 const APP_NAME = EDITION === 'client' ? 'Ribdigi ERP Client' : 'Ribdigi ERP Desktop';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
 
@@ -83,17 +87,48 @@ function fatal(message: string): void {
   app.exit(1);
 }
 
+/** One installer, two roles: asks what this computer is, remembers it, and restarts. Nothing on disk is deleted by a change. */
+async function chooseRole(changing: boolean): Promise<void> {
+  const r = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Ribdigi ERP',
+    message: changing ? 'Change what this computer is?' : 'How will this computer be used?',
+    detail:
+      'Main computer: it holds the company\'s data and runs the ERP. A shop has only one. It must stay on while others work.\n\n' +
+      'Another computer in the shop: it connects to the main computer and holds no data. Set up the main computer first.' +
+      (changing ? '\n\nThe app will restart. Data already on this computer is kept, not deleted.' : ''),
+    buttons: ['This is the main computer', 'This is another computer in the shop', 'Cancel'],
+    defaultId: 2,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (r.response === 2) {
+    if (!changing) app.quit();
+    return;
+  }
+  const role: Role = r.response === 0 ? 'server' : 'client';
+  if (changing && ((role === 'server') === (EDITION === 'local'))) return;
+  writeRole({ userDataOverride: USER_DATA_OVERRIDE, appData: app.getPath('appData') }, role);
+  app.relaunch();
+  app.exit(0);
+}
+
 function start(): void {
+  if (RESOLVED.needsChoice) {
+    // A new install of the shop build: ask before anything starts, then restart as that role.
+    void app.whenReady().then(() => chooseRole(false));
+    return;
+  }
   // The Lifetime edition keeps its data in its own folder and uses its own port, so it can sit next to the cloud app.
   // (The app name comes from package.json, which is shared, so without this both editions would use one data folder and one instance lock.)
-  if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
+  if (EDITION === 'local' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
     app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Lifetime'));
   }
   // The Client edition connects to a main Lifetime computer; it has its own data folder and no local server or database.
   if (EDITION === 'client' && !process.argv.some((a) => a.startsWith('--user-data-dir'))) {
     app.setPath('userData', path.join(app.getPath('appData'), 'Ribdigi ERP Client'));
   }
-  if (!process.env.RIBDIGI_LOCAL_PORT && readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') process.env.RIBDIGI_LOCAL_PORT = '47832';
+  if (!process.env.RIBDIGI_LOCAL_PORT && EDITION === 'local') process.env.RIBDIGI_LOCAL_PORT = '47832';
   let config: DesktopConfig;
   try {
     config = EDITION === 'client' ? (() => { const p = loadPairing(app.getPath('userData')); return p ? clientConfig(p) : unpairedConfig(); })() : loadConfig();
@@ -632,7 +667,7 @@ function start(): void {
       setInterval(() => void updates?.checkNow(), 6 * 60 * 60 * 1000).unref();
     }
 
-    const isLocalEdition = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local';
+    const isLocalEdition = EDITION === 'local';
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
@@ -643,6 +678,7 @@ function start(): void {
             ...(isLocalEdition
               ? [{ label: 'Move my data to the Ribdigi server...', click: () => { if (localEdition) void exportForServerWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Back up my data...', accelerator: 'CmdOrCtrl+Shift+B', click: () => { if (localEdition) void backupWithDialogs(localEdition.userData, localEdition.licence); } }, { label: 'Other devices on this network...', click: () => { if (lanSharing) void lanSharing.dialog(); else void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: 'Please wait a moment', detail: 'The ERP is still starting.', noLink: true }); } }]
               : []),
+            ...(BUILD === 'shop' ? [{ label: 'Change what this computer is...', click: () => void chooseRole(true) }] : []),
             ...(EDITION === 'client' ? [{ label: 'Connect to a different main computer...', click: () => void changeMainComputer() }] : []),
             { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {
@@ -664,7 +700,7 @@ function start(): void {
     try {
       // Lifetime edition: check the licence and start the bundled data service before the web server.
       let earlyServer: Promise<LocalServer> | null = null;
-      if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') {
+      if (EDITION === 'local') {
         localEdition = await prepareLocalEdition({ userData: app.getPath('userData'), resourcesDir: path.join(app.getAppPath(), 'resources'), webOrigin: config.erpOrigin,
           onBackendStarting: () => {
             readyGate = new Promise<void>((resolve) => { openGate = resolve; });

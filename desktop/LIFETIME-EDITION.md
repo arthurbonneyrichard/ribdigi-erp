@@ -23,6 +23,9 @@ The main PC holds the only copy of the data. Other computers, tablets and phones
 How it is kept safe: it is off until turned on; only the app's own HTTPS door listens on the network (the ERP and data service stay on 127.0.0.1); only private (shop network) addresses are served, never the internet; at most 5 different devices in 15 minutes (set `RIBDIGI_LAN_MAX_DEVICES` to change, 1 to 50); each person needs their own account. Do not forward a router port to the PC.
 Limits: the main PC must be on with the ERP open; printers and the cash drawer stay on the main PC; offline selling on a tablet is not available this way; use it only on a network you trust, never public wifi. For a bigger business use **Move my data to the Ribdigi server**.
 
+### One installer for both
+The Lifetime installer (`npm run release-local`) is the one to give customers. The first time it opens on a computer it asks: **main computer** or **another computer in the shop**. The answer is remembered (`%APPDATA%\Ribdigi ERP\role.json`) and can be changed with **Window -> Change what this computer is...** (nothing is deleted; the app restarts). A computer that already has a Lifetime licence is treated as the main computer without asking, so existing customers upgrade with no question. The separate Client installer below is the same Client in a smaller package (no data service); it never asks.
+
 ### Ribdigi ERP Client (other Windows computers)
 `Ribdigi-ERP-Client-Setup-<version>.exe` is a small app for the other Windows computers in the shop. It holds no data. Build it with `npm run release-client`.
 1. Turn on **Window -> Other devices on this network...** on the main PC (as above).

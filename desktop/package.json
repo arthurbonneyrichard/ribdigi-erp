@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.cjs",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test dist/tests/security.test.js dist/tests/localServer.test.js dist/tests/pos.test.js dist/tests/storage.test.js dist/tests/sync.test.js dist/tests/hardware.test.js dist/tests/updates.test.js dist/tests/licence.test.js dist/tests/backup.test.js dist/tests/lan.test.js dist/tests/client.test.js",
+    "test": "npm run build && node --test dist/tests/security.test.js dist/tests/localServer.test.js dist/tests/pos.test.js dist/tests/storage.test.js dist/tests/sync.test.js dist/tests/hardware.test.js dist/tests/updates.test.js dist/tests/licence.test.js dist/tests/backup.test.js dist/tests/lan.test.js dist/tests/client.test.js dist/tests/role.test.js",
     "stage-web": "node scripts/stage-web.cjs",
     "e2e": "node tests/e2e-login.cjs && node tests/e2e-pos.cjs && node tests/e2e-store.cjs && node tests/e2e-offline.cjs && node tests/e2e-sync.cjs && node tests/e2e-hardware.cjs && node tests/e2e-hardening.cjs && node tests/e2e-egress.cjs",
     "smoke": "node tests/smoke.cjs",

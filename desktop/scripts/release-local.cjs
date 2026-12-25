@@ -57,7 +57,7 @@ else run('node scripts/stage-web.cjs', { DESKTOP_API_URL: API });
 const savedEdition = fs.readFileSync(editionFile, 'utf8');
 const savedInfo = fs.existsSync(infoFile) ? fs.readFileSync(infoFile, 'utf8') : null;
 try {
-  fs.writeFileSync(editionFile, JSON.stringify({ edition: 'local' }));
+  fs.writeFileSync(editionFile, JSON.stringify({ edition: 'shop' }));
   fs.writeFileSync(infoFile, JSON.stringify({ version: pkg.version, placeholder: false, signed, apiUrl: API, activationUrl: ACTIVATION, updateUrl: null, builtAt: new Date().toISOString() }, null, 2));
   fs.rmSync(path.join(root, 'release-local'), { recursive: true, force: true });
   run('npm run build');
