@@ -131,14 +131,32 @@ test('the number of different devices is limited, and a device already connected
   });
 });
 
-test('plain HTTP is not served: the door is HTTPS only', async () => {
+test('plain http typed by mistake gets a redirect to https, never the page, and never from outside the shop network', async () => {
   await withProxy({}, async (proxy) => {
-    const status = await new Promise<number | string>((resolve) => {
-      const req = http.request({ host: '127.0.0.1', port: proxy.port, path: '/', agent: false }, (res) => resolve(res.statusCode ?? 0));
-      req.on('error', () => resolve('refused'));
+    const plain = (path: string, host: string) => new Promise<{ status: number; location?: string; body: string }>((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: proxy.port, path, headers: { host }, agent: false }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, body }));
+      });
+      req.on('error', reject);
       req.end();
     });
-    assert.notEqual(status, 200);
+    const r = await plain('/sales?x=1', '192.168.1.20:47833');
+    assert.equal(r.status, 308);
+    assert.equal(r.location, 'https://192.168.1.20:47833/sales?x=1');
+    assert.equal(r.body, '');
+    assert.equal((await plain('//evil.example/x', '192.168.1.20:47833')).location, 'https://192.168.1.20:47833/'); // never an open redirect
+    // https still works on the same port afterwards
+    assert.equal((await call(proxy.port)).status, 200);
+  });
+  await withProxy({ addressOf: () => '8.8.8.8' }, async (proxy) => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: proxy.port, path: '/', agent: false }, (res) => resolve(res.statusCode ?? 0));
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(status, 403);
   });
 });
 

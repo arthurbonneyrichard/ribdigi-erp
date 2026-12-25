@@ -13,6 +13,7 @@
  */
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 import os from 'node:os';
 import { isPrivateAddress } from '../hardware/transport';
 
@@ -123,16 +124,41 @@ export function startLanProxy(opts: LanProxyOptions): Promise<LanProxy> {
   server.on('clientError', (_err, socket) => socket.destroy());
   server.headersTimeout = 20_000;
 
+  // Phones often drop "https://" from a typed address and try plain http on the same port. Looking at the first byte of a
+  // connection (a TLS handshake starts with 0x16) lets plain http get a short redirect to https instead of a silent hang-up.
+  const redirector = http.createServer((req, res) => {
+    const client = normaliseAddress(addressOf(req));
+    if (!isPrivateAddress(client)) return refuse(res, 403, 'Only devices on the shop network can connect.');
+    const host = String(req.headers.host || '').replace(/[^A-Za-z0-9.:[\]-]/g, '');
+    if (!host) return refuse(res, 400, 'Use https:// in the address.');
+    res.writeHead(308, { Location: `https://${host}${/^\/[^/\\]/.test(req.url || '') || req.url === '/' ? req.url : '/'}`, 'Content-Length': 0, 'X-Content-Type-Options': 'nosniff' });
+    res.end();
+  });
+  redirector.on('clientError', (_err, socket) => socket.destroy());
+  const front = net.createServer((socket) => {
+    socket.on('error', () => socket.destroy());
+    socket.setTimeout(20_000, () => socket.destroy());
+    socket.once('data', (chunk) => {
+      socket.setTimeout(0);
+      socket.pause();
+      socket.unshift(chunk);
+      (chunk[0] === 0x16 ? server : redirector).emit('connection', socket);
+      process.nextTick(() => socket.resume());
+    });
+  });
+
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(opts.port, opts.bind ?? '0.0.0.0', () => {
-      const bound = (server.address() as { port: number }).port;
+    front.once('error', reject);
+    front.listen(opts.port, opts.bind ?? '0.0.0.0', () => {
+      const bound = (front.address() as { port: number }).port;
       resolve({
         port: bound,
         devices: active,
         stop: () => new Promise<void>((done) => {
           server.closeAllConnections();
-          server.close(() => done());
+          redirector.closeAllConnections();
+          front.close(() => done());
+          front.unref();
         }),
       });
     });
