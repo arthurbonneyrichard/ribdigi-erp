@@ -25,6 +25,7 @@ from app import auth_guard
 from app.config import settings
 from app.db import get_db
 from app.models import LicenceActivation
+from app.tenants import VALID_INDUSTRIES
 from app.security import require_platform_permission
 
 router = APIRouter(prefix="/platform/licence-codes", tags=["platform"])
@@ -121,8 +122,8 @@ class CodeCreate(BaseModel):
     @classmethod
     def _industry(cls, v: str) -> str:
         v = v.strip().lower()
-        if not re.match(r"^[a-z_]{2,30}$", v):
-            raise ValueError("not a valid industry")
+        if v not in VALID_INDUSTRIES:
+            raise ValueError("choose one of: " + ", ".join(sorted(VALID_INDUSTRIES)))
         return v
 
 

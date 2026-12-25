@@ -97,3 +97,16 @@ async def test_only_platform_staff_can_make_codes(client, signing):
     owner = await platform_owner_headers(ac, seed)
     bad = await ac.post("/api/v1/platform/licence-codes", json={"company": "X Co", "slug": "Bad Slug!", "admin_email": "a@xco.com"}, headers=owner)
     assert bad.status_code == 422
+
+
+async def test_the_business_type_must_be_a_real_one(client, signing):
+    ac, seed = client
+    owner = await platform_owner_headers(ac, seed)
+    bad = await ac.post(
+        "/api/v1/platform/licence-codes",
+        json={"company": "Acme Shop", "slug": "acme", "admin_email": "boss@acme.com", "industry": "retial"},
+        headers=owner,
+    )
+    assert bad.status_code == 422, bad.text
+    made = await _make(ac, owner, industry="hotel")
+    assert made["industry"] == "hotel"

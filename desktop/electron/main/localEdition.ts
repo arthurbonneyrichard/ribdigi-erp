@@ -348,7 +348,7 @@ export async function prepareLocalEdition(opts: { userData: string; resourcesDir
       const choice = await showPrompt({
         title: TITLE,
         heading: 'Welcome',
-        note: `Licence accepted for ${licence.company}.\n\nIs this a new company, or are you moving here from another computer?`,
+        note: `Licence accepted for ${licence.company}.\nBusiness type: ${licence.industry.toUpperCase()} (set by your licence).\n\nIs this a new company, or are you moving here from another computer?`,
         fields: [],
         buttons: [{ id: 'new', label: 'Start a new company', primary: true }, { id: 'restore', label: 'Restore from a backup' }, { id: 'quit', label: 'Quit' }],
       });

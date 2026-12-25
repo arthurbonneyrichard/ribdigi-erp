@@ -97,3 +97,10 @@ test('a licence signed by the Python server is accepted by this app (same bytes)
   const fx = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'tests', 'fixtures', 'server-licence.json'), 'utf8'));
   assert.equal(checkLicence(fx.licence, fx.publicKey, fx.machine).ok, true);
 });
+
+test('the business type must be one the edition supports', () => {
+  for (const industry of ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm', 'pharmacy']) {
+    assert.equal(checkLicence(signLicence(body({ industry }), priv), pub, MACHINE).ok, true, industry);
+  }
+  assert.deepEqual(checkLicence(signLicence(body({ industry: 'retial' }), priv), pub, MACHINE), { ok: false, reason: 'invalid-fields' });
+});

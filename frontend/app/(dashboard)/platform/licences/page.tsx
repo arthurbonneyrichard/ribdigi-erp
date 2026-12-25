@@ -10,6 +10,7 @@ import PageHeader from '../../../../components/PageHeader';
 import EmptyState from '../../../../components/EmptyState';
 import { Tag } from '../../../../components/PlatformUi';
 import { api } from '../../../../lib/api';
+import { PROVISION_INDUSTRIES, industryLabel } from '../../../../lib/industries';
 import { formatWhen } from '../../../../lib/format';
 import Installers from './Installers';
 
@@ -122,7 +123,14 @@ export default function PlatformLicencesPage() {
           <input aria-label="Licence company name" placeholder="Company name" value={form.company} maxLength={200} onChange={(e) => setForm({ ...form, company: e.target.value })} />
           <input aria-label="Licence company code" placeholder="Company code (sign-in), e.g. acme-shop" value={form.slug} maxLength={80} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
           <input aria-label="Licence administrator email" placeholder="Administrator email" value={form.admin_email} maxLength={200} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} />
-          <input aria-label="Licence industry" placeholder="Industry (retail)" value={form.industry} maxLength={30} onChange={(e) => setForm({ ...form, industry: e.target.value })} />
+          <label>
+            Business type
+            <select aria-label="Licence industry" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })}>
+              {PROVISION_INDUSTRIES.map((key) => (
+                <option key={key} value={key}>{industryLabel(key)}</option>
+              ))}
+            </select>
+          </label>
           <div>
             <button type="button" className="btn-ok" disabled={!canCreate || busy === 'create'} onClick={create}>Make activation code</button>
           </div>

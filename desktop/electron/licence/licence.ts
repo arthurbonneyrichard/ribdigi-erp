@@ -28,6 +28,8 @@ export type LicenceCheck =
   | { ok: true; licence: LicenceBody }
   | { ok: false; reason: 'unreadable' | 'bad-signature' | 'wrong-edition' | 'invalid-fields' | 'wrong-machine' };
 
+/** The business types the own-machine edition can be licensed for. Must match the server's VALID_INDUSTRIES. */
+export const INDUSTRIES: readonly string[] = ['retail', 'wholesale', 'hotel', 'restaurant', 'fmcg', 'bakery', 'gym', 'hrm', 'pharmacy'];
 const SLUG = /^[a-z0-9][a-z0-9-]{1,79}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,7 +57,7 @@ export function validFields(b: unknown): b is LicenceBody {
     typeof x.company === 'string' && x.company.trim().length >= 2 && x.company.length <= 200 &&
     typeof x.slug === 'string' && SLUG.test(x.slug) &&
     typeof x.adminEmail === 'string' && EMAIL.test(x.adminEmail) && x.adminEmail.length <= 200 &&
-    typeof x.industry === 'string' && /^[a-z_]{2,30}$/.test(x.industry) &&
+    typeof x.industry === 'string' && INDUSTRIES.includes(x.industry) &&
     (x.machine === null || (typeof x.machine === 'string' && /^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/.test(x.machine))) &&
     typeof x.issuedAt === 'string' && !Number.isNaN(Date.parse(x.issuedAt)) &&
     typeof x.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(x.id)

@@ -4,7 +4,7 @@
  *
  *   node tools/licence.cjs keygen <folder>                      make a key pair (private key stays in <folder>; public key is copied into the app)
  *   node tools/licence.cjs issue  --key <private.pem> --company "Acme Shop" --slug acme --email boss@acme.com
- *                                  [--industry retail] [--machine ABCD-....] --out acme.ribdigi-licence
+ *                                  [--industry retail|wholesale|hotel|restaurant|fmcg|bakery|gym|hrm|pharmacy] [--machine ABCD-....] --out acme.ribdigi-licence
  *   node tools/licence.cjs check  --file acme.ribdigi-licence [--machine CODE]
  *
  * With --machine the licence works only on the computer that shows that code. Without it, on any computer.
@@ -61,7 +61,7 @@ if (cmd === 'keygen') {
     issuedAt: new Date().toISOString(),
     id: crypto.randomUUID(),
   };
-  if (!validFields(body)) die('Some details are not valid. Slug: lower-case letters, digits and hyphens. Machine: the code from the activation screen.');
+  if (!validFields(body)) die('Some details are not valid. Industry must be one of retail, wholesale, hotel, restaurant, fmcg, bakery, gym, hrm, pharmacy. Slug: lower-case letters, digits and hyphens. Machine: the code from the activation screen.');
   fs.writeFileSync(out, signLicence(body, fs.readFileSync(key, 'utf8')));
   console.log(`licence written: ${out}`);
   console.log(`  company ${body.company} (${body.slug}), admin ${body.adminEmail}, ${body.machine ? `locked to ${body.machine}` : 'not locked to a computer'}`);
