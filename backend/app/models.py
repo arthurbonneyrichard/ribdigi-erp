@@ -8210,3 +8210,14 @@ class IpBlock(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # None = until lifted
     lifted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     lifted_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class SecuritySetting(Base):
+    """Owner-set security options (alert recipients and levels). Secrets never live here."""
+
+    __tablename__ = "security_settings"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -181,6 +181,11 @@ class Settings(BaseSettings):
     SECURITY_BLOCK_HOURS: str = "1,24,72"  # ladder by earlier blocks; never permanent by itself
     # Breached-password check: "auto" = on in production only; "on" / "off" force it.
     PASSWORD_BREACH_CHECK: str = "auto"
+    # Alert texts to the owner (recipients and levels are set in the console; secrets stay here)
+    SECURITY_WHATSAPP_PHONE_NUMBER_ID: str = ""
+    SECURITY_WHATSAPP_TOKEN: str = ""
+    SECURITY_WHATSAPP_TEMPLATE: str = ""  # approved template with one body variable; empty = plain text (24 h window only)
+    SECURITY_WHATSAPP_LANGUAGE: str = "en"
     CLAMAV_HOST: str = ""  # a clamd daemon; empty = pattern checks only
     CLAMAV_PORT: int = 3310
     UPLOAD_SCAN_FAIL_CLOSED: bool = False  # true: refuse uploads when ClamAV is set but unreachable

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models as m
 from app import security_events as svc
 from app import security_stepup as stepup
+from app.config import settings
 from app.db import get_db
 from app.rbac import is_platform_owner_role
 from app.security import require_platform_permission
@@ -216,3 +217,65 @@ async def suspend_user(
                      response=f"Account disabled, {n} sessions ended")
     await db.commit()
     return env({"suspended": True, "revoked": n})
+
+
+# --- alert channels and recipients --------------------------------------------------------------
+class ChannelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    min_severity: Severity = "high"
+    to: list[str] = Field(default_factory=list, max_length=10)
+
+
+class SettingsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email_enabled: bool = True
+    whatsapp: ChannelIn = ChannelIn(min_severity="high")
+    sms: ChannelIn = ChannelIn(min_severity="critical")
+
+
+def _phone(raw: str) -> str:
+    import re
+
+    p = re.sub(r"[\s\-()]", "", raw or "")
+    if not re.fullmatch(r"\+\d{8,15}", p):
+        raise HTTPException(status_code=422, detail=f"Not a phone number with country code: {raw[:20]}")
+    return p
+
+
+def _public_settings(cfg: dict) -> dict:
+    return {
+        "email_enabled": cfg["email"].get("enabled", True),
+        "whatsapp": cfg["whatsapp"], "sms": cfg["sms"],
+        "whatsapp_ready": bool(settings.SECURITY_WHATSAPP_PHONE_NUMBER_ID and settings.SECURITY_WHATSAPP_TOKEN),
+        "sms_ready": bool(settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and settings.TWILIO_FROM_NUMBER),
+    }
+
+
+@router.get("/settings")
+async def get_alert_settings(
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(require_platform_permission("platform", "read")),
+):
+    return env(_public_settings(await svc.get_settings(db)))
+
+
+@router.put("/settings")
+async def put_alert_settings(
+    body: SettingsIn,
+    db: AsyncSession = Depends(get_db),
+    claims: dict = Depends(_critical),
+):
+    value = {
+        "email": {"enabled": body.email_enabled},
+        "whatsapp": {"enabled": body.whatsapp.enabled, "min_severity": body.whatsapp.min_severity,
+                     "to": [_phone(x) for x in body.whatsapp.to]},
+        "sms": {"enabled": body.sms.enabled, "min_severity": body.sms.min_severity,
+                "to": [_phone(x) for x in body.sms.to]},
+    }
+    cfg = await svc.save_settings(db, value, by=claims.get("sub"))
+    await svc.record(db, category="control_change", severity="medium", user_id=claims.get("sub"),
+                     reason="Security alert channels or recipients changed", response="Saved", alert=False,
+                     details={"whatsapp": body.whatsapp.enabled, "sms": body.sms.enabled, "email": body.email_enabled})
+    await db.commit()
+    return env(_public_settings(cfg))

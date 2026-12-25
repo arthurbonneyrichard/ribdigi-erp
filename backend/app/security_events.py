@@ -227,14 +227,89 @@ def _backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(60 * (2 ** max(attempts - 1, 0)), 3600))
 
 
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "email": {"enabled": True},
+    "whatsapp": {"enabled": False, "min_severity": "high", "to": []},
+    "sms": {"enabled": False, "min_severity": "critical", "to": []},
+}
+
+
+async def get_settings(db: AsyncSession) -> dict[str, Any]:
+    row = await db.get(m.SecuritySetting, "alerts")
+    out = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
+    for key, val in ((row.value if row else None) or {}).items():
+        if key in out and isinstance(val, dict):
+            out[key].update(val)
+    return out
+
+
+async def save_settings(db: AsyncSession, value: dict[str, Any], *, by: str | None) -> dict[str, Any]:
+    row = await db.get(m.SecuritySetting, "alerts")
+    if row is None:
+        row = m.SecuritySetting(key="alerts", value=value)
+        db.add(row)
+    row.value, row.updated_by, row.updated_at = value, by, _now()
+    await db.flush()
+    return await get_settings(db)
+
+
+def _short(subject: str, body: str) -> str:
+    """One compact message for phones (SMS and WhatsApp): no repeated heading."""
+    lines = [ln for ln in body.splitlines() if ln and not ln.startswith("RIBDIGI ERP SECURITY ALERT")]
+    return (subject + "\n" + "\n".join(lines))[:900]
+
+
+async def _send_whatsapp(text: str, to_list: list[str]) -> str | None:
+    """None on success, else a short error. Needs the business number's id and token in the environment."""
+    from app import house_whatsapp
+
+    pid, token = (settings.SECURITY_WHATSAPP_PHONE_NUMBER_ID or "").strip(), (settings.SECURITY_WHATSAPP_TOKEN or "").strip()
+    if not (pid and token):
+        return "WhatsApp is not set up on the server"
+    template = (settings.SECURITY_WHATSAPP_TEMPLATE or "").strip()
+    content = (
+        {"type": "template", "template": {"name": template, "language": {"code": settings.SECURITY_WHATSAPP_LANGUAGE or "en"},
+                                           "components": [{"type": "body", "parameters": [{"type": "text", "text": text[:900]}]}]}}
+        if template else {"type": "text", "text": {"body": text[:900]}}
+    )
+    failed = 0
+    for to in to_list:
+        try:
+            await house_whatsapp.send_message(pid, token, to.lstrip("+"), content)
+        except Exception as exc:
+            failed += 1
+            logger.warning("security WhatsApp to %s failed: %s", to[-4:], type(exc).__name__)
+    return None if not failed else f"WhatsApp failed for {failed} of {len(to_list)}"
+
+
+async def _send_sms(text: str, to_list: list[str]) -> str | None:
+    from app import sms
+
+    failed = 0
+    for to in to_list:
+        try:
+            res = await sms.send_sms(to=to, body=text[:300])
+            if not res.sent and res.mode != "dev":
+                failed += 1
+        except Exception:
+            failed += 1
+    return None if not failed else f"SMS failed for {failed} of {len(to_list)}"
+
+
 async def deliver_pending(db: AsyncSession, *, limit: int = 20) -> dict[str, int]:
-    """Send due alerts. A failed send is retried with backoff; nothing is silently dropped."""
+    """Send due alerts on every channel the owner switched on; retry only what is still missing.
+
+    Core channels are the dashboard note and email (an alert counts as delivered once either lands).
+    WhatsApp and SMS are extra: when switched on for the alert's severity they are also required, so
+    a failed text keeps the alert retrying. Nothing is silently dropped.
+    """
     from app import emailer
     from app import notifications as notes
     from app.server_monitor import platform_tenant_id
 
     sent = failed = retry = 0
     tenant_id = await platform_tenant_id(db)
+    cfg = await get_settings(db)
     due = (
         await db.execute(
             select(m.SecurityAlert)
@@ -244,45 +319,59 @@ async def deliver_pending(db: AsyncSession, *, limit: int = 20) -> dict[str, int
         )
     ).scalars().all()
     for alert in due:
-        channels: list[str] = []
-        error: str | None = None
-        try:
-            if not tenant_id:
-                raise RuntimeError("no platform company to alert")
-            note = await notes.notify_platform_event(
-                db, tenant_id=tenant_id, category="platform_security", title=alert.subject,
-                message=alert.body, entity_type="security_event", entity_id=alert.event_id,
-                send_email=False,
-            )
-            if note is not None:
-                channels.append("dashboard")
-            to_list = await _recipients(db, tenant_id)
-            mail_ok = 0
-            for to in to_list:
-                try:
-                    await emailer.send_email(to=to, subject=alert.subject, text_body=alert.body, html_body=None)
-                    mail_ok += 1
-                except Exception as exc:  # one bad mailbox must not block the rest
-                    error = f"email: {type(exc).__name__}"
-            if mail_ok:
-                channels.append("email")
-            if to_list and not mail_ok:
-                raise RuntimeError(error or "email failed")
-            if not channels:
-                raise RuntimeError("no channel delivered")
-        except Exception as exc:
-            error = (str(exc) or type(exc).__name__)[:300]
+        done = set(alert.sent_channels or [])
+        errors: list[str] = []
+        if not ({"dashboard", "email"} & done):
+            try:
+                if not tenant_id:
+                    raise RuntimeError("no platform company to alert")
+                note = await notes.notify_platform_event(
+                    db, tenant_id=tenant_id, category="platform_security", title=alert.subject,
+                    message=alert.body, entity_type="security_event", entity_id=alert.event_id, send_email=False,
+                )
+                if note is not None:
+                    done.add("dashboard")
+                to_list = await _recipients(db, tenant_id) if cfg["email"].get("enabled", True) else []
+                mail_ok = 0
+                for to in to_list:
+                    try:
+                        await emailer.send_email(to=to, subject=alert.subject, text_body=alert.body, html_body=None)
+                        mail_ok += 1
+                    except Exception as exc:  # one bad mailbox must not block the rest
+                        errors.append(f"email: {type(exc).__name__}")
+                if mail_ok:
+                    done.add("email")
+                if to_list and not mail_ok:
+                    raise RuntimeError(errors[-1] if errors else "email failed")
+                if not ({"dashboard", "email"} & done):
+                    raise RuntimeError("no channel delivered")
+            except Exception as exc:
+                errors.append((str(exc) or type(exc).__name__)[:200])
+        wanted_extra: list[str] = []
+        for name, sender in (("whatsapp", _send_whatsapp), ("sms", _send_sms)):
+            c = cfg[name]
+            if (c.get("enabled") and c.get("to") and name not in done
+                    and _RANK[alert.severity] >= _RANK[normalize_severity(c.get("min_severity"))]):
+                wanted_extra.append(name)
+                err = await sender(_short(alert.subject, alert.body), list(c["to"]))
+                if err:
+                    errors.append(err)
+                else:
+                    done.add(name)
+        core_ok = bool({"dashboard", "email"} & done)
+        extra_missing = [n for n in wanted_extra if n not in done]
         alert.attempts = (alert.attempts or 0) + 1
-        if channels:
-            alert.status, alert.sent_at, alert.sent_channels = "sent", _now(), channels
-            alert.last_error = error
+        alert.sent_channels = sorted(done)
+        alert.last_error = "; ".join(errors)[:300] or None
+        if core_ok and not extra_missing:
+            alert.status, alert.sent_at = "sent", _now()
             sent += 1
         elif alert.attempts >= int(settings.SECURITY_ALERT_MAX_ATTEMPTS):
-            alert.status, alert.last_error = "failed", error
+            alert.status = "partial" if done else "failed"
+            alert.sent_at = _now() if done else None
             failed += 1
         else:
             alert.next_attempt_at = _now() + _backoff(alert.attempts)
-            alert.last_error = error
             retry += 1
     await db.commit()
     return {"sent": sent, "retry": retry, "failed": failed}
