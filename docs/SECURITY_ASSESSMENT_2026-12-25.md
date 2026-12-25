@@ -40,6 +40,14 @@ Scope so far: a first read of the backend security code and the build of the eve
 - Behaviour change: the earlier block, unblock and test-alert routes now need the step-up header. The console screens must call `/auth/step-up` first.
 - Not implemented: passwords stay on bcrypt (no Argon2id move, no breached-password check); the new-device event is not yet emailed to the user; no unusual-location detection; people with a passkey but no authenticator code confirm with the password only; the production setting `LOGIN_2FA_ENABLED=true` must be confirmed on the live server (not checked).
 
+## Follow-up fixes and phase 7 screens
+- Argon2id: new and changed passwords (and till passcodes) use Argon2id. Old bcrypt hashes still work and are replaced at the person's next sign-in. Tested, including the upgrade on sign-in. Needs `argon2-cffi` installed (added to `requirements.txt`); the Lifetime desktop backend gets it from the same file but its bundled-Python build has not been rebuilt or tested.
+- Breached-password check: Have I Been Pwned range API, sending only the first 5 characters of a SHA-1 (tested that nothing longer is sent, and that an outage fails open). Default `PASSWORD_BREACH_CHECK=auto` = on in production only, so it also needs the server to reach the internet. Applies where passwords are set through the existing strength check.
+- Passkey-only people now confirm with password plus a one-time code emailed to them (10 minutes, one use). Needs working SMTP.
+- New browser or new network (IPv4 /16, IPv6 /48; not a physical location) is recorded and the person is emailed. A new network for platform staff is MEDIUM and alerts the owner. Not done: true geographic location (no geolocation data source approved).
+- Security Operations Centre screen at `/platform/security` (owner console, System section): status, counts, incidents with severity filter, blocked IPs with block and unblock, sign-in threats with end-sessions and suspend, honeypot activity, alert delivery with test alert, top sources, log integrity check. Critical buttons ask for the password again. Type-checks; not yet viewed in a browser, so layout is unverified.
+- `LOGIN_2FA_ENABLED` on the live server: not checked (no safe read-only way from here). The app refuses to start in production without it, and the Server health launch checks list it.
+
 ## Deploy notes
 - Migrations `20261225_0275` and `20261225_0276` are additive and follow `20261207_0273`. The licence branch also adds a migration after 0273; whichever merges second must be re-pointed.
 - Nothing here has been deployed or run against production.

@@ -179,6 +179,8 @@ class Settings(BaseSettings):
     SECURITY_BLOCK_THRESHOLD: int = 3  # attack-pattern requests from one IP inside the window
     SECURITY_BLOCK_WINDOW_MINUTES: int = 10
     SECURITY_BLOCK_HOURS: str = "1,24,72"  # ladder by earlier blocks; never permanent by itself
+    # Breached-password check: "auto" = on in production only; "on" / "off" force it.
+    PASSWORD_BREACH_CHECK: str = "auto"
     SECURITY_HONEYPOT_ENABLED: bool = True
     SECURITY_HONEYPOT_DELAY_SECONDS: float = 2.0  # slows scanners; capped at 5
     SECURITY_IP_ALLOWLIST: str = ""  # comma-separated IPs/CIDRs that are never blocked

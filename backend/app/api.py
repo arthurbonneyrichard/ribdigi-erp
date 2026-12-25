@@ -400,6 +400,7 @@ from app.security import (
     require_roles,
     validate_password_strength,
     verify_password,
+    upgrade_hash_if_needed,
 )
 from app import totp as totp_svc
 from app import platform_staff as platform_staff_svc
@@ -2689,6 +2690,11 @@ async def _password_login(payload: Login, request: Request, db: AsyncSession):
         raise auth_guard.reject_generic()
     # Counters are cleared only when a session is issued (below, or after the second factor), so a
     # caller who knows the password cannot reset them between second-factor guesses.
+    if await asyncio.to_thread(upgrade_hash_if_needed, user, payload.password):
+        try:
+            await db.commit()  # old bcrypt hash replaced by Argon2id
+        except SQLAlchemyError:
+            await db.rollback()
 
     # Company state (trial ended, suspended) only after a correct password: see the docstring.
     tenant = await tenants_svc.ensure_trial_state(db, tenant)
