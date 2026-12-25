@@ -133,6 +133,10 @@ function start(): void {
     }
   };
 
+  // The window opens (with its splash) as soon as the licence is checked; the page loads once the data service and web server are ready.
+  let readyGate: Promise<void> = Promise.resolve();
+  let openGate: () => void = () => undefined;
+
   function openWindow(mode: AppMode): void {
     const existing = windows[mode];
     if (existing && !existing.isDestroyed()) {
@@ -184,6 +188,7 @@ function start(): void {
     const target = new URL(pos ? POS_HOME : '/', config.erpUrl).toString();
     void win
       .loadURL(splashUrl())
+      .then(() => readyGate)
       .then(() => win.loadURL(target))
       .catch((err: Error & { errno?: number }) => {
         // ERR_ABORTED means another navigation took over (a redirect, or the till guard returning to /pos): not a failure.
@@ -568,8 +573,17 @@ function start(): void {
 
     try {
       // Lifetime edition: check the licence and start the bundled data service before the web server.
+      let earlyServer: Promise<LocalServer> | null = null;
       if (readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition === 'local') {
         localEdition = await prepareLocalEdition({ userData: app.getPath('userData'), resourcesDir: path.join(app.getAppPath(), 'resources'), webOrigin: config.erpOrigin,
+          onBackendStarting: () => {
+            readyGate = new Promise<void>((resolve) => { openGate = resolve; });
+            if (config.mode === 'local' && config.localPort !== null) {
+              earlyServer = startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret);
+              earlyServer.catch(() => undefined);
+            }
+            openWindow(resolveStartMode(process.argv, process.env, loadSettings(app.getPath('userData'))));
+          },
           // Only a test build (it has the debug marker file) may skip the screens.
           test: fs.existsSync(path.join(process.resourcesPath, DEBUG_MARKER_FILE))
             ? { adminPassword: process.env.RIBDIGI_E2E_ADMIN_PASSWORD, restoreFile: process.env.RIBDIGI_E2E_RESTORE_FILE, restorePassword: process.env.RIBDIGI_E2E_BACKUP_PASSWORD }
@@ -594,7 +608,7 @@ function start(): void {
         }, 20_000);
       }
       if (config.mode === 'local' && config.localPort !== null) {
-        server = await startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret);
+        server = await (earlyServer ?? startLocalServer(utilityLauncher, webRoot(), config.localPort, launchSecret));
         void server.exited.then((code) => {
           if (BrowserWindow.getAllWindows().length) {
             dialog.showErrorBox(APP_NAME, `The built-in web server stopped (code ${code}). Restart the app.`);
@@ -606,6 +620,7 @@ function start(): void {
         });
       }
       const saved = loadSettings(app.getPath('userData'));
+      openGate();
       openWindow(resolveStartMode(process.argv, process.env, saved));
       starting = false;
       if (process.argv.includes('--hardware')) openHardwareWindow();

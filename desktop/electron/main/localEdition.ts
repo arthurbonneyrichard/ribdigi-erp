@@ -327,7 +327,7 @@ export type LocalEdition = { licence: LicenceBody; backend: Backend; userData: s
 export type TestHooks = { adminPassword?: string; restoreFile?: string; restorePassword?: string };
 
 /** Returns null when the person quit at the activation or first-run screen. Throws when the data service cannot start. */
-export async function prepareLocalEdition(opts: { userData: string; resourcesDir: string; webOrigin: string; test?: TestHooks }): Promise<LocalEdition | null> {
+export async function prepareLocalEdition(opts: { userData: string; resourcesDir: string; webOrigin: string; test?: TestHooks; onBackendStarting?: () => void }): Promise<LocalEdition | null> {
   const publicKey = fs.readFileSync(path.join(opts.resourcesDir, 'licence-public.pem'), 'utf8');
   const licence = await ensureLicence(opts.userData, publicKey, activationBase(opts.resourcesDir));
   if (!licence) return null;
@@ -376,6 +376,8 @@ export async function prepareLocalEdition(opts: { userData: string; resourcesDir
       ? { RIBDIGI_LOCAL_COMPANY: licence.company, RIBDIGI_LOCAL_SLUG: licence.slug, RIBDIGI_LOCAL_ADMIN_EMAIL: licence.adminEmail, RIBDIGI_LOCAL_ADMIN_PASSWORD: password }
       : {}),
   };
+  // The licence and first-run screens are done. Let the app show its window and start the web server while the data service loads.
+  opts.onBackendStarting?.();
   const backend = await startBackend(realSpawn, python, [path.join(root, 'src', 'local_edition.py')], path.join(root, 'src'), env, BACKEND_PORT);
   if (firstRun) {
     fs.writeFileSync(marker, new Date().toISOString(), 'utf8');

@@ -19,6 +19,7 @@ import asyncio
 import json
 import os
 import secrets
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -67,7 +68,17 @@ def configure() -> Path:
     )
     for sub in ("media", "backups"):
         (data / sub).mkdir(exist_ok=True)
+    _start_from_template(data)
     return data
+
+
+def _start_from_template(data: Path) -> None:
+    """First start: copy the empty database that was built with the installer. Creating its ~400 tables here takes
+    about 35 seconds; copying the file takes a moment. Nothing changes when the database already exists."""
+    db = data / "ribdigi-local.db"
+    template = Path(__file__).resolve().parent.parent / "template.db"
+    if template.exists() and not (db.exists() and db.stat().st_size > 0):
+        shutil.copyfile(template, db)
 
 
 async def prepare() -> None:
