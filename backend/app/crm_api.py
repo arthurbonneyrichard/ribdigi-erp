@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,8 +17,28 @@ from app.schemas import E164PhoneValue, IsoDateQueryValue, NonNegativeMoneyValue
 from app.security import require_permission
 
 router = APIRouter(prefix="/crm", tags=["crm"])
-Read = Depends(require_permission("sales", "read"))
-Write = Depends(require_permission("sales", "write"))
+# Leads and follow-ups are for businesses that sell to other businesses by quotation (wholesale). A shop, restaurant,
+# hotel, bakery, distributor, gym or HR company does not run a lead pipeline. Nothing is deleted: leads a company
+# already entered stay in its books and come back if its business type changes.
+LEADS_INDUSTRIES = frozenset({"wholesale"})
+
+
+def _for_leads(action: str):
+    permitted = require_permission("sales", action)
+
+    async def dep(claims: dict = Depends(permitted)) -> dict:
+        if str(claims.get("industry") or "").lower() not in LEADS_INDUSTRIES:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "FEATURE_NOT_FOR_INDUSTRY", "message": "Leads and follow-ups are not part of this business type."},
+            )
+        return claims
+
+    return dep
+
+
+Read = Depends(_for_leads("read"))
+Write = Depends(_for_leads("write"))
 Source = Literal["walk_in", "referral", "social", "website", "event", "phone", "other"]
 Status = Literal["new", "contacted", "qualified", "proposal", "lost"]
 Text = Annotated[str, Field(min_length=1, max_length=1000)]

@@ -8145,3 +8145,97 @@ class ApprovalRequest(Base):
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class LicenceActivation(Base):
+    """An activation code for the lifetime (own-machine) edition. Only a hash of the code is kept; it is shown once."""
+
+    __tablename__ = "licence_activations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    code_hint: Mapped[str] = mapped_column(String(8))
+    company: Mapped[str] = mapped_column(String(200))
+    slug: Mapped[str] = mapped_column(String(80))
+    admin_email: Mapped[str] = mapped_column(String(200))
+    industry: Mapped[str] = mapped_column(String(30), default="retail")
+    status: Mapped[str] = mapped_column(String(12), default="issued", index=True)  # issued|activated|cancelled
+    machine: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    licence_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+class SecurityEvent(Base):
+    """Platform-wide, append-only security event with a hash chain (Security Operations Centre).
+
+    No foreign keys on purpose: an event must survive a deleted company and may have no company
+    at all (an attacker probing the sign-in page).
+    """
+
+    __tablename__ = "security_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    category: Mapped[str] = mapped_column(String(60), index=True)
+    severity: Mapped[str] = mapped_column(String(10), index=True)  # low|medium|high|critical
+    reason: Mapped[str] = mapped_column(String(500))
+    response: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    tenant_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    endpoint: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open|resolved
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    integrity_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+
+
+class SecurityAlert(Base):
+    """Durable alert queue: one row per alert, retried until delivered, de-duplicated by key."""
+
+    __tablename__ = "security_alerts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(200), index=True)
+    severity: Mapped[str] = mapped_column(String(10), index=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending|sent|failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    suppressed_count: Mapped[int] = mapped_column(Integer, default=0)
+    sent_channels: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class IpBlock(Base):
+    """An IP address refused at the front door. Automatic blocks always expire."""
+
+    __tablename__ = "ip_blocks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    ip_address: Mapped[str] = mapped_column(String(64), index=True)
+    reason: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10), default="auto")  # auto|manual
+    status: Mapped[str] = mapped_column(String(10), default="active", index=True)  # active|lifted
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # None = until lifted
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    lifted_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class SecuritySetting(Base):
+    """Owner-set security options (alert recipients and levels). Secrets never live here."""
+
+    __tablename__ = "security_settings"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

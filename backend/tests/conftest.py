@@ -289,3 +289,15 @@ async def platform_owner_headers(client: AsyncClient, seed: dict) -> dict:
     return await auth_headers(
         client, email="super@alpha.example.com", tenant_slug="alpha", totp_code=code
     )
+
+
+async def stepped_up(client: AsyncClient, seed: dict, headers: dict) -> dict:
+    """Headers plus a fresh-authentication token for the platform owner (password + authenticator)."""
+    import pyotp
+
+    r = await client.post(
+        "/api/v1/auth/step-up", headers=headers,
+        json={"password": "SecurePass123!", "code": pyotp.TOTP(seed["super_totp_secret"]).now()},
+    )
+    assert r.status_code == 200, r.text
+    return {**headers, "X-Step-Up": r.json()["data"]["step_up_token"]}

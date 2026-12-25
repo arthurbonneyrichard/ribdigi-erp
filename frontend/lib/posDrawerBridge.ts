@@ -36,6 +36,8 @@ export function requestPosReturnPanel() {
   window.dispatchEvent(new Event(POS_RETURN_PANEL_EVENT));
 }
 
+import { desktopHardware } from './desktop';
+
 export const POS_DRAWER_KICK_EVENT = 'ribdigi:drawer-kick';
 
 /** Browser-bridge / local helper: publish ESC/POS kick bytes after Open drawer or a cash sale. */
@@ -50,5 +52,7 @@ export function dispatchDrawerKick(payload: {
   if (!kick) return;
   const mode = String(payload.mode || '').trim().toLowerCase();
   if (mode !== 'browser_bridge' && !payload.bridge) return;
+  // Ribdigi ERP Desktop opens the drawer itself. The page only asks; the app sends its own fixed pulse.
+  void desktopHardware()?.drawerKick().catch(() => undefined);
   window.dispatchEvent(new CustomEvent(POS_DRAWER_KICK_EVENT, { detail: { ...payload, kick_base64: kick } }));
 }

@@ -1,0 +1,46 @@
+# Ribdigi ERP Lifetime (own-machine edition)
+
+The whole ERP runs on the customer's computer: the web app, the backend (same FastAPI code) and a SQLite database.
+No Ribdigi server is used. Internet is only needed for features that are online by nature (email, Mobile Money, online store).
+
+## Sell one
+**Online activation (needs the server once):**
+1. Owner console -> **Lifetime licences** -> make a code for the customer (company name, company code, administrator email). Copy the code: it is shown once.
+2. Customer installs the app, types the code in the Activate window. The server signs a licence for that computer; after that the app works offline.
+3. A code works on one computer. Lost or replaced computer: **Move to a new computer** on the same row, then activate again there.
+
+**Licence file (no internet at all):** the customer sends the computer code shown in the Activate window; you run
+`node tools/licence.cjs issue --key <private.pem> --company "Acme Shop" --slug acme --email boss@acme.com --machine <CODE> --out acme.ribdigi-licence` and send the file.
+
+First start: a company is created from the licence and a one-time administrator password is shown (copy it). Sign in with company code = slug.
+Data lives in `%APPDATA%\Ribdigi ERP Lifetime\local-data`.
+
+## Backup and a new computer
+- **Window -> Back up my data** (Ctrl+Shift+B): one password-protected `.ribdigi-backup` file (database, keys, uploads). The app reminds weekly.
+- New or replacement PC: install, activate (move the code first if the old PC is gone), choose **Restore from a backup**, pick the file, type its password. The backup must be for the same company as the licence.
+- Lost password = lost backup; nobody can open it.
+
+## Move to the Ribdigi server (subscription)
+1. In the app: **Window -> Move my data to the Ribdigi server** -> a password-protected `.ribdigi-export` file (a copy; nothing is removed).
+2. On the server, create the company and its subscription as usual. The company administrator opens **Backup -> Move a Lifetime company here**, picks the file, enters the password, **Check file**, then **Import**.
+3. Only a company with no products, sales, journals or expenses can take an import. Sign-in accounts are not moved (create users again). Records keep their ids.
+
+## Server setup for online activation (not done by the app)
+- Set `LICENCE_SIGNING_KEY` (the private key PEM) as a secret setting on the server; run the migration `20261224_0274` (re-point `down_revision` at the live head first).
+- Build the installer with `DESKTOP_ACTIVATION_URL=https://<your-erp>/api/v1 npm run release-local`. Without it the app accepts licence files only.
+
+## Build
+- Once: `node tools/licence.cjs keygen C:\Users\<you>\ribdigi-licence-keys` (keep the private key OUT of the repo, back it up).
+- `npm run release-local` -> `release-local/Ribdigi-ERP-Lifetime-Setup-<version>.exe` (+ sha256, manifest). Needs Python 3.12 on the build PC.
+- Test: `E2E_EXE=<win-unpacked exe> E2E_LICENCE_KEY=<private.pem> RIBDIGI_LOCAL_PORT=47835 node tests/e2e-lifetime.cjs`.
+
+## Limits (be honest with customers)
+- No background jobs: scheduled backups, recurring expenses, reminders and emails queued for later do not run (no Celery/Redis). Manual backup works.
+- One company, one PC. No multi-device sync; other PCs cannot use it.
+- Updates are manual: a new installer. Newer versions add missing database columns on start (`schema_align`), but a risky migration needs a tested upgrade path first.
+- The licence is checked offline with a signed file. It stops casual copying and ties a licence to a company and (optionally) a computer. It cannot stop a determined person who edits the program on their own PC.
+- Back up the customer's `local-data` folder: it holds their only copy of the books. Uninstalling does not delete it.
+- Installer is unsigned until a code-signing certificate is supplied.
+
+## Installer downloads (owner console)
+Owner console -> **Lifetime licences and installers** -> **Installers**: upload the newest `.exe` of each product (Lifetime, Desktop cloud) and download it from there. A new upload replaces the old file, so only the latest is kept. Files are in the server's `MEDIA_DIR/platform-software` (not covered by company backups: keep your own copy). Large uploads also need the web proxy in front of the server to allow a body of about 200 MB or more.
