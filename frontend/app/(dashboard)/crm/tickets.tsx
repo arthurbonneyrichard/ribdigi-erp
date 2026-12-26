@@ -41,8 +41,8 @@ export function TicketForm({ say, contactId, conversationId, description = '', d
   );
 }
 
-export function Tickets({ say, caps, staff, initial, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; go: (next: Record<string, string>) => void }) {
-  const [view, setView] = useState('open');
+export function Tickets({ say, caps, staff, initial, initialView, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; initialView?: string; go: (next: Record<string, string>) => void }) {
+  const [view, setView] = useState(initialView || 'open');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(initial);
   const [limit, setLimit] = useState(50);
@@ -54,7 +54,7 @@ export function Tickets({ say, caps, staff, initial, go }: { say: Say; caps: str
     <>
       <div className="hcrm-toolbar">
         <select value={view} onChange={(e) => setView(e.target.value)} aria-label="Ticket view">
-          {[['open', 'Open tickets'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['overdue', 'Overdue'], ['done', 'Resolved and closed'], ['all', 'All tickets']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {[['open', 'Open tickets'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['overdue', 'Overdue'], ['critical', 'Critical'], ['done', 'Resolved and closed'], ['all', 'All tickets']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reference or subject" aria-label="Search tickets" />
         <span className="muted">New tickets start from a customer or a WhatsApp chat.</span>

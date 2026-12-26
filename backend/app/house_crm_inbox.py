@@ -367,6 +367,7 @@ async def list_conversations(db: AsyncSession, claims: dict, *, view: str, q: st
     filters = [m.HcConversation.tenant_id == tenant_id, *visibility(claims)]
     extra = {
         "open": [m.HcConversation.status == "open"],
+        "unread": [m.HcConversation.unread_count > 0],
         "new": [m.HcConversation.first_reply_at.is_(None), m.HcConversation.status != "resolved"],
         "unassigned": [m.HcConversation.assignee_id.is_(None), m.HcConversation.status != "resolved"],
         "mine": [m.HcConversation.assignee_id == claims["sub"], m.HcConversation.status != "resolved"],

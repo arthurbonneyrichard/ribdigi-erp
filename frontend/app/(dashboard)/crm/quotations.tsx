@@ -7,18 +7,19 @@ import EmptyState from '../../../components/EmptyState';
 import { Drawer, Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
 import { fetchAttachment } from '../../../lib/attachments';
-import { CRM, post, sendRef, when, type Contact } from '../../../lib/crm';
+import { CRM, money, post, sendRef, when, type Contact } from '../../../lib/crm';
 import { errorText } from '../../../lib/field';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
-type Item = { id: string; name: string; sku: string; price: number };
+type Item = { id: string; name: string; sku: string; price: number; currency: string };
 type Row = {
+  currency: string;
   id: string; number: string; customer: string; status: string; total: number; valid_until: string | null; created_by: string | null;
   created_at: string; sent_at: string | null; delivery: string | null; order_id: string | null; rejection_reason: string | null;
 };
 type Detail = Row & {
   subtotal: number; tax_amount: number; discount_amount: number; notes: string | null;
-  lines: { product: string; quantity: number; unit_price: number; total: number }[];
+  lines: { product: string; quantity: number; unit_price: number; discount: number | null; total: number }[];
 };
 type DocTemplate = { name: string; language: string; body: string };
 
@@ -26,7 +27,6 @@ const STATUS: Record<string, [string, 'ok' | 'info' | 'warn' | 'bad' | 'none']> 
   draft: ['Draft', 'none'], sent: ['Sent', 'info'], accepted: ['Accepted', 'ok'], converted: ['Sales order made', 'ok'],
   rejected: ['Rejected', 'bad'], expired: ['Expired', 'warn'],
 };
-const money = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const label = (row: Row) => (row.status === 'sent' && row.delivery === 'read' ? 'Viewed' : STATUS[row.status]?.[0] || row.status);
 
 export function Quotations({ say }: { say: Say }) {
@@ -44,6 +44,7 @@ export function Quotations({ say }: { say: Say }) {
           <option value="draft">Draft</option>
           <option value="sent">Sent</option>
           <option value="accepted">Accepted</option>
+          <option value="converted">Sales order made</option>
           <option value="rejected">Rejected</option>
           <option value="expired">Expired</option>
         </select>
@@ -58,7 +59,7 @@ export function Quotations({ say }: { say: Say }) {
                 <tr key={r.id}>
                   <td><button type="button" onClick={() => setOpen(r.id)}>{r.number}</button></td>
                   <td>{r.customer}</td>
-                  <td>{money(r.total)}</td>
+                  <td>{money(r.total, r.currency)}</td>
                   <td><Tag tone={STATUS[r.status]?.[1]}>{label(r)}</Tag></td>
                   <td>{r.valid_until ? new Date(r.valid_until).toLocaleDateString() : '—'}</td>
                   <td>{r.created_by || '—'}</td>
@@ -124,14 +125,14 @@ function NewQuote({ say, close, done }: { say: Say; close: () => void; done: (id
             <label>Service or product
               <select required value={line.product_id} onChange={(e) => set(i, 'product_id', e.target.value)}>
                 <option value="">Choose…</option>
-                {(items.data || []).map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}
+                {(items.data || []).map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.price, p.currency)}</option>)}
               </select>
             </label>
             <div className="hcrm-inline">
-              <input type="number" min="0.01" step="any" required value={line.quantity} onChange={(e) => set(i, 'quantity', e.target.value)} aria-label={`Quantity, line ${i + 1}`} placeholder="Quantity" />
-              <input type="number" min="0" step="0.01" value={line.unit_price} onChange={(e) => set(i, 'unit_price', e.target.value)} aria-label={`Unit price, line ${i + 1}`} placeholder="Unit price (usual)" />
-              <input type="number" min="0" max="100" step="0.01" value={line.tax_rate} onChange={(e) => set(i, 'tax_rate', e.target.value)} aria-label={`Tax percent, line ${i + 1}`} placeholder="Tax % (usual)" />
-              <input type="number" min="0" step="0.01" value={line.discount} onChange={(e) => set(i, 'discount', e.target.value)} aria-label={`Discount, line ${i + 1}`} placeholder="Discount" />
+              <label>Quantity<input type="number" min="0.01" step="any" required value={line.quantity} onChange={(e) => set(i, 'quantity', e.target.value)} /></label>
+              <label>Unit price<input type="number" min="0" step="0.01" value={line.unit_price} onChange={(e) => set(i, 'unit_price', e.target.value)} placeholder="Usual" /></label>
+              <label>Tax %<input type="number" min="0" max="100" step="0.01" value={line.tax_rate} onChange={(e) => set(i, 'tax_rate', e.target.value)} placeholder="Usual" /></label>
+              <label>Discount<input type="number" min="0" step="0.01" value={line.discount} onChange={(e) => set(i, 'discount', e.target.value)} placeholder="None" /></label>
               {lines.length > 1 ? <button type="button" onClick={() => setLines((all) => all.filter((_, x) => x !== i))}>Remove</button> : null}
             </div>
           </fieldset>
@@ -205,11 +206,11 @@ function QuotePanel({ id, say, close }: { id: string; say: Say; close: () => voi
           <p>{q.customer} · <Tag tone={STATUS[q.status]?.[1]}>{label(q)}</Tag>{q.sent_at ? ` · sent ${when(q.sent_at)}` : ''}</p>
           <div className="plat-table-wrap">
             <table className="table">
-              <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
-              <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.product}</td><td>{l.quantity}</td><td>{money(l.unit_price)}</td><td>{money(l.total)}</td></tr>)}</tbody>
+              <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Discount</th><th>Total</th></tr></thead>
+              <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.product}</td><td>{l.quantity}</td><td>{money(l.unit_price)}</td><td>{l.discount ? money(l.discount) : '—'}</td><td>{money(l.total)}</td></tr>)}</tbody>
             </table>
           </div>
-          <p>Subtotal {money(q.subtotal)} · Tax {money(q.tax_amount)} · <strong>Total {money(q.total)}</strong></p>
+          <p>Subtotal {money(q.subtotal, q.currency)} · Tax {money(q.tax_amount, q.currency)}{q.discount_amount ? ` · Discount ${money(q.discount_amount, q.currency)}` : ''} · <strong>Total {money(q.total, q.currency)}</strong></p>
           {q.notes ? <p className="hcrm-pre">{q.notes}</p> : null}
           <button type="button" onClick={() => void download()}>Download PDF</button>
           {q.status === 'draft' || q.status === 'sent' ? (

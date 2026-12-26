@@ -788,7 +788,7 @@ html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat :is(.plat-ta
 /* Phones: seven or more tabs swipe on one line instead of stacking into a block. */
 @media(max-width:720px){
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-tabs:has(> button:nth-child(7)):not(#_){
-    flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;scrollbar-width:none
+    flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto!important;scrollbar-width:none
   }
   html[data-theme] .shell:not(#_):not(#_):not(#_):not(#_) .main .plat .plat-tabs:has(> button:nth-child(7)) > button:not(#_){
     flex:0 0 auto!important;white-space:nowrap

@@ -687,7 +687,7 @@ const NAV_ITEM_ICON: Record<string, string> = {
   '/platform/email': 'd:mail',
   '/platform/privacy': 'security',
   '/platform/field-marketing': 'd:map',
-  '/crm': 'd:map',
+  '/crm': 'd:chat',
   '/platform/legal': 'document',
   '/platform/licences': 'security',
   '/platform/monitor': 'd:chart',

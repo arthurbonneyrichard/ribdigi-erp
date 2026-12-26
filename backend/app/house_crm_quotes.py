@@ -26,6 +26,11 @@ from app.house_crm_contacts import iso, utcnow
 from app.tenants import get_tenant
 
 
+async def house_currency(db: AsyncSession, tenant_id: str) -> str:
+    """The currency quotations are printed in."""
+    return (await get_tenant(db, tenant_id)).currency or "GHS"
+
+
 async def items(db: AsyncSession, tenant_id: str) -> list[dict]:
     """What can be quoted: Ribdigi House's own active products and services."""
     rows = (
@@ -33,7 +38,8 @@ async def items(db: AsyncSession, tenant_id: str) -> list[dict]:
             select(m.Product).where(m.Product.tenant_id == tenant_id, m.Product.is_active.is_(True)).order_by(m.Product.name).limit(500)
         )
     ).scalars()
-    return [{"id": p.id, "name": p.name, "sku": p.sku, "price": money_json(p.selling_price), "category": p.category, "description": p.description} for p in rows]
+    currency = await house_currency(db, tenant_id)
+    return [{"id": p.id, "name": p.name, "sku": p.sku, "currency": currency, "price": money_json(p.selling_price), "category": p.category, "description": p.description} for p in rows]
 
 
 async def add_item(db: AsyncSession, claims: dict, *, name: str, price: float, description: str | None) -> dict:
@@ -89,8 +95,9 @@ def _status(quote: m.SalesQuotation) -> str:
     return quote.status
 
 
-def _row(link: m.HcQuote, quote: m.SalesQuotation, contact: m.HcContact, names: dict, read: str | None) -> dict:
+def _row(link: m.HcQuote, quote: m.SalesQuotation, contact: m.HcContact, names: dict, read: str | None, currency: str) -> dict:
     return {
+        "currency": currency,
         "id": link.id,
         "quotation_id": quote.id,
         "number": quote.quotation_number,
@@ -131,7 +138,8 @@ async def search(db: AsyncSession, claims: dict, *, contact_id: str | None, stat
     total = await db.scalar(select(func.count()).select_from(base.subquery()))
     rows = (await db.execute(base.order_by(m.HcQuote.created_at.desc()).limit(limit).offset(offset))).all()
     names = await contacts.staff_names(db, claims["tenant_id"], [link.created_by for link, *_ in rows])
-    return {"total": int(total or 0), "items": [_row(link, quote, contact, names, read) for link, quote, contact, read in rows]}
+    currency = await house_currency(db, claims["tenant_id"])
+    return {"total": int(total or 0), "items": [_row(link, quote, contact, names, read, currency) for link, quote, contact, read in rows]}
 
 
 async def detail(db: AsyncSession, claims: dict, quote_id: str) -> dict:
@@ -143,7 +151,7 @@ async def detail(db: AsyncSession, claims: dict, quote_id: str) -> dict:
         (await db.execute(select(m.Product.id, m.Product.name).where(m.Product.id.in_([i["product_id"] for i in data.get("items", [])] or [""])))).all()
     )
     return {
-        **_row(link, quote, contact, names, read),
+        **_row(link, quote, contact, names, read, await house_currency(db, claims["tenant_id"])),
         "subtotal": data["subtotal"],
         "tax_amount": data["tax_amount"],
         "discount_amount": data["discount_amount"],

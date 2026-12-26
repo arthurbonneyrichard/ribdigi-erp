@@ -25,6 +25,11 @@ async def test_a_quotation_is_made_by_the_erp_sent_on_whatsapp_and_becomes_an_or
     quote = data(await ac.post(f"{CRM}/quotations", headers=sales, json=body))
     assert quote["status"] == "draft" and quote["number"] and quote["total"] == 4485.0
     assert "Half before work starts" in quote["notes"]
+    # Every amount says which currency it is in, the one the PDF prints.
+    assert quote["currency"] == (house.currency or "GHS")
+    assert data(await ac.get(f"{CRM}/quotations", headers=sales))["items"][0]["currency"] == quote["currency"]
+    assert data(await ac.get(f"{CRM}/quote-items", headers=sales))[0]["currency"] == quote["currency"]
+    assert data(await ac.get(f"{CRM}/reports", headers=owner))["currency"] == quote["currency"]
     # It is an ordinary ERP quotation of Ribdigi House.
     erp = await db.get(m.SalesQuotation, quote["quotation_id"])
     assert erp.tenant_id == house.id

@@ -64,7 +64,7 @@ function Crm() {
         title="CRM and communication"
         subtitle="Customers, WhatsApp conversations, support tickets and leads. Only Ribdigi House staff can open this."
         subtitleClassName="plat-sub"
-        icon="map"
+        icon="chat"
       />
       {message ? (
         <p className={`erp-banner ${message.tone}`} role={message.tone === 'err' ? 'alert' : 'status'}>
@@ -75,10 +75,10 @@ function Crm() {
         <>
           <Tabs tabs={allowed.map(([key, label]) => ({ key, label }))} active={tab} onChange={(key) => go({ tab: key })} label="CRM sections" />
           {tab === 'overview' ? <Overview say={say} go={go} /> : null}
-          {tab === 'inbox' ? <Inbox say={say} caps={caps} staff={staff.data || []} initial={params.get('chat') || ''} go={go} /> : null}
+          {tab === 'inbox' ? <Inbox say={say} caps={caps} staff={staff.data || []} initial={params.get('chat') || ''} initialView={params.get('view') || ''} go={go} /> : null}
           {tab === 'contacts' ? <Contacts say={say} caps={caps} staff={staff.data || []} initial={params.get('contact') || ''} go={go} /> : null}
           {tab === 'leads' ? <Leads say={say} caps={caps} staff={staff.data || []} /> : null}
-          {tab === 'tickets' ? <Tickets say={say} caps={caps} staff={staff.data || []} initial={params.get('ticket') || ''} go={go} /> : null}
+          {tab === 'tickets' ? <Tickets say={say} caps={caps} staff={staff.data || []} initial={params.get('ticket') || ''} initialView={params.get('view') || ''} go={go} /> : null}
           {tab === 'quotations' ? <Quotations say={say} /> : null}
           {tab === 'companies' ? <Companies say={say} caps={caps} userId={me.data.id} userRole={me.data.role} /> : null}
           {tab === 'campaigns' ? <Campaigns say={say} caps={caps} /> : null}
