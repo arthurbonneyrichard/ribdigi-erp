@@ -378,6 +378,33 @@ export default function PlatformConsole() {
   const firstRevenue = paidRevenue[0];
   const revenueMonths = Object.entries(summary?.paid_revenue_by_month || {});
 
+  // Movement against last month (UTC months, like the charts).
+  const nowUtc = new Date();
+  const monthKey = (offset: number) => {
+    const d = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth() - offset, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const joinedIn = (key: string) => tenants.filter((t) => String(t.created_at || '').startsWith(key)).length;
+  const joinedNow = joinedIn(monthKey(0));
+  const joinedBefore = joinedIn(monthKey(1));
+  const companyTrend =
+    companyCount == null || companyCount === 0
+      ? undefined
+      : {
+          dir: (joinedNow > joinedBefore ? 'up' : joinedNow < joinedBefore ? 'down' : 'flat') as 'up' | 'down' | 'flat',
+          text: `${joinedNow} new this month · ${joinedBefore} last month`,
+        };
+  const revenueRows = firstRevenue ? (summary?.paid_revenue_by_month?.[firstRevenue[0]] as { month: string; amount: number }[] | undefined) : undefined;
+  const revNow = revenueRows?.find((r) => r.month === monthKey(0))?.amount ?? 0;
+  const revBefore = revenueRows?.find((r) => r.month === monthKey(1))?.amount ?? 0;
+  const revenueTrend =
+    firstRevenue && revenueRows
+      ? {
+          dir: (revNow > revBefore ? 'up' : revNow < revBefore ? 'down' : 'flat') as 'up' | 'down' | 'flat',
+          text: `${fmtMoney(firstRevenue[0], revNow)} this month · ${fmtMoney(firstRevenue[0], revBefore)} last month`,
+        }
+      : undefined;
+
   return (
     <div className="plat">
       <PageHeader
@@ -411,6 +438,7 @@ export default function PlatformConsole() {
           icon="home"
           href="/platform/tenants"
           value={companyCount == null ? '—' : companyCount}
+          trend={companyTrend}
           note={
             companyCount == null
               ? 'Company count did not load.'
@@ -436,6 +464,7 @@ export default function PlatformConsole() {
           label="Paid revenue (all time)"
           icon="cash"
           href="/platform/billing"
+          trend={revenueTrend}
           note={
             summary == null
               ? 'Revenue did not load.'

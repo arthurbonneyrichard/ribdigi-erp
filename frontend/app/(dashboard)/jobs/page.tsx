@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '../../../components/PageHeader';
-import { Metric } from '../../../components/PlatformUi';
+import { Metric, lastActiveLabel } from '../../../components/PlatformUi';
 import '../platform/platform-ui.css';
 import { api } from '../../../lib/api';
 import { getMe } from '../../../lib/meCache';
@@ -26,6 +26,8 @@ const JOB_LABELS: Record<string, string> = {
   process_subscription_renewals: 'Subscription renewals',
   run_automation_rules: 'Automation rules',
   sample_server_health: 'Server health reading',
+  deliver_security_alerts: 'Security alert delivery',
+  security_daily_summary: 'Daily security summary',
   scan_batch_expiry: 'Batch expiry alerts',
   expire_ecommerce_reservations: 'Release expired online order holds',
   sync_ecommerce_connectors: 'Sync online store connections',
@@ -125,6 +127,10 @@ export default function Page() {
 
   const jobs: string[] = info?.jobs || [];
   const beat = info?.beat || {};
+  const results: Record<string, { last_run_at?: string | null; failures_in_a_row?: number; failed_companies?: number }> =
+    info?.results || {};
+  const failing = jobs.filter((name) => (results[name]?.failures_in_a_row || 0) > 0).length;
+  const neverRun = jobs.filter((name) => !results[name]?.last_run_at).length;
 
   return (
     <div className="plat plat-jobs">
@@ -156,6 +162,13 @@ export default function Page() {
         />
         <Metric label="Broker" value={info?.broker_configured ? 'Configured' : 'Not configured'} />
         <Metric label="Results" value={info?.result_backend_configured ? 'Configured' : 'Not configured'} />
+        <Metric
+          label="Failing jobs"
+          value={failing}
+          tone={failing > 0 ? 'bad' : undefined}
+          note={failing > 0 ? 'Failed on the last run' : `${neverRun} not run since the server started`}
+          icon="alert"
+        />
       </div>
 
       <div className="plat-panel">
@@ -171,6 +184,7 @@ export default function Page() {
                 <tr>
                   <th>Job</th>
                   <th>Schedule</th>
+                  <th>Last run</th>
                   <th className="col-right">Actions</th>
                 </tr>
               </thead>
@@ -182,6 +196,25 @@ export default function Page() {
                       <span className="plat-small">{name}</span>
                     </td>
                     <td>{beatForJob(beat, name)}</td>
+                    <td>
+                      {(() => {
+                        const r = results[name];
+                        if (!r?.last_run_at) return <span className="plat-small">Not run yet</span>;
+                        const bad = (r.failures_in_a_row || 0) > 0;
+                        return (
+                          <span className="plat-lastrun">
+                            <span className={bad ? 'plat-dot is-bad' : 'plat-dot is-ok'} aria-hidden="true" />
+                            <span>
+                              {bad
+                                ? `Failed${(r.failures_in_a_row || 0) > 1 ? ` ${r.failures_in_a_row} times in a row` : ''}`
+                                : 'Ran fine'}
+                              {r.failed_companies ? ` · ${r.failed_companies} companies failed` : ''}
+                              <span className="plat-small"> · {lastActiveLabel(r.last_run_at)}</span>
+                            </span>
+                          </span>
+                        );
+                      })()}
+                    </td>
                     <td className="plat-actions-cell col-right">
                       {canRun ? (
                         <span className="plat-row-actions">

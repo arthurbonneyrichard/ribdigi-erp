@@ -1,7 +1,7 @@
 """Plan and extra branches on lifetime activation codes.
 
 Revision ID: 20261226_0276
-Revises: 20261224_0274
+Revises: 20261225_0277
 Create Date: 2026-12-26
 
 Additive only: two nullable/defaulted columns. Existing codes have no plan and stay unlimited.
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261226_0276"
-down_revision = "20261224_0274"
+down_revision = "20261225_0277"
 branch_labels = None
 depends_on = None
 
