@@ -161,6 +161,14 @@ celery.conf.update(
             "task": "app.tasks.sample_server_health",
             "schedule": schedule(run_every=60.0),
         },
+        "security-daily-summary": {
+            "task": "app.tasks.security_daily_summary",
+            "schedule": crontab(hour=6, minute=30),
+        },
+        "deliver-security-alerts": {
+            "task": "app.tasks.deliver_security_alerts",
+            "schedule": schedule(run_every=30.0),
+        },
         "deliver-support-outbox": {
             "task": "app.tasks.deliver_support_outbox",
             "schedule": schedule(run_every=60.0),

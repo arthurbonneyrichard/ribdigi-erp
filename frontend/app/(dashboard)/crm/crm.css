@@ -59,7 +59,7 @@
 .plat.hcrm .hcrm-msg.is-out { align-self: flex-end; background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .plat.hcrm .hcrm-msg.is-note { align-self: stretch; max-width: 100%; border-style: dashed; border-color: #b7791f; }
 .plat.hcrm .hcrm-msg img { display: block; max-width: 260px; max-height: 260px; border-radius: 8px; }
-.plat.hcrm .hcrm-msg small.hcrm-err { color: #b42318; }
+.plat.hcrm .hcrm-msg small.hcrm-err { color: var(--danger); }
 
 .plat.hcrm .hcrm-composer { border-top: 1px solid var(--line); padding: 8px; display: grid; gap: 6px; }
 .plat.hcrm .hcrm-composer textarea { width: 100%; resize: vertical; }

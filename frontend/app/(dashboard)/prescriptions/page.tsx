@@ -372,7 +372,7 @@ export default function PrescriptionsPage() {
         title="Prescriptions"
         subtitle="Counter prescription lifecycle: receive, pharmacist approve, then partial or full dispense (stock uses FEFO). This is not a hospital, clinic, or HIS module. POS can fill an approved Rx against Rx-only products."
       />
-      {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {message ? <p style={{ color: 'var(--brand, #4AB012)' }}>{message}</p> : null}
 
       <section className="card" style={{ marginBottom: 16 }}>
@@ -689,7 +689,7 @@ export default function PrescriptionsPage() {
                 Open refill
               </button>
               {refillError ? (
-                <p role="alert" style={{ color: '#b91c1c' }}>{refillError}</p>
+                <p role="alert" style={{ color: 'var(--danger)' }}>{refillError}</p>
               ) : (
                 <p className="muted">Controlled medicines cannot be refilled; they need a new prescription.</p>
               )}

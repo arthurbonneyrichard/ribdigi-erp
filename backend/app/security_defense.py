@@ -1,0 +1,185 @@
+"""Attack detection and automatic IP blocking (security phases 2 and 3).
+
+scan() recognises strong attack signatures in the URL path and query string. It is deliberately
+narrow: a lone word such as "select" or a stray quote is NOT an attack, so shoppers and cashiers
+typing odd search text are never flagged. Request bodies are not scanned here (parameterised
+queries and schema validation cover them); that stays a documented limit.
+
+react() records the finding and, when one IP repeats attack requests inside the window, blocks it
+for a while. Automatic blocks always expire (ladder 1h, 24h, 72h); only the owner can make a block
+last until lifted. Loopback and allow-listed addresses are never blocked.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import re
+import time
+from datetime import datetime, timedelta
+from urllib.parse import unquote_plus
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import models as m
+from app import security_events
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+_RULES: list[tuple[str, str, re.Pattern[str], str]] = [
+    ("path_traversal", "medium", re.compile(r"(\.\./|\.\.\\|%2e%2e)", re.I), "Path traversal sequence in the URL"),
+    ("path_traversal", "high", re.compile(r"/etc/(passwd|shadow)|boot\.ini|win\.ini|/proc/self", re.I),
+     "Request for a system file"),
+    ("sql_injection", "high",
+     re.compile(r"(\bunion\b[\s/*+]+(all[\s/*+]+)?select\b|'\s*(or|and)\s+'?\d+'?\s*=\s*'?\d+|;\s*(drop|truncate|delete)\s+"
+                r"(table|from|database)|\bpg_sleep\s*\(|\bsleep\s*\(\s*\d+|information_schema|\bxp_cmdshell\b|--\s*$)", re.I),
+     "SQL injection pattern in the URL"),
+    ("xss", "high", re.compile(r"<\s*script\b|javascript\s*:|\bon(error|load|click|mouseover)\s*=|<\s*(img|svg|iframe)[^>]+\bon\w+\s*=", re.I),
+     "Script injection pattern in the URL"),
+    ("command_injection", "high",
+     re.compile(r"(;|\||&&|`|\$\()\s*(cat|ls|id|whoami|wget|curl|nc|bash|sh|powershell|cmd)\b", re.I),
+     "Shell command pattern in the URL"),
+]
+
+
+def scan(path: str, query: str) -> tuple[str, str, str] | None:
+    """(category, severity, reason) of the first strong match, else None."""
+    text = f"{path}?{query}" if query else path
+    decoded = text
+    for _ in range(2):  # catches double-encoded payloads
+        decoded = unquote_plus(decoded)
+    for category, severity, pattern, reason in _RULES:
+        if pattern.search(decoded) or (category == "path_traversal" and pattern.search(text)):
+            return category, severity, reason
+    return None
+
+
+def _allowlist() -> list:
+    out = []
+    for raw in (settings.SECURITY_IP_ALLOWLIST or "").split(","):
+        raw = raw.strip()
+        if raw:
+            try:
+                out.append(ipaddress.ip_network(raw, strict=False))
+            except ValueError:
+                logger.warning("SECURITY_IP_ALLOWLIST entry ignored: %r", raw)
+    return out
+
+
+_INTERNAL = tuple(
+    ipaddress.ip_network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10")
+)
+
+
+def is_internal(addr) -> bool:
+    return any(addr in net for net in _INTERNAL)
+
+
+def never_block(ip: str | None) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return True  # unknown or malformed: cannot be blocked meaningfully
+    # Never block the server's own network. If a proxy hides the visitor's address, one block on the proxy's
+    # internal address would lock out every user. (Documentation ranges such as 203.0.113.0/24 stay blockable.)
+    return addr.is_loopback or is_internal(addr) or any(addr in net for net in _allowlist())
+
+
+# --- fast check on every request: a short in-process cache in front of the table -------------
+_cache: dict[str, tuple[bool, float]] = {}
+_CACHE_SECONDS = 10.0
+
+
+def reset_cache() -> None:
+    _cache.clear()
+
+
+async def is_blocked(db: AsyncSession, ip: str | None) -> bool:
+    if not ip or never_block(ip):
+        return False
+    hit = _cache.get(ip)
+    if hit and hit[1] > time.monotonic():
+        return hit[0]
+    now = datetime.utcnow()
+    row = (
+        await db.execute(
+            select(m.IpBlock.id).where(
+                m.IpBlock.ip_address == ip, m.IpBlock.status == "active",
+                or_(m.IpBlock.expires_at.is_(None), m.IpBlock.expires_at > now),
+            ).limit(1)
+        )
+    ).scalar()
+    _cache[ip] = (row is not None, time.monotonic() + _CACHE_SECONDS)
+    return row is not None
+
+
+def _ladder() -> list[int]:
+    try:
+        hours = [int(x) for x in settings.SECURITY_BLOCK_HOURS.split(",") if x.strip()]
+    except ValueError:
+        hours = []
+    return hours or [1, 24, 72]
+
+
+async def block(
+    db: AsyncSession, ip: str, *, reason: str, hours: int | None, source: str = "auto", by: str | None = None
+) -> m.IpBlock:
+    row = m.IpBlock(
+        id=m.uid(), ip_address=ip, reason=reason[:300], source=source, status="active", created_by=by,
+        created_at=datetime.utcnow(), expires_at=None if hours is None else datetime.utcnow() + timedelta(hours=hours),
+    )
+    db.add(row)
+    await db.flush()
+    _cache.pop(ip, None)
+    return row
+
+
+async def lift(db: AsyncSession, row: m.IpBlock, *, by: str | None) -> None:
+    row.status, row.lifted_at, row.lifted_by = "lifted", datetime.utcnow(), by
+    _cache.pop(row.ip_address, None)
+    await db.flush()
+
+
+async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False) -> bool:
+    """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked."""
+    category, severity, reason = finding
+    ip = security_events.client_ip(request)
+    event = await security_events.record(
+        db, category=category, severity=severity, reason=reason, request=request,
+        response="Request refused (403)", details={"query": (request.url.query or "")[:200]},
+        alert=severity == "high",
+    )
+    blocked = False
+    if event is not None and ip and not never_block(ip) and not await is_blocked(db, ip):
+        since = datetime.utcnow() - timedelta(minutes=max(int(settings.SECURITY_BLOCK_WINDOW_MINUTES), 1))
+        recent = (
+            await db.execute(
+                select(func.count()).select_from(m.SecurityEvent).where(
+                    m.SecurityEvent.ip_address == ip, m.SecurityEvent.created_at >= since,
+                    m.SecurityEvent.category.in_(["path_traversal", "sql_injection", "xss", "command_injection", "honeypot"]),
+                )
+            )
+        ).scalar() or 0
+        if force_block or recent >= max(int(settings.SECURITY_BLOCK_THRESHOLD), 1):
+            earlier = (
+                await db.execute(select(func.count()).select_from(m.IpBlock).where(m.IpBlock.ip_address == ip))
+            ).scalar() or 0
+            ladder = _ladder()
+            hours = ladder[min(earlier, len(ladder) - 1)]
+            await block(db, ip, reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+                        hours=hours)
+            await security_events.record(
+                db, category="ip_blocked", severity="high", ip_address=ip, endpoint=request.url.path[:300],
+                reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+                response=f"Address blocked for {hours} hours (expires on its own)",
+            )
+            blocked = True
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("security reaction not saved")
+    return blocked

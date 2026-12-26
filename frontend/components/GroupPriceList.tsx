@@ -57,7 +57,7 @@ export default function GroupPriceList({ groupId, groupName, onClose }: { groupI
       <p className="muted">
         Prices this group pays from the given quantity. Add or change them on the product in Inventory (choose this group on the price form).
       </p>
-      {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {rows === null ? null : rows.length === 0 ? (
         <p className="muted">No prices set for this group yet.</p>
       ) : (

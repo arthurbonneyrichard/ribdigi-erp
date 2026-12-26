@@ -1,0 +1,11 @@
+# Installed by harden-ubuntu.sh to /etc/fail2ban/jail.d/ribdigi.local
+[DEFAULT]
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+
+[sshd]
+enabled  = true
+maxretry = 4
+bantime  = 24h

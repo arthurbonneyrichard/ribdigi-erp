@@ -11,7 +11,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.desk_routing import DeskRoutingMiddleware
 from app.http_errors import register_exception_handlers
-from app.middleware import MetricsMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
+from app.middleware import MetricsMiddleware, RateLimitMiddleware, SecurityDefenseMiddleware, SecurityHeadersMiddleware
 from app.request_logging import RequestLoggingMiddleware
 import logging
 
@@ -73,6 +73,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(AuditMutationMiddleware)
+app.add_middleware(SecurityDefenseMiddleware)  # runs before the rest
 
 if settings.trusted_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
@@ -88,6 +89,7 @@ cors_kwargs = {
         "X-API-Key",
         "X-Request-ID",
         "Idempotency-Key",
+        "X-Step-Up",
         "Accept",
         "Origin",
     ],

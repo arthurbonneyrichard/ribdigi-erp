@@ -3,7 +3,7 @@
    against the white card and the amber warning card. */
 
 .deskdash{
-  --dd-panel:#FFFFFF;--dd-ink:#10211B;--dd-muted:#4D5D56;--dd-line:#DFEBD3;--dd-mist:#F2F7EC;
+  --dd-panel:#FFFFFF;--dd-ink:#10211B;--dd-muted:var(--muted);--dd-line:#DFEBD3;--dd-mist:#F2F7EC;
   --dd-bar:#006B2E;--dd-bar-on:#003D1F;--dd-grid:#E3EDD9;--dd-chip:#E8F4DD;--dd-chip-ink:#006B2E;
   --dd-warn:#8A6414;--dd-warn-tint:#FBF1DC;--dd-info:#2F7A0C;--dd-info-tint:#EEF7E6;
   --dd-shadow:0 1px 2px rgba(0,61,31,.05);
@@ -11,9 +11,9 @@
   display:flex;flex-direction:column;gap:16px;color:var(--dd-ink)
 }
 [data-theme="dark"] .deskdash{
-  --dd-panel:var(--ws-card,#161816);--dd-ink:var(--ws-text,#E8F2E4);--dd-muted:var(--ws-muted,#C4C7C0);--dd-line:var(--ws-line,#30332E);--dd-mist:var(--ws-page,#0B0C0B);
-  --dd-bar:#4AB012;--dd-bar-on:#C8E86A;--dd-grid:#222421;--dd-chip:var(--ws-panel,#222421);--dd-chip-ink:#A5E37E;
-  --dd-warn:#E7C36B;--dd-warn-tint:#33291A;--dd-info:#A5E37E;--dd-info-tint:#222421;
+  --dd-panel:var(--ws-card,var(--d-card));--dd-ink:var(--ws-text,#E8F2E4);--dd-muted:var(--ws-muted,var(--d-text-dim));--dd-line:var(--ws-line,var(--d-line));--dd-mist:var(--ws-page,var(--d-bg));
+  --dd-bar:#4AB012;--dd-bar-on:#C8E86A;--dd-grid:var(--d-raised);--dd-chip:var(--ws-panel,var(--d-raised));--dd-chip-ink:#A5E37E;
+  --dd-warn:#E7C36B;--dd-warn-tint:#33291A;--dd-info:#A5E37E;--dd-info-tint:var(--d-raised);
   --dd-shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -18px rgba(0,0,0,.6);
   --dd-shadow-hover:0 2px 4px rgba(0,0,0,.35),0 18px 40px -18px rgba(0,0,0,.7)
 }
