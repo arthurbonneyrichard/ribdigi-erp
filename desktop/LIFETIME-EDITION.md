@@ -49,7 +49,7 @@ From then on the Client trusts only a certificate from that shop's authority tha
 
 ## Build
 - Once: `node tools/licence.cjs keygen C:\Users\<you>\ribdigi-licence-keys` (keep the private key OUT of the repo, back it up).
-- `npm run release-local` -> `release-local/Ribdigi-ERP-Lifetime-Setup-<version>.exe` (+ sha256, manifest). Needs Python 3.12 on the build PC.
+- `npm run release-local` -> `release-local/Ribdigi-ERP-Setup-<version>.exe` (+ sha256, manifest). Needs Python 3.12 on the build PC.
 - Test: `E2E_EXE=<win-unpacked exe> E2E_LICENCE_KEY=<private.pem> RIBDIGI_LOCAL_PORT=47835 node tests/e2e-lifetime.cjs`.
 
 ## Limits (be honest with customers)

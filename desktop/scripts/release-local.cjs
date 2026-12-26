@@ -5,7 +5,7 @@
  *   node tools/licence.cjs keygen <folder outside the repo>   once, to make your licence key pair
  *   npm run release-local
  *
- * Output: release-local/Ribdigi-ERP-Lifetime-Setup-<version>.exe. It has no update feed and no cloud address.
+ * Output: release-local/Ribdigi-ERP-Setup-<version>.exe. It has no update feed and no cloud address.
  * Each customer also needs a licence file made with tools/licence.cjs. Nothing is uploaded by this script.
  * CSC_LINK / CSC_KEY_PASSWORD sign the installer; without them it is UNSIGNED.
  */
@@ -44,7 +44,7 @@ if (fs.existsSync(path.join(root, 'resources', 'licence-private.pem'))) {
   process.exit(1);
 }
 console.log(`Activation: ${ACTIVATION || 'licence file only (set DESKTOP_ACTIVATION_URL for online activation)'}`);
-console.log(`Ribdigi ERP Lifetime ${pkg.version}   code signing: ${signed ? 'certificate supplied' : 'NONE (UNSIGNED)'}`);
+console.log(`Ribdigi ERP ${pkg.version}   code signing: ${signed ? 'certificate supplied' : 'NONE (UNSIGNED)'}`);
 
 if (process.env.SKIP_TESTS !== '1') run('npm test');
 run('node scripts/stage-backend.cjs');
@@ -61,7 +61,7 @@ try {
   fs.writeFileSync(infoFile, JSON.stringify({ version: pkg.version, placeholder: false, signed, apiUrl: API, activationUrl: ACTIVATION, updateUrl: null, builtAt: new Date().toISOString() }, null, 2));
   fs.rmSync(path.join(root, 'release-local'), { recursive: true, force: true });
   run('npm run build');
-  const name = `Ribdigi-ERP-Lifetime-Setup-${pkg.version}`;
+  const name = `Ribdigi-ERP-Setup-${pkg.version}`;
   run(`npx electron-builder --config electron-builder.local.yml --win nsis --publish never -c.nsis.artifactName="${name}.\${ext}"`);
   const exe = path.join(root, 'release-local', `${name}.exe`);
   if (!fs.existsSync(exe)) throw new Error(`installer not found: ${exe}`);
@@ -73,7 +73,7 @@ try {
   if (leaked.length) throw new Error(`private key found in the build: ${leaked[0]}`);
   const sha = crypto.createHash('sha256').update(fs.readFileSync(exe)).digest('hex');
   fs.writeFileSync(`${exe}.sha256`, `${sha}  ${path.basename(exe)}\n`);
-  fs.writeFileSync(path.join(root, 'release-local', 'RELEASE-MANIFEST.json'), JSON.stringify({ product: 'Ribdigi ERP Lifetime', version: pkg.version, installer: path.basename(exe), sizeBytes: fs.statSync(exe).size, sha256: sha, signed, cloudAddress: null, updates: 'none', notes: [signed ? 'Signed.' : 'UNSIGNED. SmartScreen will warn. Do not call it signed.', 'Each customer needs a licence file.'] }, null, 2));
+  fs.writeFileSync(path.join(root, 'release-local', 'RELEASE-MANIFEST.json'), JSON.stringify({ product: 'Ribdigi ERP', version: pkg.version, installer: path.basename(exe), sizeBytes: fs.statSync(exe).size, sha256: sha, signed, cloudAddress: null, updates: 'none', notes: [signed ? 'Signed.' : 'UNSIGNED. SmartScreen will warn. Do not call it signed.', 'Each customer needs a licence file.'] }, null, 2));
   console.log(`\nrelease-local: done\n  installer: ${exe}\n  sha256:    ${sha}\n  signed:    ${signed ? 'yes' : 'NO'}`);
 } finally {
   fs.writeFileSync(editionFile, savedEdition);

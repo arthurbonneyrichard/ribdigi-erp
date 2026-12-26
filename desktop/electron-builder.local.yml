@@ -1,6 +1,6 @@
 # Lifetime (own-machine) edition. Built by scripts/release-local.cjs. No update feed: it never contacts a Ribdigi server.
 appId: com.ribdigi.erp.lifetime
-productName: Ribdigi ERP Lifetime
+productName: Ribdigi ERP
 directories:
   output: release-local
 files:
@@ -32,8 +32,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Ribdigi ERP Lifetime
-  uninstallDisplayName: Ribdigi ERP Lifetime
+  shortcutName: Ribdigi ERP
+  uninstallDisplayName: Ribdigi ERP
   runAfterFinish: true
   # Uninstalling never deletes the company database. It is the only copy of this company's books.
   deleteAppDataOnUninstall: false

@@ -30,7 +30,7 @@ const BUILD = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json
 const USER_DATA_OVERRIDE = (process.argv.find((a) => a.startsWith('--user-data-dir=')) ?? '').slice('--user-data-dir='.length) || null;
 const RESOLVED = resolveEdition({ build: BUILD, userDataOverride: USER_DATA_OVERRIDE, appData: app.getPath('appData') });
 const EDITION = RESOLVED.edition;
-const APP_NAME = EDITION === 'client' ? 'Ribdigi ERP Client' : 'Ribdigi ERP Desktop';
+const APP_NAME = EDITION === 'client' ? 'Ribdigi ERP Client' : 'Ribdigi ERP';
 const SECRET_HEADER = 'X-Ribdigi-Desktop';
 
 /** Packaged: resources/web (copied by scripts/after-pack.cjs). Development: RIBDIGI_WEB_ROOT or desktop/resources/web. */
@@ -201,7 +201,7 @@ function start(): void {
       const answer = await showPrompt({
         title: APP_NAME,
         heading: 'Connect to the main computer',
-        note: 'On the main computer open Ribdigi ERP Lifetime, choose Window, then "Other devices on this network...", and turn it on. Type the address it shows (numbers such as 192.168.1.20).',
+        note: 'On the main computer open Ribdigi ERP, choose Window, then "Other devices on this network...", and turn it on. Type the address it shows (numbers such as 192.168.1.20).',
         error,
         fields: [{ name: 'address', label: 'Main computer address', type: 'text', placeholder: '192.168.1.20' }],
         buttons: [{ id: 'connect', label: 'Connect', primary: true }, { id: 'cancel', label: 'Cancel' }],
@@ -233,7 +233,7 @@ function start(): void {
     unreachableShown = true;
     const r = await messageBox(win, {
       type: 'warning', title: APP_NAME, message: 'The main computer cannot be reached',
-      detail: 'Check that the main computer is on, that Ribdigi ERP Lifetime is open there with "Other devices on this network" turned on, and that this computer is on the same network.',
+      detail: 'Check that the main computer is on, that Ribdigi ERP is open there with "Other devices on this network" turned on, and that this computer is on the same network.',
       buttons: ['Try again', 'Connect to a different main computer...', 'Exit'], defaultId: 0, cancelId: 2, noLink: true,
     });
     unreachableShown = false;
@@ -692,7 +692,7 @@ function start(): void {
               : []),
             ...(BUILD === 'shop' ? [{ label: 'Change what this computer is...', click: () => void chooseRole(true) }] : []),
             ...(EDITION === 'client' ? [{ label: 'Connect to a different main computer...', click: () => void changeMainComputer() }] : []),
-            { label: 'Hardware settings…', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
+            { label: 'Hardware settings...', accelerator: 'CmdOrCtrl+Shift+H', click: () => openHardwareWindow() },
             {
               label: 'Check for updates',
               click: () => {
