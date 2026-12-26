@@ -116,6 +116,7 @@ async def search(
         "mine": [m.SupportTicket.assignee_user_id == claims["sub"], m.SupportTicket.status.not_in(DONE)],
         "unassigned": [m.SupportTicket.assignee_user_id.is_(None), m.SupportTicket.status.not_in(DONE)],
         "overdue": [overdue_condition(utcnow())],
+        "critical": [m.SupportTicket.status.not_in(DONE), m.SupportTicket.priority == "urgent"],
         "done": [m.SupportTicket.status.in_(DONE)],
     }.get(view, [])
     if priority:

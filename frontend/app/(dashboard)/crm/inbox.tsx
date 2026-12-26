@@ -12,6 +12,7 @@ import { TicketForm } from './tickets';
 
 const VIEWS: [string, string][] = [
   ['all', 'All conversations'],
+  ['unread', 'Unread'],
   ['new', 'Not answered yet'],
   ['unassigned', 'Unassigned'],
   ['mine', 'My conversations'],

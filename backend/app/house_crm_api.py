@@ -391,7 +391,7 @@ async def inbox_version(claims: dict = Depends(require_crm("inbox")), db: AsyncS
 
 @router.get("/conversations")
 async def conversations(
-    view: Literal["all", "open", "new", "unassigned", "mine", "pending", "resolved", "sales", "support", "complaint", "erp_tenant", "prospect"] = "all",
+    view: Literal["all", "open", "unread", "new", "unassigned", "mine", "pending", "resolved", "sales", "support", "complaint", "erp_tenant", "prospect"] = "all",
     q: str | None = Query(None, max_length=80),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
@@ -642,7 +642,7 @@ async def ticket_categories(claims: dict = Depends(require_crm("tickets"))):
 
 @router.get("/tickets")
 async def ticket_list(
-    view: Literal["all", "open", "mine", "unassigned", "overdue", "done"] = "open",
+    view: Literal["all", "open", "mine", "unassigned", "overdue", "critical", "done"] = "open",
     q: str | None = Query(None, max_length=80),
     priority: PriorityValue | None = None,
     limit: int = Query(50, ge=1, le=100),

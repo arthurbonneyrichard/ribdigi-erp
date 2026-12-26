@@ -23,7 +23,7 @@ export function Overview({ say, go }: { say: Say; go: (next: Record<string, stri
       <div className="plat-metrics hcrm-metrics">
         {data.conversations ? (
           <>
-            <Metric label="Unread messages" value={data.conversations.unread_messages} href={link('inbox')} />
+            <Metric label="Unread messages" value={data.conversations.unread_messages} href={`${link('inbox')}&view=unread`} />
             <Metric label="Open conversations" value={data.conversations.open} note={`${data.conversations.pending} pending`} href={link('inbox')} />
             <Metric label="Unassigned conversations" value={data.conversations.unassigned} href={`${link('inbox')}&view=unassigned`} />
           </>
@@ -32,7 +32,7 @@ export function Overview({ say, go }: { say: Say; go: (next: Record<string, stri
           <>
             <Metric label="Open tickets" value={data.tickets.open} note={`${data.tickets.mine} assigned to you`} href={link('tickets')} />
             <Metric label="Overdue tickets" value={data.tickets.overdue} tone={data.tickets.overdue ? 'bad' : undefined} href={`${link('tickets')}&view=overdue`} />
-            <Metric label="Critical tickets" value={data.tickets.urgent} href={link('tickets')} />
+            <Metric label="Critical tickets" value={data.tickets.urgent} href={`${link('tickets')}&view=critical`} />
           </>
         ) : null}
         {data.contacts !== undefined ? <Metric label="Customers" value={data.contacts} href={link('contacts')} /> : null}
