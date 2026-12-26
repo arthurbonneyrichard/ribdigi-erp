@@ -10087,10 +10087,10 @@ td[align="right"],th[align="right"],
 
 /* Buttons: blue primary, quiet secondary, soft status buttons */
 [data-theme="dark"] :where(.shell:not(.is-pos):not(.is-kiosk)) > .main button.btn-primary:not(.menu-btn),
-[data-theme="dark"] .btn-primary,[data-theme="dark"] .login-primary{
+[data-theme="dark"] .btn-primary{
   background:var(--dk-accent-strong);border:1px solid var(--dk-accent-strong);color:#fff;box-shadow:none}
 [data-theme="dark"] :where(.shell:not(.is-pos):not(.is-kiosk)) > .main button.btn-primary:not(.menu-btn):hover,
-[data-theme="dark"] .btn-primary:hover,[data-theme="dark"] .login-primary:hover{background:#2F7A0C;border-color:#2F7A0C;color:#fff}
+[data-theme="dark"] .btn-primary:hover{background:#2F7A0C;border-color:#2F7A0C;color:#fff}
 [data-theme="dark"] .main button.btn-ok:not(.menu-btn),
 [data-theme="dark"] :where(.shell:not(.is-pos):not(.is-kiosk)) > .main button.btn-ok:not(.menu-btn){background:rgba(74,222,128,.10);border:1px solid rgba(74,222,128,.34);color:#86EFAC}
 [data-theme="dark"] .main button.btn-ok:not(.menu-btn):hover,
@@ -10126,33 +10126,8 @@ td[align="right"],th[align="right"],
 [data-theme="dark"] ::selection{background:rgba(123,209,74,.35);color:#fff}
 [data-theme="dark"] .form-flash.ok,[data-theme="dark"] .form-msg.ok{color:#86EFAC}
 
-/* Sign-in pages in dark mode: graphite + blue, like the rest of the app */
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_){background:#0E1013}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-stage-bg{background:radial-gradient(900px 480px at 12% 15%,rgba(74,176,18,.10) 0%,transparent 60%),radial-gradient(700px 420px at 90% 85%,rgba(74,176,18,.07) 0%,transparent 60%),linear-gradient(160deg,#0E1013 0%,#12151A 50%,#0E1013 100%)!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-orb-a{background:radial-gradient(circle at 35% 35%,rgba(74,176,18,.25),transparent)!important;opacity:.5}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-orb-b{background:radial-gradient(circle at 40% 40%,rgba(74,176,18,.30),transparent)!important;opacity:.45}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login{background:#15181D!important;background-image:none!important;border:1px solid #2A2F38!important;box-shadow:0 24px 60px -20px rgba(0,0,0,.7)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-split .login-aside{background:#12151A!important;background-image:none!important;border-right:1px solid #2A2F38!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login input{background:#0E1013!important;border:1px solid #2F3541!important;box-shadow:none!important;color:#E8EBF0!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login input:hover:not(:focus){border-color:#444C5B!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login input:focus{background:#0E1013!important;border-color:#7BD14A!important;box-shadow:0 0 0 3px rgba(123,209,74,.35)!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login input::placeholder{color:#7C8594!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-lead,html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-field>span{color:#A7AFBB!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-tabs{background:#12151A!important;border-color:#2A2F38!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-tabs button.on{background:#2F7A0C!important;border-color:#4AB012!important;color:#fff!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-tabs button:focus-visible{outline-color:#7BD14A!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-primary{background:#2F7A0C!important;background-image:none!important;border:1px solid #4AB012!important;color:#fff!important;box-shadow:none!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-primary:hover{background:#7BD14A!important;border-color:#7BD14A!important;color:#0B1220!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-secondary{background:#1D2128!important;background-image:none!important;border:1px solid #2F3541!important;color:#E8EBF0!important;box-shadow:none!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-secondary:hover{background:#262C37!important;border-color:#7BD14A!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login a,html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-link{color:#A8E063!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-bio{background:#1D2128!important;border:1px solid #2F3541!important;color:#A8E063!important;box-shadow:none!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-bio:hover{border-color:#7BD14A!important;background:#262C37!important}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-bio.is-off{opacity:.75}
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-brand,html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-logo{background:transparent!important}
-
-html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-hint{color:#A7AFBB!important}
-@media (max-width:899px){html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-split .login-aside{background:transparent!important;border-right:0!important}}
+/* Sign-in pages stay green in light and dark mode (no dark override). */
+html[data-theme="dark"] .login-stage{--brand:#4AB012;--brand-dark:#2F7A0C;--brand-light:#C8E86A;--forest:#003D1F;--forest-deep:#001A0E;--mist:#F5FAF0;--muted-on-dark:#FFFFFF;--leaf:#E8F5D8;--danger:#b91c1c;--focus-ring:#4AB01240}
 html[data-theme="dark"] body .login-stage:not(#_):not(#_):not(#_) .login-foot:has(img[alt="Ribdigi House"]){display:none!important}
 
 /* Sign-in fills the whole window and shows no scroll bar (it still scrolls with touch, wheel or keys when the window is very short). */
