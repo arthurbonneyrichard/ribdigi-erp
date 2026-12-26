@@ -144,7 +144,8 @@ def test_launch_ui_source_fixes():
     support = (ROOT / "frontend/app/(dashboard)/support/page.tsx").read_text(encoding="utf-8")
     assert 'aria-label="Close ticket"' in support
     login = (ROOT / "frontend/app/page.tsx").read_text(encoding="utf-8")
-    assert "LoginLegalLinks" in login
+    # 26 Dec 2026: the owner asked for the policy links to be hidden on the sign-in pages. The policies stay at /legal/* and on the legal pages.
+    assert "LoginLegalLinks" not in login
     # Policy text moved to lib/legalDefaults.ts (15 Nov 2026); the owner can publish edits in the console.
     legal = (ROOT / "frontend/lib/legalDefaults.ts").read_text(encoding="utf-8")
     terms = legal.split('"terms": {', 1)[1].split('"refunds": {', 1)[0]

@@ -8,9 +8,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { FORMAT, MIN_PASSWORD, pack, unpack, type BackupFile } from '../backup/archive';
 import { checkLicence, REASON_TEXT, type LicenceBody } from '../licence/licence';
+import { limitsFor } from '../licence/plans';
 import { readMachineCode } from '../licence/machine';
 import { activateOnline } from '../licence/online';
 import { realSpawn, startBackend, type Backend } from '../services/backend';
@@ -335,6 +336,90 @@ export async function exportForServerWithDialogs(userData: string, licence: Lice
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+// Administrator password recovery -----------------------------------------------------------------------------------
+// A Lifetime computer has no email service of its own, so a forgotten administrator password is reset here, from the app's
+// menu on the main computer. The web page and the shop network cannot reach it. The new password goes to the tool on stdin.
+
+export type AdminInfo = { email: string; name: string; active: boolean };
+export type ResetReply = { ok: true; admins?: AdminInfo[] } | { ok: false; message: string };
+
+/** Runs `local_tools.py reset-admin` and understands its one line of JSON. */
+export function resetAdminTool(root: string, data: string, args: string[], stdin = ''): Promise<ResetReply> {
+  return new Promise((resolve) => {
+    const child = spawn(path.join(root, 'python', 'python.exe'), [path.join(root, 'src', 'local_tools.py'), 'reset-admin', data, ...args], {
+      cwd: path.join(root, 'src'),
+      windowsHide: true,
+      env: { SystemRoot: process.env.SystemRoot ?? '', PATH: process.env.PATH ?? '', TEMP: process.env.TEMP ?? '', PYTHONUTF8: '1' },
+    });
+    let out = '';
+    let err = '';
+    const timer = setTimeout(() => child.kill(), 120000);
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', (e) => resolve({ ok: false, message: e.message }));
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve(parseResetReply(out, err));
+    });
+    child.stdin.end(stdin);
+  });
+}
+
+export function parseResetReply(out: string, err: string): ResetReply {
+  const line = out.trim().split(/\r?\n/).filter(Boolean).pop() ?? '';
+  try {
+    const j = JSON.parse(line);
+    if (j && j.ok === true) return { ok: true, admins: Array.isArray(j.admins) ? j.admins : undefined };
+    if (j && typeof j.message === 'string') return { ok: false, message: j.message };
+  } catch {
+    /* fall through */
+  }
+  return { ok: false, message: `The password could not be changed. ${err.trim().split(/\r?\n/).pop() ?? ''}`.trim() };
+}
+
+/** Menu action on the main computer: choose a new password for a company administrator who forgot theirs. */
+export async function resetAdminPasswordWithDialogs(userData: string): Promise<boolean> {
+  const root = backendRoot();
+  const data = path.join(userData, 'local-data');
+  const listed = await resetAdminTool(root, data, ['list']);
+  if (!listed.ok || !listed.admins || listed.admins.length === 0) {
+    await messageBox({ type: 'error', title: TITLE, message: 'No administrator found', detail: listed.ok ? 'This company has no administrator account.' : listed.message });
+    return false;
+  }
+  const admins = listed.admins;
+  let problem = '';
+  for (;;) {
+    const a = await showPrompt({
+      title: TITLE,
+      heading: 'Reset the administrator password',
+      error: problem || undefined,
+      note:
+        'Use this when the administrator has forgotten their password. It works only here, on the main computer. Nothing else in the company changes.\n\n' +
+        `Administrator${admins.length > 1 ? 's' : ''}: ${admins.map((x) => x.email).join(', ')}\n\n` +
+        'The administrator is signed out everywhere and can sign in with the new password straight away. Use at least 8 characters with upper and lower case letters, a number and a symbol.',
+      fields: [
+        ...(admins.length > 1 ? [{ name: 'email', label: 'Administrator email', type: 'text' as const, placeholder: admins[0].email }] : []),
+        { name: 'p1', label: 'New password', type: 'password' as const },
+        { name: 'p2', label: 'Type it again', type: 'password' as const },
+      ],
+      buttons: [{ id: 'go', label: 'Change password', primary: true }, { id: 'cancel', label: 'Cancel' }],
+    });
+    if (!a || a.button === 'cancel') return false;
+    const email = admins.length > 1 ? (a.values.email ?? '').trim() : admins[0].email;
+    if (!email) problem = 'Type the email of the administrator.';
+    else if (a.values.p1 !== a.values.p2) problem = 'The two passwords are not the same.';
+    else if (!(a.values.p1 ?? '')) problem = 'Type a new password.';
+    else {
+      const r = await resetAdminTool(root, data, ['set', email], a.values.p1);
+      if (r.ok) {
+        await messageBox({ type: 'info', title: TITLE, message: 'Password changed', detail: `${email} can now sign in with the new password.`, noLink: true });
+        return true;
+      }
+      problem = r.message;
+    }
+  }
+}
+
 export type LocalEdition = { licence: LicenceBody; backend: Backend; userData: string };
 export type TestHooks = { adminPassword?: string; restoreFile?: string; restorePassword?: string };
 
@@ -384,6 +469,8 @@ export async function prepareLocalEdition(opts: { userData: string; resourcesDir
     RIBDIGI_LOCAL_PORT: String(BACKEND_PORT),
     RIBDIGI_LOCAL_ORIGIN: opts.webOrigin,
     RIBDIGI_LOCAL_INDUSTRY: licence.industry,
+    // A licence with a plan limits the branches (stores); one without leaves the company's own setting alone.
+    ...(limitsFor(licence).branches !== null ? { RIBDIGI_LOCAL_MAX_STORES: String(limitsFor(licence).branches) } : {}),
     ...(firstRun && !restored
       ? { RIBDIGI_LOCAL_COMPANY: licence.company, RIBDIGI_LOCAL_SLUG: licence.slug, RIBDIGI_LOCAL_ADMIN_EMAIL: licence.adminEmail, RIBDIGI_LOCAL_ADMIN_PASSWORD: password }
       : {}),

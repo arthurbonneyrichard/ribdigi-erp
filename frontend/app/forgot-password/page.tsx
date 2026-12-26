@@ -3,13 +3,17 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../lib/api';
+import { useLocalCompany } from '../../lib/localCompany';
 import { useSearchParams } from 'next/navigation';
 import LoginBrandLogo from '../../components/LoginBrandLogo';
-import LoginLegalLinks from '../../components/LoginLegalLinks';
 
 function ForgotPasswordForm() {
   const params = useSearchParams();
+  const localCompany = useLocalCompany();
   const [tenant, setTenant] = useState('');
+  useEffect(() => {
+    if (localCompany) setTenant(localCompany.code); // a Lifetime computer holds one company: no code to type
+  }, [localCompany]);
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -66,21 +70,25 @@ function ForgotPasswordForm() {
 
         <h1 className="login-heading">Forgot password</h1>
         <p className="login-hint" style={{ marginBottom: 12 }}>
-          Enter your workspace and email. If an account matches, we send a one-hour reset link.
+          {localCompany
+            ? 'Enter your email. If this shop has email set up, we send a one-hour reset link. If you are the administrator and nothing arrives, open the app on the main computer and choose Window, then Reset the administrator password. Staff: ask your administrator to set a new password in Users.'
+            : 'Enter your workspace and email. If an account matches, we send a one-hour reset link.'}
         </p>
 
         <form className="login-form" onSubmit={submit}>
-          <label className="login-field">
-            <span>Company code</span>
-            <input
-              aria-label="Password reset tenant"
-              value={tenant}
-              onChange={(e) => setTenant(e.target.value)}
-              placeholder="Your company code"
-              autoComplete="organization"
-              required
-            />
-          </label>
+          {localCompany ? null : (
+            <label className="login-field">
+              <span>Company code</span>
+              <input
+                aria-label="Password reset tenant"
+                value={tenant}
+                onChange={(e) => setTenant(e.target.value)}
+                placeholder="Your company code"
+                autoComplete="organization"
+                required
+              />
+            </label>
+          )}
           <label className="login-field">
             <span>Email</span>
             <input
@@ -132,7 +140,6 @@ function ForgotPasswordForm() {
             A Ribdigi House Product
           </a>
         </p>
-        <LoginLegalLinks />
       </div>
     </div>
   );

@@ -110,3 +110,60 @@ async def test_the_business_type_must_be_a_real_one(client, signing):
     assert bad.status_code == 422, bad.text
     made = await _make(ac, owner, industry="hotel")
     assert made["industry"] == "hotel"
+
+
+async def test_plan_is_priced_signed_into_the_licence_and_limits_are_listed(client, signing):
+    ac, seed = client
+    owner = await platform_owner_headers(ac, seed)
+    made = await _make(ac, owner, plan="business", extra_branches=2)
+    assert made["plan"] == "business" and made["extra_branches"] == 2
+    assert made["price_ghs"] == 6500 + 2 * 3000
+    assert made["limits"] == {"branches": 3, "devices": 24}
+    r = await ac.post("/api/v1/public/licence/activate", json={"code": made["code"], "machine": MACHINE})
+    file = json.loads(r.json()["data"]["licence"])
+    body = file["licence"]
+    assert body["plan"] == "business" and body["extraBranches"] == 2
+    signing.verify(base64.b64decode(file["signature"]), la.canonical(body))
+    assert la.canonical(body).endswith(b',"plan":"business","extraBranches":2}')
+    # the plan is inside the signed bytes: removing or changing it breaks the signature
+    from cryptography.exceptions import InvalidSignature
+
+    for tampered in ({k: v for k, v in body.items() if k not in ("plan", "extraBranches")}, {**body, "plan": "starter"}, {**body, "extraBranches": 9}):
+        with pytest.raises(InvalidSignature):
+            signing.verify(base64.b64decode(file["signature"]), la.canonical(tampered))
+
+
+async def test_old_style_codes_have_no_plan_and_no_limits(client, signing):
+    ac, seed = client
+    owner = await platform_owner_headers(ac, seed)
+    made = await _make(ac, owner)
+    assert made["plan"] is None and made["price_ghs"] is None and made["limits"] == {"branches": None, "devices": None}
+    r = await ac.post("/api/v1/public/licence/activate", json={"code": made["code"], "machine": MACHINE})
+    body = json.loads(r.json()["data"]["licence"])["licence"]
+    assert "plan" not in body and "extraBranches" not in body
+    assert la.canonical(body).endswith(b',"id":"' + body["id"].encode() + b'"}')  # the bytes old apps verify are unchanged
+
+
+async def test_plan_validation(client, signing):
+    ac, seed = client
+    owner = await platform_owner_headers(ac, seed)
+    base = {"company": "Acme Shop", "slug": "acme", "admin_email": "boss@acme.com", "industry": "retail"}
+    for extra in ({"plan": "gold"}, {"extra_branches": 2}, {"plan": "starter", "extra_branches": -1}, {"plan": "starter", "extra_branches": 51}):
+        r = await ac.post("/api/v1/platform/licence-codes", json={**base, **extra}, headers=owner)
+        assert r.status_code == 422, (extra, r.text)
+    listed = (await ac.get("/api/v1/platform/licence-codes", headers=owner)).json()["data"]
+    assert listed["plans"]["starter"]["price_ghs"] == 3500 and listed["plans"]["business"]["price_ghs"] == 6500
+    assert listed["extra_branch_price_ghs"] == 3000
+
+
+async def test_local_edition_info_is_off_in_the_hosted_service_and_needs_exactly_one_company(client, monkeypatch):
+    ac, seed = client
+    monkeypatch.delenv("RIBDIGI_LOCAL_EDITION", raising=False)
+    r = await ac.get("/api/v1/public/licence/local-edition")
+    assert r.status_code == 200 and r.json()["data"] == {"local": False}  # hosted: nothing is read or revealed
+    monkeypatch.setenv("RIBDIGI_LOCAL_EDITION", "1")
+    r = await ac.get("/api/v1/public/licence/local-edition")
+    assert r.json()["data"] == {"local": False}  # the test database holds more than one company
+    assert la.single_company([("acme", "Acme Shop")]) == {"local": True, "company_code": "acme", "company_name": "Acme Shop"}
+    assert la.single_company([]) == {"local": False}
+    assert la.single_company([("a", "A"), ("b", "B")]) == {"local": False}

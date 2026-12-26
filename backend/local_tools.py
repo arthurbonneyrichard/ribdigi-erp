@@ -60,6 +60,64 @@ def export_company(data_dir: str, dest: str) -> None:
     Path(dest).write_text(json.dumps(payload, default=backup_svc._json_default), encoding="utf-8")
 
 
+def reset_admin(data_dir: str, action: str, email: str = "", password: str = "") -> dict:
+    """Administrator password recovery for the lifetime edition, run by the desktop app on the main computer only.
+
+      list  -> the company's administrators (name and email; never a hash)
+      set   -> a new password for one administrator: every sign-in of theirs ends and any sign-in lock is lifted
+
+    The new password follows the same strength rule as everywhere else. Only company administrators can be reset here
+    (staff are reset by an administrator in Users), and each reset is written to the company's audit log."""
+    import asyncio
+    import os
+
+    import local_edition
+
+    os.environ["RIBDIGI_LOCAL_DATA"] = data_dir
+    local_edition.configure()
+    sys.path.insert(0, os.getcwd())
+
+    async def run() -> dict:
+        from datetime import datetime
+
+        from fastapi import HTTPException
+        from sqlalchemy import select
+
+        from app import audit as audit_svc
+        from app import auth_guard
+        from app import models as m
+        from app.db import SessionLocal
+        from app.security import hash_password, validate_password_strength
+
+        async with SessionLocal() as db:
+            admins = (await db.execute(select(m.User).where(m.User.role == "company_admin").order_by(m.User.created_at))).scalars().all()
+            if action == "list":
+                return {"ok": True, "admins": [{"email": u.email, "name": u.full_name, "active": bool(u.is_active)} for u in admins]}
+            if action != "set":
+                return {"ok": False, "message": "Unknown action"}
+            user = next((u for u in admins if u.email.lower() == email.strip().lower()), None)
+            if user is None:
+                return {"ok": False, "message": "That is not an administrator of this company."}
+            try:
+                validate_password_strength(password, role=user.role)
+            except HTTPException as exc:
+                return {"ok": False, "message": str(exc.detail)}
+            user.password_hash = hash_password(password)
+            user.is_active = True
+            auth_guard.clear_after_password_reset(user)
+            sessions = (await db.execute(select(m.AuthSession).where(m.AuthSession.user_id == user.id, m.AuthSession.revoked_at.is_(None)))).scalars().all()
+            for s in sessions:
+                s.revoked_at = datetime.utcnow()
+            await audit_svc.record_event(
+                db, tenant_id=user.tenant_id, user_id=user.id, module="auth", action="admin_password_reset_on_main_computer", entity="user",
+                entity_id=user.id, details={"signed_out_sessions": len(sessions)},
+            )
+            await db.commit()
+            return {"ok": True}
+
+    return asyncio.run(run())
+
+
 def make_certificate(out_dir: str, names: list[str]) -> None:
     """The certificates for the shop's own network.
 
@@ -164,7 +222,14 @@ if __name__ == "__main__":
         snapshot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "export":
         export_company(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "reset-admin":
+        # reset-admin <data folder> list | reset-admin <data folder> set <email>   (the new password is read from stdin, never from the command line)
+        import json
+
+        who = sys.argv[4] if len(sys.argv) > 4 else ""
+        pw = sys.stdin.read().rstrip("\r\n") if sys.argv[3] == "set" else ""
+        print(json.dumps(reset_admin(sys.argv[2], sys.argv[3], who, pw)))
     elif len(sys.argv) >= 4 and sys.argv[1] == "cert":
         make_certificate(sys.argv[2], sys.argv[3:])
     else:
-        raise SystemExit("usage: local_tools.py snapshot <database> <output> | export <data folder> <output> | cert <folder> <address>...")
+        raise SystemExit("usage: local_tools.py snapshot <database> <output> | export <data folder> <output> | reset-admin <data folder> list|set <email> | cert <folder> <address>...")

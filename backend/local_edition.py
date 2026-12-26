@@ -54,6 +54,7 @@ def configure() -> Path:
     port = os.environ.get("RIBDIGI_LOCAL_PORT", "47840")
     origin = os.environ.get("RIBDIGI_LOCAL_ORIGIN", "http://127.0.0.1:47831")
     os.environ.update(_keys(data))
+    os.environ["RIBDIGI_LOCAL_EDITION"] = "1"  # tells the sign-in page this computer holds one company (see licence_activation_api)
     os.environ.update(
         DATABASE_URL=f"sqlite+aiosqlite:///{(data / 'ribdigi-local.db').as_posix()}",
         DESK_DATABASE_URLS="",
@@ -81,6 +82,19 @@ def _start_from_template(data: Path) -> None:
         shutil.copyfile(template, db)
 
 
+async def _apply_store_limit(db, m) -> None:
+    """A licence with a plan limits the branches (stores). The app sends the number at every start; without it nothing changes."""
+    raw = os.environ.get("RIBDIGI_LOCAL_MAX_STORES", "").strip()
+    if not raw.isdigit() or int(raw) < 1:
+        return
+    from sqlalchemy import select
+
+    tenant = (await db.execute(select(m.Tenant).limit(1))).scalar_one_or_none()
+    if tenant is not None and tenant.max_stores_override != int(raw):
+        tenant.max_stores_override = int(raw)
+        await db.commit()
+
+
 async def prepare() -> None:
     from sqlalchemy import func, select
 
@@ -100,6 +114,7 @@ async def prepare() -> None:
 
     async with SessionLocal() as db:
         if (await db.execute(select(func.count()).select_from(m.Tenant))).scalar_one():
+            await _apply_store_limit(db, m)
             return
         env = os.environ
         name = env.get("RIBDIGI_LOCAL_COMPANY", "").strip()
@@ -125,6 +140,7 @@ async def prepare() -> None:
             permissions=permissions_for_role("company_admin"),
         ))
         await db.commit()
+        await _apply_store_limit(db, m)
 
 
 def main() -> None:

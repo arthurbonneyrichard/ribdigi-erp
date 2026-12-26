@@ -61,6 +61,11 @@ if (cmd === 'keygen') {
     issuedAt: new Date().toISOString(),
     id: crypto.randomUUID(),
   };
+  // Optional plan: --plan starter|business [--extra-branches N]. Without --plan the licence has no limits.
+  if (arg('plan', null)) {
+    body.plan = arg('plan');
+    body.extraBranches = Number(arg('extra-branches', '0'));
+  } else if (arg('extra-branches', null)) die('--extra-branches needs --plan');
   if (!validFields(body)) die('Some details are not valid. Industry must be one of retail, wholesale, hotel, restaurant, fmcg, bakery, gym, hrm, pharmacy. Slug: lower-case letters, digits and hyphens. Machine: the code from the activation screen.');
   fs.writeFileSync(out, signLicence(body, fs.readFileSync(key, 'utf8')));
   console.log(`licence written: ${out}`);

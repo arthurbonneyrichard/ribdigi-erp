@@ -12,11 +12,11 @@ import { invalidatePrefetchCache } from '../lib/prefetchCache';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoginBrandLogo from '../components/LoginBrandLogo';
-import LoginLegalLinks from '../components/LoginLegalLinks';
 import { NO_BIOMETRIC_MESSAGE, deviceBiometricAvailable, describeWebAuthnError, promptAbort, webauthnSupported } from '../lib/webauthnClient';
 import { loadUserTheme } from '../lib/theme';
 import { openShiftForSignedInUser } from '../lib/cashierShift';
 import { isTillOnlyLocal } from '../lib/posLock';
+import { useLocalCompany } from '../lib/localCompany';
 
 function bufferToBase64url(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -37,10 +37,15 @@ function base64urlToBuffer(value: string): ArrayBuffer {
 }
 
 export default function Login() {
+  const localCompany = useLocalCompany();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [tenant, setTenant] = useState('');
+  // A Lifetime computer holds one company: the page fills the code in and does not ask for it.
+  useEffect(() => {
+    if (localCompany) setTenant(localCompany.code);
+  }, [localCompany]);
   // Two doors: Admin (company code, email, password) for owners and admins; User (username or
   // email, password) for the staff they create. The last one used is remembered on this device.
   const [mode, setMode] = useState<'admin' | 'user'>('admin');
@@ -594,18 +599,22 @@ export default function Login() {
           )}
           {!needs2fa && mode === 'admin' && (
             <>
-              <label className="login-field">
-                <span>Company code</span>
-                <input
-                  aria-label="Login tenant"
-                  value={tenant}
-                  onChange={(e) => setTenant(e.target.value)}
-                  placeholder="Your company code"
-                  autoComplete="organization"
-                  required
-                  disabled={busy}
-                />
-              </label>
+              {localCompany ? (
+                localCompany.name ? <p className="login-hint" aria-label="Company">{localCompany.name}</p> : null
+              ) : (
+                <label className="login-field">
+                  <span>Company code</span>
+                  <input
+                    aria-label="Login tenant"
+                    value={tenant}
+                    onChange={(e) => setTenant(e.target.value)}
+                    placeholder="Your company code"
+                    autoComplete="organization"
+                    required
+                    disabled={busy}
+                  />
+                </label>
+              )}
               <label className="login-field">
                 <span>Email</span>
                 <input
@@ -797,7 +806,6 @@ export default function Login() {
             A Ribdigi House Product
           </a>
         </p>
-        <LoginLegalLinks />
         </div>
       </div>
       <ErrorCenter />

@@ -21,6 +21,10 @@ type Row = {
   slug: string;
   admin_email: string;
   industry: string;
+  plan?: 'starter' | 'business' | null;
+  extra_branches?: number;
+  price_ghs?: number | null;
+  limits?: { branches: number | null; devices: number | null };
   status: 'issued' | 'activated' | 'cancelled';
   machine?: string | null;
   created_at?: string | null;
@@ -29,11 +33,15 @@ type Row = {
 
 const TONE: Record<Row['status'], 'ok' | 'info' | 'warn' | 'bad' | 'none'> = { issued: 'info', activated: 'ok', cancelled: 'none' };
 const WORDS: Record<Row['status'], string> = { issued: 'Not used yet', activated: 'In use', cancelled: 'Cancelled' };
-const EMPTY = { company: '', slug: '', admin_email: '', industry: 'retail' };
+const EMPTY = { company: '', slug: '', admin_email: '', industry: 'retail', plan: '', extra_branches: 0 };
+type PlanTable = Record<string, { label: string; price_ghs: number; devices_per_branch: number }>;
+const cedis = (n: number) => `GH\u20B5${n.toLocaleString('en-GH')}`;
 
 export default function PlatformLicencesPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [ready, setReady] = useState(true);
+  const [plans, setPlans] = useState<PlanTable>({});
+  const [extraPrice, setExtraPrice] = useState(0);
   const [form, setForm] = useState(EMPTY);
   const [newCode, setNewCode] = useState('');
   const [busy, setBusy] = useState('');
@@ -45,6 +53,8 @@ export default function PlatformLicencesPage() {
       const r = await api('/platform/licence-codes');
       setRows(Array.isArray(r?.data?.items) ? r.data.items : []);
       setReady(r?.data?.signing_ready !== false);
+      setPlans(r?.data?.plans && typeof r.data.plans === 'object' ? r.data.plans : {});
+      setExtraPrice(Number(r?.data?.extra_branch_price_ghs) || 0);
     } catch (err: any) {
       setError(err?.message || 'Could not load activation codes');
     }
@@ -67,6 +77,8 @@ export default function PlatformLicencesPage() {
           slug: form.slug.trim().toLowerCase(),
           admin_email: form.admin_email.trim(),
           industry: form.industry.trim().toLowerCase() || 'retail',
+          plan: form.plan || null,
+          extra_branches: form.plan ? form.extra_branches : 0,
         }),
       });
       setNewCode(r?.data?.code || '');
@@ -95,6 +107,8 @@ export default function PlatformLicencesPage() {
     }
   }
 
+  const chosen = form.plan ? plans[form.plan] : null;
+  const total = chosen ? chosen.price_ghs + form.extra_branches * extraPrice : null;
   const canCreate = form.company.trim().length >= 2 && form.slug.trim().length >= 2 && form.admin_email.includes('@');
 
   return (
@@ -131,6 +145,26 @@ export default function PlatformLicencesPage() {
               ))}
             </select>
           </label>
+          <label>
+            Plan (sets the price and the limits)
+            <select aria-label="Licence plan" value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value, extra_branches: e.target.value ? form.extra_branches : 0 })}>
+              <option value="">No plan (no limits, no price)</option>
+              {Object.entries(plans).map(([key, p]) => (
+                <option key={key} value={key}>{p.label}: {cedis(p.price_ghs)}, {p.devices_per_branch} devices per branch</option>
+              ))}
+            </select>
+          </label>
+          {form.plan ? (
+            <label>
+              Extra branches ({cedis(extraPrice)} each)
+              <input aria-label="Licence extra branches" type="number" min={0} max={50} value={form.extra_branches} onChange={(e) => setForm({ ...form, extra_branches: Math.max(0, Math.min(50, Math.floor(Number(e.target.value) || 0))) })} />
+            </label>
+          ) : null}
+          {chosen && total !== null ? (
+            <p className="muted" aria-live="polite">
+              Price {cedis(total)}, paid once. Allows {1 + form.extra_branches} branch{form.extra_branches ? 'es' : ''} and {chosen.devices_per_branch * (1 + form.extra_branches)} devices in total, counting the main computer.
+            </p>
+          ) : null}
           <div>
             <button type="button" className="btn-ok" disabled={!canCreate || busy === 'create'} onClick={create}>Make activation code</button>
           </div>
@@ -147,6 +181,7 @@ export default function PlatformLicencesPage() {
                 <tr>
                   <th scope="col">Company</th>
                   <th scope="col">Code ends</th>
+                  <th scope="col">Plan</th>
                   <th scope="col">Administrator</th>
                   <th scope="col">Status</th>
                   <th scope="col">Computer</th>
@@ -158,6 +193,16 @@ export default function PlatformLicencesPage() {
                   <tr key={row.id}>
                     <td className="plat-co">{row.company}<div className="muted">{row.slug}</div></td>
                     <td>…{row.code_hint}</td>
+                    <td>
+                      {row.plan && plans[row.plan] ? (
+                        <>
+                          {plans[row.plan].label}{row.extra_branches ? ` + ${row.extra_branches} extra branch${row.extra_branches > 1 ? 'es' : ''}` : ''}
+                          {typeof row.price_ghs === 'number' ? <div className="muted">{cedis(row.price_ghs)}</div> : null}
+                        </>
+                      ) : (
+                        <span className="muted">No limits</span>
+                      )}
+                    </td>
                     <td>{row.admin_email}</td>
                     <td>
                       <Tag tone={TONE[row.status]}>{WORDS[row.status]}</Tag>

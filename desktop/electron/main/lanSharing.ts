@@ -2,6 +2,7 @@
  * "Let other devices on this network connect" (Lifetime edition). Off until the person turns it on, and every step is explained
  * first: what it allows, what it does not protect, and what the other device will show.
  */
+import { doorLimit } from '../licence/plans';
 import { messageBox, errorBox } from './modernDialog';
 import { clipboard, dialog } from 'electron';
 import { execFile } from 'node:child_process';
@@ -38,8 +39,7 @@ export class LanSharing {
   }
 
   private get limit(): number {
-    const fromEnv = Number(process.env.RIBDIGI_LAN_MAX_DEVICES);
-    return Number.isInteger(fromEnv) && fromEnv >= 1 && fromEnv <= 50 ? fromEnv : (this.o.maxDevices ?? DEFAULT_MAX_DEVICES);
+    return doorLimit(this.o.maxDevices, process.env.RIBDIGI_LAN_MAX_DEVICES, DEFAULT_MAX_DEVICES);
   }
 
   /** Addresses to type on the other device. */

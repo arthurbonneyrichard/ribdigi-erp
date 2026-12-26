@@ -8162,6 +8162,9 @@ class LicenceActivation(Base):
     status: Mapped[str] = mapped_column(String(12), default="issued", index=True)  # issued|activated|cancelled
     machine: Mapped[str | None] = mapped_column(String(24), nullable=True)
     licence_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Lifetime plan (starter|business) and extra branches bought. NULL plan = a licence from before plans: no limits.
+    plan: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    extra_branches: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

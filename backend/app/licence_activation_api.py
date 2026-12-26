@@ -11,20 +11,21 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth_guard
+from app import auth_guard, lifetime_plans
 from app.config import settings
 from app.db import get_db
-from app.models import LicenceActivation
+from app.models import LicenceActivation, Tenant
 from app.tenants import VALID_INDUSTRIES
 from app.security import require_platform_permission
 
@@ -55,7 +56,9 @@ def hash_code(raw: str) -> str:
 
 def canonical(body: dict) -> bytes:
     """Same bytes as `canonical` in licence.ts: fixed key order, no spaces, no ASCII escaping."""
-    keys = ("v", "edition", "company", "slug", "adminEmail", "industry", "machine", "issuedAt", "id")
+    keys = ["v", "edition", "company", "slug", "adminEmail", "industry", "machine", "issuedAt", "id"]
+    if "plan" in body:  # signed too, so it cannot be added, removed or changed later; old licences have no plan keys
+        keys += ["plan", "extraBranches"]
     return json.dumps({k: body[k] for k in keys}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
@@ -74,7 +77,7 @@ def sign_licence(body: dict) -> str:
 
 
 def licence_body(row: LicenceActivation) -> dict:
-    return {
+    body = {
         "v": 1,
         "edition": "lifetime-local",
         "company": row.company,
@@ -85,6 +88,10 @@ def licence_body(row: LicenceActivation) -> dict:
         "issuedAt": (row.activated_at or datetime.utcnow()).replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z"),
         "id": row.licence_id or row.id,
     }
+    if row.plan:
+        body["plan"] = row.plan
+        body["extraBranches"] = int(row.extra_branches or 0)
+    return body
 
 
 class CodeCreate(BaseModel):
@@ -93,6 +100,14 @@ class CodeCreate(BaseModel):
     slug: str
     admin_email: str = Field(max_length=200)
     industry: str = "retail"
+    plan: Literal["starter", "business"] | None = None
+    extra_branches: int = Field(default=0, ge=0, le=lifetime_plans.MAX_EXTRA_BRANCHES)
+
+    @model_validator(mode="after")
+    def _plan_needed_for_branches(self):
+        if self.extra_branches and not self.plan:
+            raise ValueError("choose a plan before adding extra branches")
+        return self
 
     @field_validator("company")
     @classmethod
@@ -149,11 +164,35 @@ def serialize(row: LicenceActivation) -> dict:
         "slug": row.slug,
         "admin_email": row.admin_email,
         "industry": row.industry,
+        "plan": row.plan,
+        "extra_branches": int(row.extra_branches or 0),
+        "price_ghs": lifetime_plans.price_ghs(row.plan, row.extra_branches),
+        "limits": lifetime_plans.limits(row.plan, row.extra_branches),
         "status": row.status,
         "machine": row.machine,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "activated_at": row.activated_at.isoformat() if row.activated_at else None,
     }
+
+
+def single_company(rows: list) -> dict:
+    """What the sign-in page needs on a Lifetime computer: its one company. Anything else answers local=false."""
+    if len(rows) != 1:
+        return {"local": False}
+    slug, name = rows[0]
+    return {"local": True, "company_code": slug, "company_name": name}
+
+
+@public_router.get("/local-edition")
+async def local_edition_info(db: AsyncSession = Depends(get_db)):
+    """Lets the sign-in page of the Lifetime (own-machine) edition hide the company code, since a computer holds one company.
+
+    Only the Lifetime data service sets RIBDIGI_LOCAL_EDITION, so the hosted service always answers local=false and reads nothing.
+    The code is the sign-in code the company already uses; the page still sends it with the email and password as before."""
+    if os.environ.get("RIBDIGI_LOCAL_EDITION") != "1":
+        return env({"local": False})
+    rows = (await db.execute(select(Tenant.slug, Tenant.company_name).limit(2))).all()
+    return env(single_company([tuple(r) for r in rows]))
 
 
 @router.get("")
@@ -162,7 +201,14 @@ async def list_codes(
     claims: dict = Depends(require_platform_permission("platform", "read")),
 ):
     rows = (await db.execute(select(LicenceActivation).order_by(LicenceActivation.created_at.desc()).limit(500))).scalars().all()
-    return env({"signing_ready": bool((settings.LICENCE_SIGNING_KEY or "").strip()), "items": [serialize(r) for r in rows]})
+    return env(
+        {
+            "signing_ready": bool((settings.LICENCE_SIGNING_KEY or "").strip()),
+            "items": [serialize(r) for r in rows],
+            "plans": lifetime_plans.PLANS,
+            "extra_branch_price_ghs": lifetime_plans.EXTRA_BRANCH_PRICE_GHS,
+        }
+    )
 
 
 @router.post("")
@@ -179,6 +225,8 @@ async def create_code(
         slug=body.slug,
         admin_email=body.admin_email,
         industry=body.industry,
+        plan=body.plan,
+        extra_branches=body.extra_branches if body.plan else 0,
         created_by=claims.get("sub"),
     )
     db.add(row)

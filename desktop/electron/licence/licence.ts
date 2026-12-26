@@ -11,6 +11,7 @@
  * and keeps licences tied to a company and (when asked) a computer. It is not copy protection against a determined cracker.
  */
 import crypto from 'node:crypto';
+import { MAX_EXTRA_BRANCHES, isPlanCode, type PlanCode } from './plans';
 
 export type LicenceBody = {
   v: 1;
@@ -22,6 +23,9 @@ export type LicenceBody = {
   machine: string | null;
   issuedAt: string;
   id: string;
+  /** Optional. A licence with a plan is limited to that plan's branches and devices; one without has no limits. */
+  plan?: PlanCode;
+  extraBranches?: number;
 };
 
 export type LicenceCheck =
@@ -35,7 +39,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Same bytes on the signing and checking side: keys in a fixed order, no spaces. */
 export function canonical(body: LicenceBody): string {
-  return JSON.stringify({
+  const base = {
     v: body.v,
     edition: body.edition,
     company: body.company,
@@ -45,7 +49,9 @@ export function canonical(body: LicenceBody): string {
     machine: body.machine,
     issuedAt: body.issuedAt,
     id: body.id,
-  });
+  };
+  // The plan is signed too, so it cannot be added, removed or changed after the licence was issued. Old licences have no plan keys.
+  return JSON.stringify(body.plan === undefined ? base : { ...base, plan: body.plan, extraBranches: body.extraBranches ?? 0 });
 }
 
 export function validFields(b: unknown): b is LicenceBody {
@@ -60,7 +66,10 @@ export function validFields(b: unknown): b is LicenceBody {
     typeof x.industry === 'string' && INDUSTRIES.includes(x.industry) &&
     (x.machine === null || (typeof x.machine === 'string' && /^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/.test(x.machine))) &&
     typeof x.issuedAt === 'string' && !Number.isNaN(Date.parse(x.issuedAt)) &&
-    typeof x.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(x.id)
+    typeof x.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(x.id) &&
+    (x.plan === undefined
+      ? x.extraBranches === undefined
+      : isPlanCode(x.plan) && Number.isInteger(x.extraBranches) && (x.extraBranches as number) >= 0 && (x.extraBranches as number) <= MAX_EXTRA_BRANCHES)
   );
 }
 

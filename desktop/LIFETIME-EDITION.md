@@ -62,3 +62,10 @@ From then on the Client trusts only a certificate from that shop's authority tha
 
 ## Installer downloads (owner console)
 Owner console -> **Lifetime licences and installers** -> **Installers**: upload the newest `.exe` of each product (Lifetime, Desktop cloud) and download it from there. A new upload replaces the old file, so only the latest is kept. Files are in the server's `MEDIA_DIR/platform-software` (not covered by company backups: keep your own copy). Large uploads also need the web proxy in front of the server to allow a body of about 200 MB or more.
+
+### Plans and prices
+See `LIFETIME-PRICES.md`: Starter GH₵3,500, Business GH₵6,500, extra branch GH₵3,000. The plan is signed into the licence and limits devices and branches; a licence without a plan has no limits.
+
+### Forgotten passwords
+- **Staff:** an administrator sets a new password in Users.
+- **Administrator:** the sign-in page's reset link works only if the company has set up email (Company, Email). Otherwise, on the main computer open **Window, Reset the administrator password**. It signs that administrator out everywhere, lifts any sign-in lock, and is written to the audit log. It exists only in the desktop app on the main computer: the web page and the shop network cannot reach it. Anyone signed in to Windows on the main computer with the app open can use it, as they already have the data files.
