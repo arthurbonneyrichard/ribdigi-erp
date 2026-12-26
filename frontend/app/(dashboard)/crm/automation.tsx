@@ -6,7 +6,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Drawer, Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
-import { CATEGORY_WORDS, CRM, LEAD_STAGES, PRIORITY_WORDS, TICKET_STATUS_WORDS, post, when, type Staff } from '../../../lib/crm';
+import { CATEGORY_WORDS, CRM, LEAD_STAGES, PRIORITY_WORDS, SOURCE_WORDS, TICKET_STATUS_WORDS, post, when, words, type Staff } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
 type Action = Record<string, string | number | string[]> & { type: string };
@@ -73,7 +73,7 @@ function Log({ rule, say, close }: { rule: Rule; say: Say; close: () => void }) 
         <ul className="hcrm-mini">
           {runs.data.map((r) => (
             <li key={r.id}>
-              <Tag tone={r.status === 'done' ? 'ok' : r.status === 'failed' ? 'bad' : 'warn'}>{r.status}</Tag> {when(r.created_at)}
+              <Tag tone={r.status === 'done' ? 'ok' : r.status === 'failed' ? 'bad' : 'warn'}>{words(r.status)}</Tag> {when(r.created_at)}
               {r.log.map((line, i) => <p key={i}>{line}</p>)}
               {r.error ? <p className="muted">{r.error}{r.status === 'pending' ? ` (tried ${r.attempts} of 3)` : ''}</p> : null}
             </li>
@@ -148,7 +148,7 @@ function RuleForm({ say, staff, setup, rule, close, done }: { say: Say; staff: S
           <legend>Only if</legend>
           {choose('Customer type', 'customer_category', Object.entries(CATEGORY_WORDS))}
           <label>Industry<input value={conditions.industry || ''} onChange={(e) => cond('industry', e.target.value)} maxLength={60} /></label>
-          <label>Lead source<input value={conditions.lead_source || ''} onChange={(e) => cond('lead_source', e.target.value)} maxLength={40} /></label>
+          {choose('How they found us', 'lead_source', Object.entries(SOURCE_WORDS))}
           {choose('Ticket category', 'ticket_category', (categories.data || []).map((c) => [c.code, c.label]))}
           {choose('Priority', 'priority', Object.entries(PRIORITY_WORDS))}
           {choose('Lead stage', 'lead_stage', LEAD_STAGES)}

@@ -4,12 +4,12 @@
 
 import { useState } from 'react';
 import { Metric } from '../../../components/PlatformUi';
-import { CRM, type Staff } from '../../../lib/crm';
+import { CRM, money, type Staff } from '../../../lib/crm';
 import { useLoad, type Say } from '../platform/field-marketing/shared';
 
 type Figures = Record<string, number | null>;
 type Report = {
-  from: string; to: string;
+  from: string; to: string; currency: string;
   sales: Figures; support: Figures; whatsapp: Figures; marketing: Figures;
   revenue: { subscriptions: { currency: string; amount: number }[]; invoiced_sales: number; invoiced_currency: string } | null;
   staff: { id: string; name: string; leads: number; follow_ups: number; tickets_resolved: number; average_response_minutes: number | null; sales_closed: number; satisfaction: number | null }[] | null;
@@ -46,10 +46,12 @@ export function Reports({ say, caps, staff }: { say: Say; caps: string[]; staff:
         <label>From <input type="date" value={from || r?.from || ''} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>To <input type="date" value={to || r?.to || ''} onChange={(e) => setTo(e.target.value)} /></label>
         {caps.includes('view_all') ? (
-          <select aria-label="Employee" value={person} onChange={(e) => setPerson(e.target.value)}>
-            <option value="">Everyone</option>
-            {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-          </select>
+          <label>Employee
+            <select value={person} onChange={(e) => setPerson(e.target.value)}>
+              <option value="">Everyone</option>
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+            </select>
+          </label>
         ) : null}
       </div>
       {!r ? <p className="muted">Counting…</p> : (
@@ -57,12 +59,12 @@ export function Reports({ say, caps, staff }: { say: Say; caps: string[]; staff:
           <Group title="Sales" rows={[
             ['All leads', show(r.sales.total_leads)], ['New leads', show(r.sales.new_leads)], ['Qualified (of the new)', show(r.sales.qualified_leads)],
             ['Won', show(r.sales.won)], ['Lost', show(r.sales.lost)], ['Conversion rate', show(r.sales.conversion_rate, '%'), 'of leads closed'],
-            ['Quotations', show(r.sales.quotations), show(r.sales.quotation_value)], ['Accepted quotations', show(r.sales.closed_sales), show(r.sales.closed_sales_value)],
+            ['Quotations', show(r.sales.quotations), money(r.sales.quotation_value || 0, r.currency)], ['Accepted quotations', show(r.sales.closed_sales), money(r.sales.closed_sales_value || 0, r.currency)],
           ]} />
           {r.revenue ? (
             <Group title="Money received and invoiced (kept apart, not added)" rows={[
-              ['ERP subscriptions paid', r.revenue.subscriptions.map((s) => `${s.currency} ${s.amount.toLocaleString()}`).join(' · ') || '0'],
-              ['Ribdigi House sales invoiced', `${r.revenue.invoiced_currency} ${r.revenue.invoiced_sales.toLocaleString()}`],
+              ['ERP subscriptions paid', r.revenue.subscriptions.map((s) => money(s.amount, s.currency)).join(' · ') || '0'],
+              ['Ribdigi House sales invoiced', money(r.revenue.invoiced_sales, r.revenue.invoiced_currency)],
             ]} />
           ) : null}
           <Group title="Support" rows={[
@@ -76,7 +78,7 @@ export function Reports({ say, caps, staff }: { say: Say; caps: string[]; staff:
           ]} />
           <Group title="Marketing" rows={[
             ['Campaigns started', show(r.marketing.campaigns)], ['Sent', show(r.marketing.sent)], ['Delivery rate', show(r.marketing.delivery_rate, '%')], ['Read rate', show(r.marketing.read_rate, '%')],
-            ['Replies', show(r.marketing.replies)], ['Opt-outs', show(r.marketing.opt_outs)], ['Leads', show(r.marketing.leads)], ['Accepted quotations', show(r.marketing.sales), show(r.marketing.sales_value)],
+            ['Replies', show(r.marketing.replies)], ['Opt-outs', show(r.marketing.opt_outs)], ['Leads', show(r.marketing.leads)], ['Accepted quotations', show(r.marketing.sales), money(r.marketing.sales_value || 0, r.currency)],
           ]} />
           {r.staff ? (
             <section>

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
-import { CRM, post, when } from '../../../lib/crm';
+import { CRM, TICKET_STATUS_WORDS, post, when, words } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
 type Found = { id: string; reference: string; company_name: string; industry: string; status: string };
@@ -45,7 +45,7 @@ export function Companies({ say, caps, userId, userRole }: Props) {
               <thead><tr><th>Business</th><th>Reference</th><th>Industry</th><th>Status</th></tr></thead>
               <tbody>
                 {found.data.map((c) => (
-                  <tr key={c.id}><td><button type="button" onClick={() => setCompany(c.id)}>{c.company_name}</button></td><td>{c.reference}</td><td>{c.industry}</td><td>{c.status}</td></tr>
+                  <tr key={c.id}><td><button type="button" onClick={() => setCompany(c.id)}>{c.company_name}</button></td><td>{c.reference}</td><td>{words(c.industry)}</td><td>{words(c.status)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -73,10 +73,10 @@ function Company({ id, say, caps, onRequested }: { id: string; say: Say; caps: s
   const date = (v: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
   return (
     <div className="card hcrm-form">
-      <h3>{c.company_name} <Tag>{c.status}</Tag></h3>
+      <h3>{c.company_name} <Tag>{words(c.status)}</Tag></h3>
       <dl>
         <dt>Reference</dt><dd>{c.reference}</dd>
-        <dt>Industry and package</dt><dd>{c.industry} · {c.package || '—'}</dd>
+        <dt>Industry and package</dt><dd>{words(c.industry)} · {words(c.package) || '—'}</dd>
         <dt>Trial ends / subscription ends</dt><dd>{date(c.trial_ends_at)} / {date(c.subscription_ends_at)}</dd>
         <dt>Support contact</dt><dd>{[c.support_contact, c.phone, c.email].filter(Boolean).join(' · ') || '—'}</dd>
         <dt>Active users / stores</dt><dd>{c.active_users} / {c.active_stores}</dd>
@@ -84,7 +84,7 @@ function Company({ id, say, caps, onRequested }: { id: string; say: Say; caps: s
         <dt>Administrators</dt>
         <dd>{c.administrators.map((a) => <div key={a.email}>{a.name} · {a.email}{a.phone ? ` · ${a.phone}` : ''} {a.locked ? <Tag tone="bad">Locked</Tag> : null}{a.active ? null : <Tag>Inactive</Tag>}</div>)}</dd>
         <dt>Recent support tickets</dt>
-        <dd>{c.tickets.length ? c.tickets.map((t) => <div key={t.id}>{t.reference} · {t.subject} · {t.status.replace(/_/g, ' ')} · {when(t.created_at)}</div>) : 'None'}</dd>
+        <dd>{c.tickets.length ? c.tickets.map((t) => <div key={t.id}>{t.reference} · {t.subject} · {TICKET_STATUS_WORDS[t.status] || words(t.status)} · {when(t.created_at)}</div>) : 'None'}</dd>
       </dl>
       {caps.includes('elevate') ? (
         <form className="hcrm-form" onSubmit={async (e) => {
@@ -129,7 +129,7 @@ function Access({ grant, say, caps, userId, userRole, reload }: { grant: Grant; 
 
   return (
     <li>
-      <strong>{grant.company_name}</strong> <Tag tone={TONES[grant.status] || 'none'}>{grant.status}</Tag>
+      <strong>{grant.company_name}</strong> <Tag tone={TONES[grant.status] || 'none'}>{words(grant.status)}</Tag>
       <p>{grant.reason}</p>
       <small>
         {grant.requested_by} · {when(grant.requested_at)} · {grant.minutes} minutes

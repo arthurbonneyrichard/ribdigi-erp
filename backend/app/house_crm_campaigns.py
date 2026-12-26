@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import house_crm_contacts as contacts
 from app import house_crm_inbox as inbox
+from app import house_crm_quotes as quoting
 from app import house_whatsapp as wa
 from app import models as m
 from app import notifications as notifications_svc
@@ -227,6 +228,7 @@ async def detail(db: AsyncSession, tenant_id: str, campaign_id: str) -> dict:
     return {
         **_serialize(row, names, counts.get(row.id, {})),
         "results": await results(db, row),
+        "currency": await quoting.house_currency(db, tenant_id),
         "problems": [{"name": n, "status": s, "error": e} for n, s, e in problems],
     }
 

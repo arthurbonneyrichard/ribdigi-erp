@@ -6,7 +6,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Drawer, Metric, Tabs, Tag } from '../../../components/PlatformUi';
 import { api, apiFetch, formatApiError } from '../../../lib/api';
-import { CATEGORY_WORDS, CRM, post, when } from '../../../lib/crm';
+import { CATEGORY_WORDS, CRM, money, post, when, words } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
 type NumberRow = { id: string; label: string; display_phone: string | null; waba_id: string };
@@ -21,7 +21,7 @@ type Campaign = {
   created_by: string | null; approved_by: string | null; recipients: number; queue: Record<string, number>;
 };
 type Results = Record<'recipients' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped' | 'replies' | 'opt_outs' | 'leads' | 'sales' | 'sales_value' | 'billable', number> & { cost: number | null };
-type Detail = Campaign & { results: Results; problems: { name: string; status: string; error: string }[] };
+type Detail = Campaign & { currency: string; results: Results; problems: { name: string; status: string; error: string }[] };
 type Preview = { recipients: number; left_out: Record<string, number>; template_category: string; text: string; sample_name: string | null };
 
 const KINDS: [string, string][] = [
@@ -33,6 +33,12 @@ const STATUS: Record<string, [string, 'ok' | 'info' | 'warn' | 'bad' | 'none']> 
   paused: ['Paused', 'warn'], done: ['Finished', 'ok'], cancelled: ['Cancelled', 'bad'],
 };
 const variables = (text: string) => new Set(text.match(/\{\{\d+\}\}/g) || []).size;
+/** A stored time as the value of a date-and-time box, in this device's own time. */
+function localTime(value: string | null | undefined): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 const list = (value: string) => value.split(',').map((v) => v.trim()).filter(Boolean);
 
 export function Campaigns({ say, caps }: { say: Say; caps: string[] }) {
@@ -95,7 +101,7 @@ function CampaignForm({ say, numbers, templates, campaign, close, done }: { say:
     name: campaign?.name || '', category: campaign?.category || 'service_promotion', number_id: campaign?.number_id || numbers[0].id,
     template: campaign ? `${campaign.template_name}|${campaign.template_language}` : '', industries: (s.industries || []).join(', '), tags: (s.tags || []).join(', '),
     location: s.location || '', quiet_days: s.quiet_days ? String(s.quiet_days) : '', unit_cost: campaign?.unit_cost != null ? String(campaign.unit_cost) : '',
-    scheduled_at: '',
+    scheduled_at: localTime(campaign?.scheduled_at),
   });
   const [categories, setCategories] = useState<string[]>(s.categories || []);
   const [params, setParams] = useState<string[]>(campaign?.params || []);
@@ -115,7 +121,7 @@ function CampaignForm({ say, numbers, templates, campaign, close, done }: { say:
           name: form.name.trim(), category: form.category, number_id: form.number_id, template_name: chosen.name, template_language: chosen.language,
           params: params.slice(0, wanted),
           segment: { categories, industries: list(form.industries), tags: list(form.tags), location: form.location.trim() || null, quiet_days: form.quiet_days ? Number(form.quiet_days) : null },
-          scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : campaign?.scheduled_at || null,
+          scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : null,
           unit_cost: form.unit_cost ? Number(form.unit_cost) : null,
         };
         const result = await run(() => api(campaign ? `${CRM}/campaigns/${campaign.id}` : `${CRM}/campaigns`, post(body, campaign ? 'PUT' : 'POST')), 'Campaign saved.');
@@ -224,8 +230,8 @@ function CampaignPanel({ id, say, caps, templates, numbers, edit, close }: { id:
             <Metric label="Replied" value={r.replies} note="within 7 days" />
             <Metric label="Opted out" value={r.opt_outs} note="within 7 days" />
             <Metric label="New leads" value={r.leads} note="within 30 days" />
-            <Metric label="Accepted quotations" value={r.sales} note={r.sales_value.toLocaleString()} />
-            <Metric label="Cost" value={r.cost == null ? '—' : r.cost.toLocaleString()} note={`${r.billable} billable messages`} />
+            <Metric label="Accepted quotations" value={r.sales} note={money(r.sales_value, c.currency)} />
+            <Metric label="Cost" value={r.cost == null ? '—' : r.cost.toLocaleString()} note={`${r.billable} billable messages, in the currency of the price you typed`} />
           </div>
           {c.problems.length ? <ul className="hcrm-mini">{c.problems.map((p, i) => <li key={i}>{p.name}: {p.error}</li>)}</ul> : null}
         </div>
@@ -256,7 +262,7 @@ function Templates({ say, numbers, templates, reload }: { say: Say; numbers: Num
         <ul className="hcrm-mini">
           {rows.map((t) => (
             <li key={t.id}>
-              <strong>{t.name}</strong> ({t.language}, {t.category.toLowerCase()}) <Tag tone={t.status === 'APPROVED' ? 'ok' : t.status === 'REJECTED' ? 'bad' : t.status === 'DRAFT' ? 'none' : 'warn'}>{t.status.toLowerCase().replace(/_/g, ' ')}</Tag>
+              <strong>{t.name}</strong> ({t.language}, {t.category.toLowerCase()}) <Tag tone={t.status === 'APPROVED' ? 'ok' : t.status === 'REJECTED' ? 'bad' : t.status === 'DRAFT' ? 'none' : 'warn'}>{words(t.status)}</Tag>
               {t.header_text ? <p><strong>{t.header_text}</strong></p> : t.header_format && t.header_format !== 'TEXT' ? <p className="muted">Shows a {t.header_format.toLowerCase()}</p> : null}
               <p className="hcrm-pre">{t.body}</p>
               {t.footer ? <small>{t.footer}</small> : null}

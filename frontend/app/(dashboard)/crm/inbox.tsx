@@ -5,7 +5,7 @@ import EmptyState from '../../../components/EmptyState';
 import { Drawer, Tag } from '../../../components/PlatformUi';
 import { api, apiFetch, formatApiError } from '../../../lib/api';
 import { fetchAttachment } from '../../../lib/attachments';
-import { CATEGORY_WORDS, CRM, PRIORITY_WORDS, TICKET_STATUS_WORDS, post, sendRef, when, type Contact, type Conversation, type Message, type Staff, type Ticket } from '../../../lib/crm';
+import { CATEGORY_WORDS, CONVERSATION_STATUS_WORDS, CRM, DEPARTMENT_WORDS, SOURCE_WORDS, PRIORITY_WORDS, TICKET_STATUS_WORDS, post, sendRef, when, type Contact, type Conversation, type Message, type Staff, type Ticket } from '../../../lib/crm';
 import { errorText } from '../../../lib/field';
 import { useAction, type Say } from '../platform/field-marketing/shared';
 import { TicketForm } from './tickets';
@@ -69,8 +69,8 @@ function Media({ message, say }: { message: Message; say: Say }) {
   );
 }
 
-export function Inbox({ say, caps, staff, initial, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; go: (next: Record<string, string>) => void }) {
-  const [view, setView] = useState('all');
+export function Inbox({ say, caps, staff, initial, initialView, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; initialView?: string; go: (next: Record<string, string>) => void }) {
+  const [view, setView] = useState(initialView || 'all');
   const [q, setQ] = useState('');
   const [list, setList] = useState<{ total: number; items: Conversation[] } | null>(null);
   const [limit, setLimit] = useState(50);
@@ -180,9 +180,9 @@ export function Inbox({ say, caps, staff, initial, go }: { say: Say; caps: strin
                   <small>{row.phone}</small>
                   <small>{CATEGORY_WORDS[row.category]}</small>
                   <small>{row.assignee || 'Unassigned'}</small>
-                  <small>{row.department}</small>
+                  <small>{DEPARTMENT_WORDS[row.department] || row.department}</small>
                   {row.priority !== 'normal' ? <small>{PRIORITY_WORDS[row.priority]}</small> : null}
-                  {row.status !== 'open' ? <small>{row.status}</small> : null}
+                  {row.status !== 'open' ? <small>{CONVERSATION_STATUS_WORDS[row.status] || row.status}</small> : null}
                 </span>
               </button>
             </li>
@@ -413,8 +413,8 @@ function Profile({ thread, say, caps, staff, done, go }: { thread: Thread; say: 
         {contact.opted_out ? <Tag tone="bad">No marketing</Tag> : contact.marketing_consent ? <Tag tone="ok">Marketing agreed</Tag> : null}
       </p>
       <dl>
-        {[['Phone', contact.phone], ['Email', contact.email], ['Business', contact.business_name], ['Location', contact.location],
-          ['Source', contact.source], ['Sales owner', contact.sales_owner], ['Support owner', contact.support_owner], ['Notes', contact.notes]]
+        {[['Phone', contact.phone], ['Email', contact.email], ['Business', contact.business_name], ['Town or area', contact.location],
+          ['How they found us', SOURCE_WORDS[contact.source] || contact.source], ['Salesperson', contact.sales_owner], ['Support representative', contact.support_owner], ['Notes', contact.notes]]
           .filter(([, value]) => value)
           .map(([label, value]) => <div key={label as string}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -426,8 +426,8 @@ function Profile({ thread, say, caps, staff, done, go }: { thread: Thread; say: 
       ) : null}
       <h4>This conversation</h4>
       {field('Assigned to', 'assignee_id', conversation.assignee_id || '', inboxStaff)}
-      {field('Status', 'status', conversation.status, [['open', 'Open'], ['pending', 'Pending'], ['resolved', 'Resolved']])}
-      {field('Department', 'department', conversation.department, [['general', 'General'], ['sales', 'Sales'], ['support', 'Support'], ['technical', 'Technical']])}
+      {field('Status', 'status', conversation.status, Object.entries(CONVERSATION_STATUS_WORDS))}
+      {field('Department', 'department', conversation.department, Object.entries(DEPARTMENT_WORDS))}
       {field('About', 'topic', conversation.topic, [['general', 'General'], ['sales', 'Sales enquiry'], ['support', 'Technical support'], ['complaint', 'Complaint']])}
       {field('Priority', 'priority', conversation.priority, Object.entries(PRIORITY_WORDS))}
       {caps.includes('tickets') ? (

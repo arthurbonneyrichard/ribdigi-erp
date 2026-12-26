@@ -41,8 +41,8 @@ export function TicketForm({ say, contactId, conversationId, description = '', d
   );
 }
 
-export function Tickets({ say, caps, staff, initial, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; go: (next: Record<string, string>) => void }) {
-  const [view, setView] = useState('open');
+export function Tickets({ say, caps, staff, initial, initialView, go }: { say: Say; caps: string[]; staff: Staff[]; initial: string; initialView?: string; go: (next: Record<string, string>) => void }) {
+  const [view, setView] = useState(initialView || 'open');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(initial);
   const [limit, setLimit] = useState(50);
