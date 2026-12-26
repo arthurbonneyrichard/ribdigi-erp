@@ -506,7 +506,7 @@ export default function Login() {
         <div className="login-main">
         <h1 className="login-heading">Sign in</h1>
         <p className="login-lead">
-          {mode === 'admin' ? 'Owners and admins: use your company code.' : 'Staff: use the username or email your admin gave you.'}
+          {mode === 'admin' ? (localCompany ? 'Owners and admins: use your email and password.' : 'Owners and admins: use your company code.') : 'Staff: use the username or email your admin gave you.'}
         </p>
 
         {!needs2fa ? (
