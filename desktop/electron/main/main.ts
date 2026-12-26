@@ -14,7 +14,7 @@ import { loadOrCreateKey } from '../storage/keystore';
 import { logLine } from '../services/log';
 import { loadSettings, resolveStartMode, saveSettings, type AppMode } from '../services/settings';
 import { isAllowedNavigation, isSafeExternalUrl } from '../security/navigation';
-import { POS_HOME, isPosUrlAllowed } from '../security/posPaths';
+import { POS_HOME, isPosUrlAllowed, shouldReturnToPos } from '../security/posPaths';
 import { IPC_CHANNELS, isTrustedSender } from '../security/ipcGuard';
 import { isRequestAllowed } from '../security/egress';
 import { UpdateService, readReleaseInfo, type UpdaterLike } from '../services/updates';
@@ -25,6 +25,7 @@ import { resolveEdition, writeRole, type Role } from '../services/role';
 import { clientConfig, downloadCa, fingerprintOf, loadPairing, parseAddress, savePairing, unpairedConfig, verifyServerCertificate, type Pairing } from '../services/clientPairing';
 import { showPrompt } from './promptWindow';
 import { limitsFor } from '../licence/plans';
+import { buildStamp, takeCacheReset } from '../services/buildStamp';
 import { backupDue, backupWithDialogs, createBackup, exportForServer, exportForServerWithDialogs, prepareLocalEdition, readEdition, resetAdminPasswordWithDialogs, type LocalEdition } from './localEdition';
 
 const BUILD = readEdition(path.join(app.getAppPath(), 'resources', 'edition.json')).edition;
@@ -283,7 +284,7 @@ function start(): void {
 
     if (pos) {
       const back = (url: string) => {
-        if (!isPosUrlAllowed(url, config.allowedOrigins)) void win.loadURL(new URL(POS_HOME, config.erpUrl).toString());
+        if (shouldReturnToPos(url, config.allowedOrigins)) void win.loadURL(new URL(POS_HOME, config.erpUrl).toString());
       };
       // Full page loads (redirects included) and in-page route changes (the web app's own router).
       win.webContents.on('will-navigate', (event, url) => {
@@ -299,6 +300,15 @@ function start(): void {
     }
 
     const target = new URL(pos ? POS_HOME : '/', config.erpUrl).toString();
+    if (EDITION !== 'client') {
+      // A window can open before the local web server answers (or a browser error page can replace it). Try again a few times.
+      let retries = 0;
+      win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+        if (!isMain || code === -3 || !url.startsWith(config.erpOrigin) || retries >= 8 || win.isDestroyed()) return;
+        retries += 1;
+        setTimeout(() => { if (!win.isDestroyed()) void win.loadURL(target).catch(() => undefined); }, 1500);
+      });
+    }
     if (EDITION === 'client') {
       win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
         if (isMain && code !== -3 && url.startsWith(config.erpOrigin)) void mainComputerUnreachable(win, () => void win.loadURL(target).catch(() => undefined));
@@ -656,6 +666,16 @@ function start(): void {
     });
     // The API records the user agent per device, so desktop tills are recognisable.
     session.defaultSession.setUserAgent(`${session.defaultSession.getUserAgent()} RibdigiDesktop/${app.getVersion()}`);
+    // A newly installed build must not keep showing the old build's pages from the web cache or the service worker.
+    try {
+      if (takeCacheReset(app.getPath('userData'), buildStamp(app.getVersion(), fs.statSync(app.getAppPath()).mtimeMs))) {
+        await session.defaultSession.clearCache();
+        await session.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] });
+        logLine(path.join(app.getPath('userData'), 'logs'), 'info', 'new build installed: web cache cleared');
+      }
+    } catch (err) {
+      logLine(path.join(app.getPath('userData'), 'logs'), 'warn', `web cache not cleared: ${(err as Error).message}`);
+    }
 
     if (EDITION !== 'client') void openLocalDatabase(); // the windows do not wait for it; the store is simply unavailable until it is open
 

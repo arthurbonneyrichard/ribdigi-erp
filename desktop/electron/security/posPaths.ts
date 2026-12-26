@@ -23,3 +23,13 @@ export function isPosUrlAllowed(rawUrl: string, allowedOrigins: readonly string[
     return false;
   }
 }
+
+/**
+ * True when the till window must be sent back to the till: a web page that is not a till page. The app's own splash screen
+ * (a data: page) and browser error pages are not web pages to send anywhere, and sending the window to /pos while it is still
+ * loading goes out before the local server's secret is attached, so the server answers Forbidden.
+ */
+export function shouldReturnToPos(rawUrl: string, allowedOrigins: readonly string[]): boolean {
+  if (!/^https?:/i.test(rawUrl)) return false;
+  return !isPosUrlAllowed(rawUrl, allowedOrigins);
+}

@@ -125,7 +125,7 @@ export function showPrompt(spec: PromptSpec, parent?: BrowserWindow): Promise<Pr
   return new Promise((resolve) => {
     const win = new BrowserWindow({
       width: spec.cards ? 640 : 560,
-      height: spec.cards ? 250 + spec.cards.length * 96 + (spec.note ? 60 : 0) : spec.tone ? 215 + Math.min(400, (spec.noteLines ?? 1) * 23) : 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0),
+      height: spec.cards ? 250 + spec.cards.length * 96 + (spec.note ? 60 : 0) : spec.tone ? 215 + Math.min(400, (spec.noteLines ?? 1) * 23) : 330 + spec.fields.length * 74 + (spec.note ? spec.note.split('\n').length * 18 : 0) + (spec.error ? 70 : 0),
       ...(parent && !parent.isDestroyed() ? { parent, modal: true } : {}),
       title: spec.title,
       autoHideMenuBar: true,
