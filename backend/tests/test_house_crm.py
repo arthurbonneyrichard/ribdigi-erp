@@ -309,6 +309,9 @@ async def test_each_role_sees_only_its_conversations(world):
     engineer_id, engineer = await _member(ac, owner, "tech1", "crm_engineer")
     data(await _deliver(ac, _inbound("233241112222")))
     thread = await _only_conversation(ac, owner)
+    assert data(await ac.get(f"{CRM}/conversations", headers=owner, params={"view": "unread"}))["total"] == 1
+    data(await ac.post(f"{CRM}/conversations/{thread['id']}/read", headers=owner))
+    assert data(await ac.get(f"{CRM}/conversations", headers=owner, params={"view": "unread"}))["total"] == 0
     assert data(await ac.get(f"{CRM}/conversations", headers=engineer))["total"] == 0
     data(await ac.patch(f"{CRM}/conversations/{thread['id']}", headers=owner, json={"department": "support"}))
     assert data(await ac.get(f"{CRM}/conversations", headers=sales))["total"] == 0
@@ -376,12 +379,14 @@ async def test_support_tickets_from_chat_with_deadlines_assignment_and_escalatio
     row.resolution_due_at = datetime.utcnow() - timedelta(minutes=1)
     await db.commit()
     assert data(await ac.get(f"{CRM}/tickets", headers=owner, params={"view": "overdue"}))["total"] == 1
+    assert data(await ac.get(f"{CRM}/tickets", headers=owner, params={"view": "critical"}))["total"] == 1
     assert await house_crm_tickets.alert_overdue(db) == 1
     assert await house_crm_tickets.alert_overdue(db) == 0
     await db.commit()
     assert (await ac.patch(url, headers=engineer, json={"satisfaction_rating": 5})).status_code == 409
     data(await ac.patch(url, headers=engineer, json={"status": "resolved"}))
     data(await ac.patch(url, headers=engineer, json={"satisfaction_rating": 5}))
+    assert data(await ac.get(f"{CRM}/tickets", headers=owner, params={"view": "critical"}))["total"] == 0
     # No company can see a ticket Ribdigi House opened itself.
     admin = await auth_headers(ac, email="admin@alpha.example.com", tenant_slug="alpha")
     assert made["reference"] not in (await ac.get(f"{API}/support/tickets", headers=admin)).text

@@ -54,6 +54,29 @@ export const TICKET_STATUS_WORDS: Record<string, string> = {
   closed: 'Closed',
 };
 
+/** Where a customer or lead came from: customer records and field visits use different codes. */
+export const SOURCE_WORDS: Record<string, string> = {
+  phone: 'Phone', whatsapp: 'WhatsApp', website: 'Website', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook',
+  field: 'Field team', field_visit: 'Field visit', referral: 'Referral', visit: 'Office visit', walk_in: 'Walk-in',
+  social_media: 'Social media', event: 'Event', email: 'Email', other: 'Other',
+};
+
+export const DEPARTMENT_WORDS: Record<string, string> = { general: 'General', sales: 'Sales', support: 'Support', technical: 'Technical' };
+
+export const CONVERSATION_STATUS_WORDS: Record<string, string> = { open: 'Open', pending: 'Pending', resolved: 'Resolved' };
+
+/** A stored code as words, for values with no list of their own. */
+export function words(code: string | null | undefined): string {
+  if (!code) return '';
+  const text = code.toLowerCase().replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function money(value: number, currency?: string): string {
+  const amount = value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency ? `${currency} ${amount}` : amount;
+}
+
 export const LEAD_STAGES: [string, string][] = [
   ['new', 'New lead'],
   ['contacted', 'Contacted'],

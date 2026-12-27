@@ -4,7 +4,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Drawer, Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
-import { CATEGORY_WORDS, CRM, TICKET_STATUS_WORDS, cleaned, post, when, type Contact, type Conversation, type Staff, type Ticket } from '../../../lib/crm';
+import { CATEGORY_WORDS, CRM, SOURCE_WORDS, TICKET_STATUS_WORDS, cleaned, post, when, type Contact, type Conversation, type Staff, type Ticket } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 import { TicketForm } from './tickets';
 
@@ -39,7 +39,7 @@ export function Contacts({ say, caps, staff, initial, go }: Props) {
       {list.data?.items.length ? (
         <div className="plat-table-wrap">
           <table className="table">
-            <thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Category</th><th>Source</th><th>Last contact</th></tr></thead>
+            <thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Category</th><th>How they found us</th><th>Last contact</th></tr></thead>
             <tbody>
               {list.data.items.map((c) => (
                 <tr key={c.id}>
@@ -47,7 +47,7 @@ export function Contacts({ say, caps, staff, initial, go }: Props) {
                   <td>{c.business_name || '—'}</td>
                   <td>{c.phone || '—'}</td>
                   <td>{CATEGORY_WORDS[c.category]} {c.opted_out ? <Tag tone="bad">No marketing</Tag> : null}</td>
-                  <td>{c.source}</td>
+                  <td>{SOURCE_WORDS[c.source] || c.source}</td>
                   <td>{when(c.last_contact_at)}</td>
                 </tr>
               ))}
@@ -114,7 +114,7 @@ function ContactForm({ say, staff, contact, done }: { say: Say; staff: Staff[]; 
       {input('Address', 'address')}
       {input('Industry', 'industry')}
       {choose('Category', 'category', Object.entries(CATEGORY_WORDS))}
-      {choose('How they found us', 'source', SOURCES.map((s): [string, string] => [s, s]))}
+      {choose('How they found us', 'source', SOURCES.map((s): [string, string] => [s, SOURCE_WORDS[s] || s]))}
       {choose('Salesperson', 'sales_owner_id', people('leads'))}
       {choose('Support representative', 'support_owner_id', people('tickets'))}
       <label>Notes<textarea rows={3} maxLength={4000} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></label>
@@ -154,8 +154,8 @@ function Record({ id, say, caps, staff, go, close, openOther }: { id: string; sa
       {c && mode === 'view' ? (
         <div className="hcrm-form">
           <dl>
-            {[['Business', c.business_name], ['Phone', c.phone], ['Other phone', c.alt_phone], ['Email', c.email], ['Location', c.location], ['Address', c.address],
-              ['Industry', c.industry], ['Category', CATEGORY_WORDS[c.category]], ['Source', c.source], ['Salesperson', c.sales_owner], ['Support', c.support_owner],
+            {[['Business', c.business_name], ['Phone', c.phone], ['Other phone', c.alt_phone], ['Email', c.email], ['Town or area', c.location], ['Address', c.address],
+              ['Industry', c.industry], ['Category', CATEGORY_WORDS[c.category]], ['How they found us', SOURCE_WORDS[c.source] || c.source], ['Salesperson', c.sales_owner], ['Support representative', c.support_owner],
               ['Marketing', c.opted_out ? 'Opted out' : c.marketing_consent ? 'Agreed' : 'Not asked'], ['Notes', c.notes]]
               .filter(([, v]) => v)
               .map(([l, v]) => <div key={l as string}><dt>{l}</dt><dd>{v}</dd></div>)}

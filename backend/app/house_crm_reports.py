@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import house_crm_campaigns as campaigns
 from app import house_crm_contacts as contacts
+from app import house_crm_quotes as quoting
 from app import models as m
 from app.desk_routing import rows_on_every_desk
 from app.field_core import QUALIFIED
@@ -267,6 +268,7 @@ async def build(db: AsyncSession, claims: dict, *, start: date | None, end: date
         "from": start.isoformat(),
         "to": end.isoformat(),
         "person": person,
+        "currency": await quoting.house_currency(db, tenant_id),
         "sales": await _sales(db, tenant_id, since, until, person),
         # Money across the business is for the owner and the CRM manager, and cannot be split by person.
         "revenue": await _revenue(db, tenant_id, since, until) if claims.get("role") in MONEY_ROLES and not person else None,

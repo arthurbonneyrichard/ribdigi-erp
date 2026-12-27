@@ -4,7 +4,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Metric, Tag } from '../../../components/PlatformUi';
 import { api, apiRoot } from '../../../lib/api';
-import { CRM, LEAD_STAGES, post, when } from '../../../lib/crm';
+import { CRM, LEAD_STAGES, post, when, words } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
 type Counts = {
@@ -23,16 +23,16 @@ export function Overview({ say, go }: { say: Say; go: (next: Record<string, stri
       <div className="plat-metrics hcrm-metrics">
         {data.conversations ? (
           <>
-            <Metric label="Unread messages" value={data.conversations.unread_messages} href={link('inbox')} />
+            <Metric label="Unread messages" value={data.conversations.unread_messages} href={`${link('inbox')}&view=unread`} />
             <Metric label="Open conversations" value={data.conversations.open} note={`${data.conversations.pending} pending`} href={link('inbox')} />
-            <Metric label="Unassigned conversations" value={data.conversations.unassigned} href={link('inbox')} />
+            <Metric label="Unassigned conversations" value={data.conversations.unassigned} href={`${link('inbox')}&view=unassigned`} />
           </>
         ) : null}
         {data.tickets ? (
           <>
             <Metric label="Open tickets" value={data.tickets.open} note={`${data.tickets.mine} assigned to you`} href={link('tickets')} />
-            <Metric label="Overdue tickets" value={data.tickets.overdue} tone={data.tickets.overdue ? 'bad' : undefined} href={link('tickets')} />
-            <Metric label="Critical tickets" value={data.tickets.urgent} href={link('tickets')} />
+            <Metric label="Overdue tickets" value={data.tickets.overdue} tone={data.tickets.overdue ? 'bad' : undefined} href={`${link('tickets')}&view=overdue`} />
+            <Metric label="Critical tickets" value={data.tickets.urgent} href={`${link('tickets')}&view=critical`} />
           </>
         ) : null}
         {data.contacts !== undefined ? <Metric label="Customers" value={data.contacts} href={link('contacts')} /> : null}
@@ -167,16 +167,14 @@ export function WhatsappSettings({ say }: { say: Say }) {
       <div className="card hcrm-form">
         <h4>Webhook for Meta</h4>
         <p>Callback URL: <code>{webhook}</code></p>
-        <p>
-          App secret on the server: {data.app_secret_set ? <Tag tone="ok">Set</Tag> : <Tag tone="bad">Missing WHATSAPP_APP_SECRET</Tag>}{' '}
-          Verify token: {data.verify_token_set ? <Tag tone="ok">Set</Tag> : <Tag tone="bad">Missing WHATSAPP_VERIFY_TOKEN</Tag>}
-        </p>
-        <p className="muted">Subscribe the app to the “messages” field. {data.failed_events ? `${data.failed_events} received event(s) failed and are being retried.` : ''}</p>
+        <p>App secret on the server: {data.app_secret_set ? <Tag tone="ok">Set</Tag> : <Tag tone="bad">Missing WHATSAPP_APP_SECRET</Tag>}</p>
+        <p>Verify token: {data.verify_token_set ? <Tag tone="ok">Set</Tag> : <Tag tone="bad">Missing WHATSAPP_VERIFY_TOKEN</Tag>}</p>
+        <p className="muted">Subscribe the app to the “messages” and “message_template_status_update” fields. {data.failed_events ? `${data.failed_events} received event(s) failed and are being retried.` : ''}</p>
       </div>
       {!data.numbers.length ? <EmptyState title="No WhatsApp number connected yet" /> : null}
       {data.numbers.map((n) => (
         <div key={n.id} className="card hcrm-form">
-          <h4>{n.label} {n.is_primary ? <Tag tone="info">Primary</Tag> : null} <Tag tone={n.status === 'connected' ? 'ok' : 'bad'}>{n.status}</Tag></h4>
+          <h4>{n.label} {n.is_primary ? <Tag tone="info">Primary</Tag> : null} <Tag tone={n.status === 'connected' ? 'ok' : 'bad'}>{words(n.status)}</Tag></h4>
           <p>{n.verified_name} · {n.display_phone}</p>
           <p className="muted">Phone Number ID {n.phone_number_id} · Business Account ID {n.waba_id}</p>
           <p className="muted">

@@ -25,6 +25,7 @@ const PATHS: Record<string, string> = {
   bread: 'M5 20V11a3.5 3.5 0 0 1 0-7h14a3.5 3.5 0 0 1 0 7v9zM9 7.5l-1.5 3M13 7.5l-1.5 3M17 7.5l-1.5 3',
   cake: 'M4 21h16M5 21v-7h14v7M5 16c2 1 3 1 5 0s3-1 5 0 3 1 4 0M12 14V9M12 6v.01',
   phone: 'M5 3h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2',
+  chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
   map: 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12a2 2 0 1 0 0-4a2 2 0 1 0 0 4',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
