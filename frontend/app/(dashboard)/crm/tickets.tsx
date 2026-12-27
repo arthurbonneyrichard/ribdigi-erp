@@ -57,8 +57,8 @@ export function Tickets({ say, caps, staff, initial, initialView, go }: { say: S
           {[['open', 'Open tickets'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['overdue', 'Overdue'], ['critical', 'Critical'], ['done', 'Resolved and closed'], ['all', 'All tickets']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reference or subject" aria-label="Search tickets" />
-        <span className="muted">New tickets start from a customer or a WhatsApp chat.</span>
       </div>
+      <p className="muted">New tickets start from a customer or a WhatsApp chat.</p>
       {!list.data ? <p className="muted">Loading…</p> : null}
       {list.data && !list.data.items.length ? <EmptyState title="No tickets here" /> : null}
       {list.data?.items.length ? (

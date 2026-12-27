@@ -167,15 +167,15 @@ function Record({ id, say, caps, staff, go, close, openOther }: { id: string; sa
           </div>
           <h4>Conversations</h4>
           {!c.conversations.length ? <p className="muted">No WhatsApp conversation yet.</p> : null}
-          <ul className="hcrm-mini">
-            {c.conversations.map((x) => <li key={x.id}><button type="button" onClick={() => go({ tab: 'inbox', chat: x.id })}>Open chat</button> {x.last_preview} · {when(x.last_message_at)}</li>)}
+          <ul className="hcrm-mini hcrm-history">
+            {c.conversations.map((x) => <li key={x.id}><button type="button" onClick={() => go({ tab: 'inbox', chat: x.id })}>Open chat</button> <span>{x.last_preview} · {when(x.last_message_at)}</span></li>)}
           </ul>
           {caps.includes('tickets') ? (
             <>
               <h4>Support history</h4>
               {!c.tickets.length ? <p className="muted">No tickets.</p> : null}
-              <ul className="hcrm-mini">
-                {c.tickets.map((t) => <li key={t.id}><button type="button" onClick={() => go({ tab: 'tickets', ticket: t.id })}>{t.reference}</button> {t.subject} · {TICKET_STATUS_WORDS[t.status]}</li>)}
+              <ul className="hcrm-mini hcrm-history">
+                {c.tickets.map((t) => <li key={t.id}><button type="button" onClick={() => go({ tab: 'tickets', ticket: t.id })}>{t.reference}</button> <span>{t.subject} · {TICKET_STATUS_WORDS[t.status]}</span></li>)}
               </ul>
             </>
           ) : null}

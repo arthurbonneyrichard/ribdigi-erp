@@ -15,6 +15,15 @@
 .plat.hcrm .hcrm-inline input { flex: 1 1 160px; width: auto; }
 .plat.hcrm .hcrm-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .plat.hcrm .hcrm-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plat.hcrm .hcrm-cards > li { border: 1px solid var(--p-line); border-radius: 12px; background: var(--p-card); padding: 12px; }
+.plat.hcrm .hcrm-cards > li p { margin: 6px 0; }
+.plat.hcrm .hcrm-cards .hcrm-actions { margin-top: 8px; }
+.plat.hcrm .hcrm-pipeline { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.plat.hcrm .hcrm-pipeline button { display: inline-flex; align-items: center; gap: 10px; }
+.plat.hcrm .hcrm-history li { display: flex; align-items: flex-start; gap: 10px; }
+.plat.hcrm .hcrm-history li button { flex: none; }
+.plat.hcrm .hcrm-history li span { flex: 1; min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.plat.hcrm .hcrm-settings p, .plat.hcrm .hcrm-settings h4 { margin: 0; }
 .plat.hcrm .hcrm-mini li.is-internal { border-left: 3px solid #b7791f; padding-left: 8px; }
 .plat.hcrm dl { margin: 0; display: grid; gap: 6px; }
 .plat.hcrm dt { font-size: 12px; color: var(--muted); }
@@ -35,13 +44,19 @@
   display: grid;
   grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(230px, 280px);
   gap: 10px;
-  height: max(520px, calc(100vh - 260px));
+  /* About 315px of top bar, heading and tabs sit above; fit under them where the window is tall enough. */
+  height: max(420px, calc(100dvh - 331px));
   margin-top: 12px;
 }
 .plat.hcrm .hcrm-list,
 .plat.hcrm .hcrm-chat,
 .plat.hcrm .hcrm-profile { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 12px; min-height: 0; }
 .plat.hcrm .hcrm-list { overflow-y: auto; }
+/* No chat chosen: nothing to show in the customer column. */
+@media (min-width: 1101px) {
+  .plat.hcrm .hcrm-inbox:not(.has-chat) { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+  .plat.hcrm .hcrm-inbox:not(.has-chat) .hcrm-profile { display: none; }
+}
 .plat.hcrm .hcrm-list-tools { display: grid; gap: 6px; padding: 8px; position: sticky; top: 0; background: var(--p-card); border-bottom: 1px solid var(--p-line); }
 .plat.hcrm .hcrm-list ul { list-style: none; margin: 0; padding: 0; }
 .plat.hcrm .hcrm-list li button {
@@ -71,12 +86,17 @@
 .plat.hcrm .hcrm-msg img { display: block; max-width: 260px; max-height: 260px; border-radius: 8px; }
 .plat.hcrm .hcrm-msg small.hcrm-err { color: #b42318; }
 
-.plat.hcrm .hcrm-composer { border-top: 1px solid var(--p-line); padding: 8px; display: grid; gap: 6px; }
-.plat.hcrm .hcrm-composer textarea { width: 100%; resize: vertical; }
+.plat.hcrm .hcrm-composer { border-top: 1px solid var(--p-line); padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.plat.hcrm .hcrm-composer textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
 .plat.hcrm .hcrm-composer.is-note textarea { border-color: #b7791f; }
 .plat.hcrm .hcrm-composer-tools,
 .plat.hcrm .hcrm-composer-send { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
 .plat.hcrm .hcrm-composer-tools { justify-content: flex-start; }
+/* File picker and Send share a row, leaving more room for messages. */
+.plat.hcrm .hcrm-composer-send { flex-wrap: nowrap; }
+.plat.hcrm .hcrm-composer-send input[type='file'] { flex: 1 1 0; min-width: 0; width: auto; }
+.plat.hcrm .hcrm-composer-send button { flex: none; }
+.plat.hcrm .hcrm-chat > .page-empty { width: auto; max-width: none; margin: 12px; }
 .plat.hcrm .hcrm-composer-tools button[aria-pressed='true'] { outline: 2px solid var(--brand-dark); }
 .plat.hcrm .hcrm-template { display: grid; gap: 6px; }
 
@@ -101,7 +121,7 @@
 
 @media (max-width: 720px) {
   .plat.hcrm .hcrm-inbox,
-  .plat.hcrm .hcrm-inbox.show-panel { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 190px); }
+  .plat.hcrm .hcrm-inbox.show-panel { grid-template-columns: minmax(0, 1fr); }
   .plat.hcrm .hcrm-inbox .hcrm-chat { display: none; }
   .plat.hcrm .hcrm-inbox.has-chat .hcrm-list { display: none; }
   .plat.hcrm .hcrm-inbox.has-chat .hcrm-chat { display: flex; }

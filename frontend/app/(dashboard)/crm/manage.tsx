@@ -41,9 +41,9 @@ export function Overview({ say, go }: { say: Say; go: (next: Record<string, stri
         <section>
           <h4>Sales pipeline</h4>
           {Object.keys(data.leads).length ? (
-            <ul className="hcrm-mini">
+            <ul className="hcrm-pipeline">
               {LEAD_STAGES.filter(([k]) => data.leads![k]).map(([k, label]) => (
-                <li key={k}><button type="button" onClick={() => go({ tab: 'leads' })}>{label}</button> {data.leads![k]}</li>
+                <li key={k}><button type="button" onClick={() => go({ tab: 'leads' })}>{label} <strong>{data.leads![k]}</strong></button></li>
               ))}
             </ul>
           ) : <p className="muted">No leads yet.</p>}
@@ -164,7 +164,7 @@ export function WhatsappSettings({ say }: { say: Say }) {
 
   return (
     <>
-      <div className="card hcrm-form">
+      <div className="card hcrm-form hcrm-settings">
         <h4>Webhook for Meta</h4>
         <p>Callback URL: <code>{webhook}</code></p>
         <p>App secret on the server: {data.app_secret_set ? <Tag tone="ok">Set</Tag> : <Tag tone="bad">Missing WHATSAPP_APP_SECRET</Tag>}</p>
@@ -173,7 +173,7 @@ export function WhatsappSettings({ say }: { say: Say }) {
       </div>
       {!data.numbers.length ? <EmptyState title="No WhatsApp number connected yet" /> : null}
       {data.numbers.map((n) => (
-        <div key={n.id} className="card hcrm-form">
+        <div key={n.id} className="card hcrm-form hcrm-settings">
           <h4>{n.label} {n.is_primary ? <Tag tone="info">Primary</Tag> : null} <Tag tone={n.status === 'connected' ? 'ok' : 'bad'}>{words(n.status)}</Tag></h4>
           <p>{n.verified_name} · {n.display_phone}</p>
           <p className="muted">Phone Number ID {n.phone_number_id} · Business Account ID {n.waba_id}</p>

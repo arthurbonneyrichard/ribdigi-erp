@@ -38,7 +38,7 @@ export function Automation({ say, caps, staff }: { say: Say; caps: string[]; sta
       </div>
       <p className="muted">A rule acts only on what happens after it is switched on, once for each event. Rules never react to records other rules made.</p>
       {!data.items.length ? <EmptyState title="No rules yet" /> : (
-        <ul className="hcrm-mini">
+        <ul className="hcrm-mini hcrm-cards">
           {data.items.map((r) => (
             <li key={r.id}>
               <strong>{r.name}</strong> <Tag tone={r.enabled ? 'ok' : 'none'}>{r.enabled ? 'On' : 'Off'}</Tag>

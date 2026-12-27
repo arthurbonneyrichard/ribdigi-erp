@@ -7,7 +7,7 @@ import EmptyState from '../../../components/EmptyState';
 import { Drawer, Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
 import { fetchAttachment } from '../../../lib/attachments';
-import { CRM, money, post, sendRef, when, type Contact } from '../../../lib/crm';
+import { CRM, day, money, post, sendRef, when, type Contact } from '../../../lib/crm';
 import { errorText } from '../../../lib/field';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
@@ -61,7 +61,7 @@ export function Quotations({ say }: { say: Say }) {
                   <td>{r.customer}</td>
                   <td>{money(r.total, r.currency)}</td>
                   <td><Tag tone={STATUS[r.status]?.[1]}>{label(r)}</Tag></td>
-                  <td>{r.valid_until ? new Date(r.valid_until).toLocaleDateString() : '—'}</td>
+                  <td>{day(r.valid_until)}</td>
                   <td>{r.created_by || '—'}</td>
                 </tr>
               ))}

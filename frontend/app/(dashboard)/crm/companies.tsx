@@ -6,7 +6,7 @@ import { useState } from 'react';
 import EmptyState from '../../../components/EmptyState';
 import { Tag } from '../../../components/PlatformUi';
 import { api } from '../../../lib/api';
-import { CRM, TICKET_STATUS_WORDS, post, when, words } from '../../../lib/crm';
+import { CRM, TICKET_STATUS_WORDS, day, post, when, words } from '../../../lib/crm';
 import { useAction, useLoad, type Say } from '../platform/field-marketing/shared';
 
 type Found = { id: string; reference: string; company_name: string; industry: string; status: string };
@@ -55,7 +55,7 @@ export function Companies({ say, caps, userId, userRole }: Props) {
       {company ? <Company key={company} id={company} say={say} caps={caps} onRequested={grants.reload} /> : null}
       <h3>Support access</h3>
       {!grants.data ? <p className="muted">Loading…</p> : !grants.data.length ? <p className="muted">No requests yet.</p> : (
-        <ul className="hcrm-mini">
+        <ul className="hcrm-mini hcrm-cards">
           {grants.data.map((g) => <Access key={g.id} grant={g} say={say} caps={caps} userId={userId} userRole={userRole} reload={grants.reload} />)}
         </ul>
       )}
@@ -70,14 +70,13 @@ function Company({ id, say, caps, onRequested }: { id: string; say: Say; caps: s
   const { busy, run } = useAction(say);
   const c = facts.data;
   if (!c) return <p className="muted">Loading…</p>;
-  const date = (v: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
   return (
     <div className="card hcrm-form">
       <h3>{c.company_name} <Tag>{words(c.status)}</Tag></h3>
       <dl>
         <dt>Reference</dt><dd>{c.reference}</dd>
         <dt>Industry and package</dt><dd>{words(c.industry)} · {words(c.package) || '—'}</dd>
-        <dt>Trial ends / subscription ends</dt><dd>{date(c.trial_ends_at)} / {date(c.subscription_ends_at)}</dd>
+        <dt>Trial ends / subscription ends</dt><dd>{day(c.trial_ends_at)} / {day(c.subscription_ends_at)}</dd>
         <dt>Support contact</dt><dd>{[c.support_contact, c.phone, c.email].filter(Boolean).join(' · ') || '—'}</dd>
         <dt>Active users / stores</dt><dd>{c.active_users} / {c.active_stores}</dd>
         <dt>Software version (the same for every company)</dt><dd>{c.software_version || '—'}</dd>

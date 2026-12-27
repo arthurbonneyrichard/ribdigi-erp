@@ -97,6 +97,12 @@ export function when(value: string | null | undefined): string {
   return date.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+/** A date with the month as a word, so day and month cannot be mixed up. */
+export function day(value: string | null | undefined): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** One reference per send attempt, kept until it succeeds, so a retry never sends twice. */
 export function sendRef(): string {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
