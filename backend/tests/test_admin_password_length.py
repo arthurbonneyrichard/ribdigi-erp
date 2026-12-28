@@ -9,6 +9,12 @@ SHORT = "Abcd@123"          # 8 characters, meets the base rule
 LONG = "Abcd@1234567"       # 12 characters
 
 
+@pytest.fixture(autouse=True)
+def _length_rule_only(monkeypatch):
+    """The example passwords are on the breached list, which has its own tests; here only length is under test."""
+    monkeypatch.setattr("app.password_breach.is_breached", lambda password: False)
+
+
 def test_short_password_allowed_outside_production(monkeypatch):
     monkeypatch.setattr(settings, "APP_ENV", "development")
     validate_password_strength(SHORT, role="company_admin")
