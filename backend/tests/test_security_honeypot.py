@@ -21,12 +21,19 @@ def _fast(monkeypatch):
 
 
 def test_decoys_collide_with_no_real_route():
+    from fastapi.routing import iter_route_contexts
+
     from app.main import app
 
-    real = [r for r in app.routes if getattr(r, "path", "") and r.endpoint.__module__ != hp.__name__]
+    # app.routes lists included routers, not their routes, so walk them.
+    real = {
+        c.path
+        for c in iter_route_contexts(app.routes)
+        if getattr(c, "endpoint", None) is not None and c.endpoint.__module__ != hp.__name__
+    }
+    assert len(real) > 500
     for p in set(hp.DECOY_GET_PATHS) | set(hp.DECOY_POST_PATHS):
-        full = f"/api/v1{p}"
-        assert not any(getattr(r, "path", None) == full for r in real), full
+        assert f"/api/v1{p}" not in real, p
 
 
 @pytest.mark.asyncio

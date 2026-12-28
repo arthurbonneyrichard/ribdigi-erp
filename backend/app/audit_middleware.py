@@ -17,6 +17,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.config import settings
+from app.middleware import client_ip_from_request
 
 logger = logging.getLogger(__name__)
 
@@ -113,12 +114,9 @@ def peek_access_claims(request: Request) -> dict | None:
 
 
 def client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    if request.client:
-        return (request.client.host or "")[:64] or None
-    return None
+    """The same address the rate limits and blocks use: the caller cannot choose it."""
+    ip = client_ip_from_request(request)
+    return ip[:64] if ip and ip != "unknown" else None
 
 
 class AuditMutationMiddleware(BaseHTTPMiddleware):

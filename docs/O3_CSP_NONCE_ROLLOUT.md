@@ -10,7 +10,7 @@ How it works
 - `frontend/proxy.ts` makes a new random nonce for every request and builds the policy from `frontend/lib/csp.ts`.
 - Next.js stamps its own scripts with the nonce. `app/layout.tsx` stamps the three small inline scripts (theme, service worker, date picker).
 - Every page is now rendered per request (needed for a fresh nonce). Pages are no longer prebuilt static HTML; the app is a signed-in app, so this is fine, but the public storefront/menu/booking pages are a little heavier per view.
-- Violation reports go to `/api/csp-report` (one log line each: blocked directive and address, query strings removed).
+- Violation reports go to `/csp-report`, not under `/api`, which the live proxy sends to the backend (one log line each: blocked directive and address, query strings removed).
 - `serve.cjs` (the production start command) sets the old enforced header in report-only mode; it must stay the container's start command (the Dockerfile already uses it).
 
 ## Modes (`CSP_MODE`, set on the frontend service, read at run time)
@@ -30,8 +30,8 @@ In development the default is `report-only`.
 - Not tested: real printing (headless browser), a payment gateway redirect, Umami analytics enabled, the offline service worker over a long session, Safari/Firefox, mobile browsers.
 
 ## Rollout (needs the owner's approval for each step)
-1. **Deploy the code with the default.** `CSP_MODE` unset means `legacy`: headers identical to today. Check sign-in and a few pages.
-2. **Report-only on production.** In Dokploy set `CSP_MODE=report-only` on the frontend and redeploy. Watch the frontend logs for `"event":"csp_violation"` for several days of real use (all roles: cashier till, kitchen screens, hotel desk, platform console, public booking and shop pages, any printing). Any line is a script the strict policy would block.
+1. **Deploy.** `docker-compose.dokploy.yml` now defaults to `report-only`: nothing is blocked. Check sign-in and a few pages, then confirm a report arrives: `POST https://erp.ribdigihouse.com/csp-report` must answer 204.
+2. **Watch.** Watch the frontend logs for `"event":"csp_violation"` for several days of real use (all roles: cashier till, kitchen screens, hotel desk, platform console, public booking and shop pages, any printing). Any line is a script the strict policy would block.
 3. **Fix what shows up**, repeat step 2 until a full week is quiet.
 4. **Enforce.** Set `CSP_MODE=enforce` and restart. Verify sign-in, till sale, printing, an email-link page (reset password), the public shop and booking pages.
 5. **Rollback** at any time: set `CSP_MODE=legacy` (or remove it) and restart the frontend. No rebuild, no data involved.

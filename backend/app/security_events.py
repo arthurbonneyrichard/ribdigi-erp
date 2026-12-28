@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models as m
 from app.audit import redact_audit_details
 from app.config import settings
+from app.log_redaction import redact
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ def _request_bits(request: Any) -> dict[str, Any]:
 
     return {
         "ip_address": client_ip_from_request(request),
-        "endpoint": request.url.path[:300],
+        "endpoint": redact(request.url.path)[:300],
         "method": request.method[:10],
         "user_agent": (request.headers.get("user-agent") or "")[:255] or None,
     }

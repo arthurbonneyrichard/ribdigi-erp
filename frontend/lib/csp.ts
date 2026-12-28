@@ -29,7 +29,8 @@ function analyticsOrigin(env: Record<string, string | undefined>): string {
   }
 }
 
-export const REPORT_PATH = '/api/csp-report';
+// Not under /api: on the live site the proxy sends every /api request to the backend.
+export const REPORT_PATH = '/csp-report';
 
 const REST =
   "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +

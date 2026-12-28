@@ -10,11 +10,15 @@ from app.desks import desk_urls
 from app.schema_compat import install_live_schema_guard
 
 def _engine_kwargs(url: str) -> dict:
-    """Pool sizing and server-side timeouts. SQLite (tests) takes neither."""
+    """Pool sizing and server-side timeouts. SQLite (tests) takes neither.
+
+    hide_parameters keeps the typed values (names, tokens, figures) out of logged database errors.
+    """
     if "sqlite" in (url or "").lower():
-        return {"pool_pre_ping": True}
+        return {"pool_pre_ping": True, "hide_parameters": True}
     kwargs: dict = {
         "pool_pre_ping": True,
+        "hide_parameters": True,
         "pool_size": max(1, int(settings.DB_POOL_SIZE)),
         "max_overflow": max(0, int(settings.DB_MAX_OVERFLOW)),
         "pool_timeout": max(1, int(settings.DB_POOL_TIMEOUT_SECONDS)),

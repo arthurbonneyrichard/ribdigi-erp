@@ -409,6 +409,7 @@ BACKUP_EXCLUDED: dict[str, str] = {
     "backup_settings": "A restore must not change the schedule protecting the company now.",
     "notifications": _PASSING,
     "ai_queries": _PASSING,
+    "security_events": "Tamper-evident security log for the platform owner. A restore must not rewrite or rewind it.",
     "mkt_pings": "Shared staff positions kept only for the retention period. A restore must not bring deleted location history back.",
     "mkt_notice_log": _PASSING,
     "hc_whatsapp_numbers": _SIGN_IN,

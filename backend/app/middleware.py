@@ -321,12 +321,14 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
             from app import upload_scan
 
             upload_scan.request_context.set({"ip": ip, "path": request.url.path[:300]})
-            async with db_mod.SessionLocal() as db:
-                if await defense.is_blocked(db, ip):
-                    return forbidden
-                if finding is not None:
-                    await defense.react(db, request, finding)
-                    return forbidden
+            # Blocks and events live in the main database, whichever desk the caller's token names.
+            with db_mod.on_desk(None):
+                async with db_mod.SessionLocal() as db:
+                    if await defense.is_blocked(db, ip):
+                        return forbidden
+                    if finding is not None:
+                        await defense.react(db, request, finding)
+                        return forbidden
         except Exception:
             logger.exception("security defence check skipped")
         return await call_next(request)

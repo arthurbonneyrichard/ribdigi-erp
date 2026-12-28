@@ -25,8 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models as m
 from app import security_events
 from app.config import settings
+from app.log_redaction import redact
+from app.rate_limit import rate_limiter
 
 logger = logging.getLogger(__name__)
+
+INDUCED_EVENTS_PER_MINUTE = 10
 
 _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("path_traversal", "medium", re.compile(r"(\.\./|\.\.\\|%2e%2e)", re.I), "Path traversal sequence in the URL"),
@@ -143,17 +147,40 @@ async def lift(db: AsyncSession, row: m.IpBlock, *, by: str | None) -> None:
     await db.flush()
 
 
-async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False) -> bool:
-    """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked."""
+def from_another_website(request) -> bool:
+    """A browser says another web page sent this request (an image tag, a link, a script).
+
+    The visitor did not choose the address, so blocking it would let any website lock our customers
+    out. Scanners and scripts send no such header. One that fakes it escapes the block: it is still
+    refused, and react() records only the first few a minute so it cannot flood the event log.
+    """
+    return (request.headers.get("sec-fetch-site") or "").strip().lower() in {"cross-site", "same-site"}
+
+
+async def react(
+    db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False,
+    response: str = "Request refused (403)",
+) -> bool:
+    """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked.
+
+    `response` is what the caller actually answers: it goes into the event and the alert.
+    """
     category, severity, reason = finding
+    induced = from_another_website(request)
     ip = security_events.client_ip(request)
+    if induced:
+        # No block to stop the repeats, so cap what one address can write.
+        allowed, _, _ = await rate_limiter.allow(f"{ip}:defense-induced", INDUCED_EVENTS_PER_MINUTE)
+        if not allowed:
+            return False
+        response += "; not blocked (sent by a browser from another web page)"
     event = await security_events.record(
         db, category=category, severity=severity, reason=reason, request=request,
-        response="Request refused (403)", details={"query": (request.url.query or "")[:200]},
+        response=response, details={"query": redact(f"{request.url.path}?{request.url.query}").split("?", 1)[1][:200]},
         alert=severity == "high",
     )
     blocked = False
-    if event is not None and ip and not never_block(ip) and not await is_blocked(db, ip):
+    if event is not None and ip and not induced and not never_block(ip) and not await is_blocked(db, ip):
         since = datetime.utcnow() - timedelta(minutes=max(int(settings.SECURITY_BLOCK_WINDOW_MINUTES), 1))
         recent = (
             await db.execute(
@@ -172,7 +199,7 @@ async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, for
             await block(db, ip, reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                         hours=hours)
             await security_events.record(
-                db, category="ip_blocked", severity="high", ip_address=ip, endpoint=request.url.path[:300],
+                db, category="ip_blocked", severity="high", ip_address=ip, endpoint=redact(request.url.path)[:300],
                 reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                 response=f"Address blocked for {hours} hours (expires on its own)",
             )

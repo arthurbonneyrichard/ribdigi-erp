@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import security_defense as defense
 from app.config import settings
-from app.db import get_db
+from app.db import get_db, on_desk
 
 router = APIRouter(tags=["decoy"], include_in_schema=False)
 
@@ -40,13 +40,14 @@ DECOY_GET_PATHS = (
 DECOY_POST_PATHS = ("/admin/login", "/wp-login.php", "/phpmyadmin")
 
 
-async def _trap(request: Request, db: AsyncSession, *, what: str, details: dict | None = None) -> None:
+async def _trap(request: Request, db: AsyncSession, *, what: str, status: int) -> None:
     if not settings.SECURITY_HONEYPOT_ENABLED:
         return
-    await defense.react(
-        db, request, ("honeypot", "high", f"{what} (decoy {request.url.path})"),
-        force_block=True,
-    )
+    with on_desk(None):
+        await defense.react(
+            db, request, ("honeypot", "high", f"{what} (decoy {request.url.path})"),
+            force_block=True, response=f"Decoy answered {status}; nothing real was served",
+        )
     delay = min(max(float(settings.SECURITY_HONEYPOT_DELAY_SECONDS), 0.0), 5.0)
     if delay:
         await asyncio.sleep(delay)
@@ -54,7 +55,7 @@ async def _trap(request: Request, db: AsyncSession, *, what: str, details: dict 
 
 def _decoy_get(path: str):
     async def handler(request: Request, db: AsyncSession = Depends(get_db)):
-        await _trap(request, db, what="Probe of a hidden path")
+        await _trap(request, db, what="Probe of a hidden path", status=404)
         return JSONResponse({"detail": "Not found"}, status_code=404)
 
     return handler
@@ -63,7 +64,7 @@ def _decoy_get(path: str):
 def _decoy_post(path: str):
     async def handler(request: Request, db: AsyncSession = Depends(get_db)):
         # The body (user name and password guesses) is deliberately never read or stored.
-        await _trap(request, db, what="Sign-in attempt on a decoy login")
+        await _trap(request, db, what="Sign-in attempt on a decoy login", status=401)
         return JSONResponse({"detail": "Invalid credentials"}, status_code=401)
 
     return handler

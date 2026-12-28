@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import api
+from app import log_redaction
 from app.audit_middleware import AuditMutationMiddleware
 from app.config import settings
 from app.db import SessionLocal
@@ -21,6 +22,7 @@ _level = getattr(logging, str(settings.LOG_LEVEL or "INFO").upper(), logging.INF
 logging.getLogger("ribdigi.request").setLevel(_level)
 if not logging.getLogger().handlers:
     logging.basicConfig(level=_level)
+log_redaction.install()
 
 async def _align_hybrid_schema_on_startup() -> None:
     if settings.APP_ENV.lower() != "production":
