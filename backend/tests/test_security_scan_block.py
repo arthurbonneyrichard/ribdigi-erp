@@ -99,3 +99,12 @@ async def test_an_expired_sign_in_of_ours_is_not_a_scan_but_a_made_up_one_is(cli
     for p in SWEEP:
         await ac.get(p, headers={"Authorization": "Bearer made.up.token"})
     assert len(await _blocks(db_session)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("headers", [{"X-API-Key": "rdk_old_integration"}, {"Authorization": "Bearer rdk_old_integration"}])
+async def test_an_integration_with_an_api_key_is_not_counted(client, db_session, headers):
+    ac, _ = client
+    for p in SWEEP:
+        await ac.get(p, headers=headers)
+    assert await _blocks(db_session) == []

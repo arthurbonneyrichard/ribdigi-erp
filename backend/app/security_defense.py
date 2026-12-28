@@ -215,6 +215,13 @@ async def react(
 
 
 PROBE_WINDOW_SECONDS = 600
+
+
+def _has_api_key(request) -> bool:
+    """A shop's own integration calling an old address must not lock its shop out. The key is not checked here:
+    a made-up one only avoids this count, and the decoys and attack rules still apply to it."""
+    auth = (request.headers.get("authorization") or "").lower()
+    return (request.headers.get("x-api-key") or "").startswith("rdk_") or auth.startswith("bearer rdk_")
 _RECORD_ID = re.compile(r"/(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27})(?=/|$)")
 
 
@@ -240,7 +247,7 @@ async def is_scanning(request) -> bool:
     """
     threshold = int(settings.SECURITY_PROBE_THRESHOLD)
     ip = security_events.client_ip(request)
-    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or _our_token(request):
+    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or _our_token(request) or _has_api_key(request):
         return False
     shape = _RECORD_ID.sub("/:id", request.url.path.rstrip("/"))
     path = hashlib.sha256(shape.encode()).hexdigest()[:16]
