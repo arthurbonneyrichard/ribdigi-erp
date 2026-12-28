@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cspHeaders, cspMode, newNonce } from './lib/csp';
+import { isProbePath, probeLogLine } from './lib/probePaths';
 
 const ERP_HOSTS = new Set(
   (process.env.NEXT_PUBLIC_ERP_HOSTS || 'localhost,127.0.0.1,erp.ribdigihouse.com')
@@ -33,6 +34,11 @@ function withCsp(request: NextRequest, rewriteTo?: URL): NextResponse {
 export function proxy(request: NextRequest) {
   // Image optimizer is disabled (next.config images.unoptimized); refuse its endpoint outright.
   if (request.nextUrl.pathname.startsWith('/_next/image')) {
+    return new NextResponse(null, { status: 404 });
+  }
+  if (isProbePath(request.nextUrl.pathname)) {
+    const line = probeLogLine(request.nextUrl.pathname, request.headers.get('x-forwarded-for'), Date.now());
+    if (line) console.warn(line);
     return new NextResponse(null, { status: 404 });
   }
   const host = hostnameOf(request);

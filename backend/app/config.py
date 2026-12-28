@@ -193,6 +193,7 @@ class Settings(BaseSettings):
     UPLOAD_SCAN_FAIL_CLOSED: bool = False  # true: refuse uploads when ClamAV is set but unreachable
     SECURITY_HONEYPOT_ENABLED: bool = True
     SECURITY_HONEYPOT_DELAY_SECONDS: float = 2.0  # slows scanners; capped at 5
+    SECURITY_PROBE_THRESHOLD: int = 5  # different unknown addresses from one IP in 10 minutes; 0 = off
     SECURITY_IP_ALLOWLIST: str = ""  # comma-separated IPs/CIDRs that are never blocked
     PAYSTACK_SECRET_KEY: str = ""
     FLUTTERWAVE_SECRET_KEY: str = ""

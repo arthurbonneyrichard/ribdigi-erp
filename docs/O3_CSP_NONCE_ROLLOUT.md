@@ -37,6 +37,7 @@ In development the default is `report-only`.
 5. **Rollback** at any time: set `CSP_MODE=legacy` (or remove it) and restart the frontend. No rebuild, no data involved.
 
 ## Known limits
+- Expected reports while watching: bakery printable pages still carry an inline print script. They print from the parent page, so enforcing does not break them.
 - Browser extensions that inject inline scripts can log violations; they are the user's extension, not the app.
 - If analytics is turned on later, its host is added to `script-src` automatically (only when both Umami settings are set).
 - `style-src 'unsafe-inline'` stays; moving styles to nonces is a larger change across the app.

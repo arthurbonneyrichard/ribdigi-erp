@@ -12,6 +12,7 @@ last until lifted. Loopback and allow-listed addresses are never blocked.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import logging
 import re
@@ -159,7 +160,7 @@ def from_another_website(request) -> bool:
 
 async def react(
     db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False,
-    response: str = "Request refused (403)",
+    response: str = "Request refused (403)", block_reason: str = "Touched a decoy endpoint",
 ) -> bool:
     """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked.
 
@@ -196,11 +197,11 @@ async def react(
             ).scalar() or 0
             ladder = _ladder()
             hours = ladder[min(earlier, len(ladder) - 1)]
-            await block(db, ip, reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+            await block(db, ip, reason=block_reason if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                         hours=hours)
             await security_events.record(
                 db, category="ip_blocked", severity="high", ip_address=ip, endpoint=redact(request.url.path)[:300],
-                reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+                reason=block_reason if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                 response=f"Address blocked for {hours} hours (expires on its own)",
             )
             blocked = True
@@ -210,3 +211,26 @@ async def react(
         await db.rollback()
         logger.exception("security reaction not saved")
     return blocked
+
+
+PROBE_WINDOW_SECONDS = 600
+
+
+async def is_scanning(request) -> bool:
+    """Call for a request that matched no route. True when this address has now asked for
+    SECURITY_PROBE_THRESHOLD different addresses that do not exist, without a valid sign-in.
+
+    Repeats of one address count once, so a stale page or an old integration is not a scan.
+    """
+    from app.audit_middleware import peek_access_claims
+
+    threshold = int(settings.SECURITY_PROBE_THRESHOLD)
+    ip = security_events.client_ip(request)
+    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or peek_access_claims(request):
+        return False
+    path = hashlib.sha256(request.url.path.encode()).hexdigest()[:16]
+    new, _, _ = await rate_limiter.allow(f"{ip}:probe:{path}", 1, PROBE_WINDOW_SECONDS)
+    if not new:
+        return False
+    below, _, _ = await rate_limiter.allow(f"{ip}:probe-count", threshold - 1, PROBE_WINDOW_SECONDS)
+    return not below
