@@ -321,12 +321,28 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
             from app import upload_scan
 
             upload_scan.request_context.set({"ip": ip, "path": request.url.path[:300]})
-            async with db_mod.SessionLocal() as db:
-                if await defense.is_blocked(db, ip):
-                    return forbidden
-                if finding is not None:
-                    await defense.react(db, request, finding)
-                    return forbidden
+            # Blocks and events live in the main database, whichever desk the caller's token names.
+            with db_mod.on_desk(None):
+                async with db_mod.SessionLocal() as db:
+                    if await defense.is_blocked(db, ip):
+                        return forbidden
+                    if finding is not None:
+                        await defense.react(db, request, finding)
+                        return forbidden
         except Exception:
             logger.exception("security defence check skipped")
-        return await call_next(request)
+        response = await call_next(request)
+        # No "endpoint" in the scope means no route matched: the address does not exist at all.
+        if response.status_code == 404 and request.scope.get("endpoint") is None and request.url.path.startswith("/api/"):
+            try:
+                if await defense.is_scanning(request):
+                    with db_mod.on_desk(None):
+                        async with db_mod.SessionLocal() as db:
+                            await defense.react(
+                                db, request, ("api_abuse", "high", "Asked for many addresses that do not exist"),
+                                force_block=True, response="404 (the address does not exist)",
+                                block_reason="Asked for many addresses that do not exist",
+                            )
+            except Exception:
+                logger.exception("scan check skipped")
+        return response

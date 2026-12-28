@@ -12,6 +12,7 @@ last until lifted. Loopback and allow-listed addresses are never blocked.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import logging
 import re
@@ -19,14 +20,19 @@ import time
 from datetime import datetime, timedelta
 from urllib.parse import unquote_plus
 
+import jwt
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app import security_events
 from app.config import settings
+from app.log_redaction import redact
+from app.rate_limit import rate_limiter
 
 logger = logging.getLogger(__name__)
+
+INDUCED_EVENTS_PER_MINUTE = 10
 
 _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("path_traversal", "medium", re.compile(r"(\.\./|\.\.\\|%2e%2e)", re.I), "Path traversal sequence in the URL"),
@@ -143,17 +149,40 @@ async def lift(db: AsyncSession, row: m.IpBlock, *, by: str | None) -> None:
     await db.flush()
 
 
-async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False) -> bool:
-    """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked."""
+def from_another_website(request) -> bool:
+    """A browser says another web page sent this request (an image tag, a link, a script).
+
+    The visitor did not choose the address, so blocking it would let any website lock our customers
+    out. Scanners and scripts send no such header. One that fakes it escapes the block: it is still
+    refused, and react() records only the first few a minute so it cannot flood the event log.
+    """
+    return (request.headers.get("sec-fetch-site") or "").strip().lower() in {"cross-site", "same-site"}
+
+
+async def react(
+    db: AsyncSession, request, finding: tuple[str, str, str], *, force_block: bool = False,
+    response: str = "Request refused (403)", block_reason: str = "Touched a decoy endpoint",
+) -> bool:
+    """Record the finding; block the IP when it keeps attacking. Returns True when newly blocked.
+
+    `response` is what the caller actually answers: it goes into the event and the alert.
+    """
     category, severity, reason = finding
+    induced = from_another_website(request)
     ip = security_events.client_ip(request)
+    if induced:
+        # No block to stop the repeats, so cap what one address can write.
+        allowed, _, _ = await rate_limiter.allow(f"{ip}:defense-induced", INDUCED_EVENTS_PER_MINUTE)
+        if not allowed:
+            return False
+        response += "; not blocked (sent by a browser from another web page)"
     event = await security_events.record(
         db, category=category, severity=severity, reason=reason, request=request,
-        response="Request refused (403)", details={"query": (request.url.query or "")[:200]},
+        response=response, details={"query": redact(f"{request.url.path}?{request.url.query}").split("?", 1)[1][:200]},
         alert=severity == "high",
     )
     blocked = False
-    if event is not None and ip and not never_block(ip) and not await is_blocked(db, ip):
+    if event is not None and ip and not induced and not never_block(ip) and not await is_blocked(db, ip):
         since = datetime.utcnow() - timedelta(minutes=max(int(settings.SECURITY_BLOCK_WINDOW_MINUTES), 1))
         recent = (
             await db.execute(
@@ -169,11 +198,11 @@ async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, for
             ).scalar() or 0
             ladder = _ladder()
             hours = ladder[min(earlier, len(ladder) - 1)]
-            await block(db, ip, reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+            await block(db, ip, reason=block_reason if force_block else f"{recent} attack requests in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                         hours=hours)
             await security_events.record(
-                db, category="ip_blocked", severity="high", ip_address=ip, endpoint=request.url.path[:300],
-                reason="Touched a decoy endpoint" if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
+                db, category="ip_blocked", severity="high", ip_address=ip, endpoint=redact(request.url.path)[:300],
+                reason=block_reason if force_block else f"{recent} attack requests from this address in {settings.SECURITY_BLOCK_WINDOW_MINUTES} minutes",
                 response=f"Address blocked for {hours} hours (expires on its own)",
             )
             blocked = True
@@ -183,3 +212,47 @@ async def react(db: AsyncSession, request, finding: tuple[str, str, str], *, for
         await db.rollback()
         logger.exception("security reaction not saved")
     return blocked
+
+
+PROBE_WINDOW_SECONDS = 600
+
+
+def _has_api_key(request) -> bool:
+    """A shop's own integration calling an old address must not lock its shop out. The key is not checked here:
+    a made-up one only avoids this count, and the decoys and attack rules still apply to it."""
+    auth = (request.headers.get("authorization") or "").lower()
+    return (request.headers.get("x-api-key") or "").startswith("rdk_") or auth.startswith("bearer rdk_")
+_RECORD_ID = re.compile(r"/(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27})(?=/|$)")
+
+
+def _our_token(request) -> bool:
+    """True for a token signed by this server, expired or not: it cannot be made up by a scanner."""
+    auth = request.headers.get("authorization") or ""
+    if not auth.lower().startswith("bearer "):
+        return False
+    try:
+        jwt.decode(auth[7:].strip(), settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+                   options={"verify_exp": False})
+    except jwt.PyJWTError:
+        return False
+    return True
+
+
+async def is_scanning(request) -> bool:
+    """Call for a request that matched no route. True when this address has now asked for
+    SECURITY_PROBE_THRESHOLD different addresses that do not exist, without a valid sign-in.
+
+    Repeats of one address count once, and so does one address asked with different record ids, so a
+    stale page or an old integration is not a scan. A sign-in we issued counts even after it expired.
+    """
+    threshold = int(settings.SECURITY_PROBE_THRESHOLD)
+    ip = security_events.client_ip(request)
+    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or _our_token(request) or _has_api_key(request):
+        return False
+    shape = _RECORD_ID.sub("/:id", request.url.path.rstrip("/"))
+    path = hashlib.sha256(shape.encode()).hexdigest()[:16]
+    new, _, _ = await rate_limiter.allow(f"{ip}:probe:{path}", 1, PROBE_WINDOW_SECONDS)
+    if not new:
+        return False
+    below, _, _ = await rate_limiter.allow(f"{ip}:probe-count", threshold - 1, PROBE_WINDOW_SECONDS)
+    return not below

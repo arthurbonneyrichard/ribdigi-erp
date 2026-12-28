@@ -15,6 +15,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.config import settings
+from app.log_redaction import redact
 
 logger = logging.getLogger("ribdigi.request")
 
@@ -167,7 +168,8 @@ def path_for_log(scope, path: str) -> str:
     for name, value in (scope.get("path_params") or {}).items():
         if "token" in name and value:
             path = path.replace(str(value), "{" + name + "}")
-    return path
+    # A request refused by middleware never matched a route, so it has no path_params.
+    return redact(path)
 
 
 def should_skip_path(path: str) -> bool:

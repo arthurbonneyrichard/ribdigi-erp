@@ -145,7 +145,10 @@ async def test_a03_ai_injection_blocked_and_inventory_lookup_safe(client):
         headers=headers,
         params={"q": payload},
     )
-    assert lookup.status_code == 200, lookup.text
+    # The security layer now refuses the attack string before it reaches the search.
+    assert lookup.status_code == 403, lookup.text
+    ordinary = await ac.get("/api/v1/pos/products/search", headers=headers, params={"q": "rice"})
+    assert ordinary.status_code == 200, ordinary.text
     products = await ac.get("/api/v1/products", headers=headers)
     assert products.status_code == 200
 

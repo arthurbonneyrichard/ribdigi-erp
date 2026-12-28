@@ -9,6 +9,8 @@
 .git/worktrees
 .git/modules
 .git/info
+# A clone made with a token keeps it in this file; the build stamp does not read it.
+.git/config
 **/__pycache__
 **/*.py[cod]
 **/.pytest_cache

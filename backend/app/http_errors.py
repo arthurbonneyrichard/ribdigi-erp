@@ -11,6 +11,7 @@ from sqlalchemy.exc import DataError, IntegrityError, OperationalError, Programm
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import error_log
+from app.log_redaction import redact
 
 logger = logging.getLogger("ribdigi.http")
 
@@ -132,7 +133,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.exception(
             "database constraint failed method=%s path=%s",
             request.method,
-            request.url.path,
+            redact(request.url.path),
         )
         raw = str(getattr(exc, "orig", None) or exc).lower()
         if "foreign key" in raw or "not null" in raw or "not-null" in raw or "null value" in raw:
@@ -148,7 +149,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.exception(
             "database error method=%s path=%s request_id=%s",
             request.method,
-            request.url.path,
+            redact(request.url.path),
             rid,
         )
         await error_log.record_server_failure(request, exc, str(rid) if rid else None)
@@ -165,7 +166,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.exception(
             "unhandled error method=%s path=%s request_id=%s",
             request.method,
-            request.url.path,
+            redact(request.url.path),
             rid,
         )
         await error_log.record_server_failure(request, exc, str(rid) if rid else None)

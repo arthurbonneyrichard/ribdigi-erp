@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cspHeaders, cspMode, legacyPolicy, newNonce, noncePolicy } from './csp';
+import { REPORT_PATH, cspHeaders, cspMode, legacyPolicy, newNonce, noncePolicy } from './csp';
 
 const env = {};
 
@@ -47,7 +47,8 @@ test('modes send the right headers', () => {
   assert.ok(!('Content-Security-Policy' in ro.response));
   assert.ok(ro.response['x-csp-enforced'].includes("script-src 'self' 'unsafe-inline'"));
   assert.ok(ro.response['Content-Security-Policy-Report-Only'].includes("'nonce-n1'"));
-  assert.ok(ro.response['Content-Security-Policy-Report-Only'].includes('report-uri /api/csp-report'));
+  assert.ok(ro.response['Content-Security-Policy-Report-Only'].includes('report-uri /csp-report'));
+  assert.ok(!REPORT_PATH.startsWith('/api'), 'the live proxy sends /api to the backend');
   assert.deepEqual(Object.keys(ro.request), ['content-security-policy-report-only']);
   assert.ok(ro.request['content-security-policy-report-only'].includes("'nonce-n1'"));
 
