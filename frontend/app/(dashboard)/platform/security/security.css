@@ -1,0 +1,10 @@
+.plat .alert-error, .plat .alert-ok { padding: 10px 14px; border-radius: 10px; margin: 10px 0; font-weight: 600; }
+.plat .alert-error { background: #fdecea; color: #7a1410; border: 1px solid #f1b5b0; }
+.plat .alert-ok { background: #e8f4dc; color: #1c4a0a; border: 1px solid #b8d99a; }
+[data-theme='dark'] .plat .alert-error { background: #3a1b19; color: #ffb4ab; border-color: #6b2b27; }
+[data-theme='dark'] .plat .alert-ok { background: #1d2b17; color: #b9e29a; border-color: #34502a; }
+.plat .plat-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 80; padding: 16px; }
+.plat .plat-card { background: var(--card, #fff); color: inherit; border-radius: 14px; padding: 22px; width: min(420px, 100%); display: grid; gap: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.plat .plat-card input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #d4e5c4); }
+.plat .plat-table td { vertical-align: top; }
+@media (max-width: 700px) { .plat .plat-table { display: block; overflow-x: auto; } }

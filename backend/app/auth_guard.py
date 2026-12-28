@@ -419,6 +419,18 @@ async def register_failure(
         reason=reason, attempts=attempts,
     )
     if locked_now:
+        from app import security_events
+
+        await security_events.record(
+            db, category="brute_force", severity="high", request=request, tenant_id=tenant_id,
+            user_id=account_id if entity == "user" else None,
+            reason=f"{attempts} wrong sign-in tries in a row; account locked for {minutes} min",
+            response=f"Account locked for {minutes} minutes",
+        )
+        try:
+            await db.commit()
+        except SQLAlchemyError:
+            await db.rollback()
         _bump("auth_account_locked", reason)
         security_event(
             "auth_account_locked", request=request, tenant_id=tenant_id, account=entity,

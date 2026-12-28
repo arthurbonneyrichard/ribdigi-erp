@@ -170,6 +170,28 @@ class Settings(BaseSettings):
     # SaaS subscription billing (tenants paying for Ribdigi). mock | paystack | flutterwave.
     # mock never charges in production. A live provider charges only with its secret.
     BILLING_PROVIDER: str = "mock"
+    # Security Operations Centre alerts (app/security_events.py)
+    SECURITY_ALERT_MIN_SEVERITY: str = "medium"  # low|medium|high|critical
+    SECURITY_ALERT_COOLDOWN_MINUTES: int = 15  # same threat + source is sent once per window
+    SECURITY_ALERT_MAX_ATTEMPTS: int = 6
+    # Detection and automatic IP blocking (app/security_defense.py)
+    SECURITY_DEFENSE_ENABLED: bool = True
+    SECURITY_BLOCK_THRESHOLD: int = 3  # attack-pattern requests from one IP inside the window
+    SECURITY_BLOCK_WINDOW_MINUTES: int = 10
+    SECURITY_BLOCK_HOURS: str = "1,24,72"  # ladder by earlier blocks; never permanent by itself
+    # Breached-password check: "auto" = on in production only; "on" / "off" force it.
+    PASSWORD_BREACH_CHECK: str = "auto"
+    # Alert texts to the owner (recipients and levels are set in the console; secrets stay here)
+    SECURITY_WHATSAPP_PHONE_NUMBER_ID: str = ""
+    SECURITY_WHATSAPP_TOKEN: str = ""
+    SECURITY_WHATSAPP_TEMPLATE: str = ""  # approved template with one body variable; empty = plain text (24 h window only)
+    SECURITY_WHATSAPP_LANGUAGE: str = "en"
+    CLAMAV_HOST: str = ""  # a clamd daemon; empty = pattern checks only
+    CLAMAV_PORT: int = 3310
+    UPLOAD_SCAN_FAIL_CLOSED: bool = False  # true: refuse uploads when ClamAV is set but unreachable
+    SECURITY_HONEYPOT_ENABLED: bool = True
+    SECURITY_HONEYPOT_DELAY_SECONDS: float = 2.0  # slows scanners; capped at 5
+    SECURITY_IP_ALLOWLIST: str = ""  # comma-separated IPs/CIDRs that are never blocked
     PAYSTACK_SECRET_KEY: str = ""
     FLUTTERWAVE_SECRET_KEY: str = ""
     FLUTTERWAVE_WEBHOOK_HASH: str = ""

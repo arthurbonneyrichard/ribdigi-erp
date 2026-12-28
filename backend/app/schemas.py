@@ -4362,6 +4362,8 @@ JobNameValue = Annotated[
         "scan_field_marketing",
         "house_crm_sweep",
         "sample_server_health",
+        "deliver_security_alerts",
+        "security_daily_summary",
         "hotel_daily_close",
         "sync_hotel_channels",
         "send_gym_renewal_reminders",

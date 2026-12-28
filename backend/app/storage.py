@@ -357,6 +357,13 @@ async def save_upload(
     content_type = _reject_untrusted_upload(
         filename=upload.filename, claimed=content_type, data=data
     )
+    from app import upload_scan
+
+    finding = await asyncio.to_thread(upload_scan.scan, data, content_type)
+    if finding is not None:
+        qid = upload_scan.quarantine(data, tenant_id=tenant_id, filename=upload.filename, finding=finding)
+        await upload_scan.report(tenant_id=tenant_id, filename=upload.filename, finding=finding, qid=qid)
+        raise HTTPException(status_code=400, detail="That file failed a security check and was not saved.")
     if size > max_bytes:
         max_mb = max(1, int(max_bytes / 1_000_000))
         raise HTTPException(
