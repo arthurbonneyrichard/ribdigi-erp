@@ -81,16 +81,16 @@ def link_hash(prev: str, event: m.SecurityEvent) -> str:
     return hashlib.sha256(f"{prev}|{canonical(_hash_fields(event))}".encode()).hexdigest()
 
 
-async def _latest_hash(db: AsyncSession) -> str:
-    value = (
+async def _latest_link(db: AsyncSession) -> tuple[str, datetime | None]:
+    row = (
         await db.execute(
-            select(m.SecurityEvent.integrity_hash)
+            select(m.SecurityEvent.integrity_hash, m.SecurityEvent.created_at)
             .where(m.SecurityEvent.integrity_hash.is_not(None))
             .order_by(m.SecurityEvent.created_at.desc(), m.SecurityEvent.id.desc())
             .limit(1)
         )
-    ).scalar()
-    return value or GENESIS
+    ).first()
+    return (row[0], row[1]) if row else (GENESIS, None)
 
 
 def client_ip(request: Any) -> str | None:
@@ -150,7 +150,13 @@ async def record(
                 details=redact_audit_details(details),
             )
             event.id = m.uid()
-            event.prev_hash = await _latest_hash(db)
+            event.prev_hash, latest = await _latest_link(db)
+            # The chain is read back in time order, so each event must be later than the one before it:
+            # two with the same clock reading would sort by their random ids and look like tampering.
+            if latest is not None:
+                latest = latest.replace(tzinfo=None)
+                if event.created_at <= latest:
+                    event.created_at = latest + timedelta(microseconds=1)
             event.integrity_hash = link_hash(event.prev_hash, event)
             db.add(event)
             await db.flush()

@@ -124,3 +124,14 @@ async def test_lockout_raises_a_high_event_and_one_alert(client, db_session):
     assert events[0].endpoint == "/api/v1/auth/login" and events[0].ip_address
     assert len((await db_session.execute(select(m.SecurityAlert))).scalars().all()) == 1
     assert "WrongPass123" not in str(events[0].details) + events[0].reason
+
+
+@pytest.mark.asyncio
+async def test_events_with_the_same_clock_reading_still_chain(client, db_session, monkeypatch):
+    from datetime import datetime
+
+    monkeypatch.setattr(svc, "_now", lambda: datetime(2026, 12, 28, 12, 0, 0))
+    for i in range(12):
+        await svc.record(db_session, category="api_abuse", severity="low", reason=f"same{i}")
+    await db_session.commit()
+    assert (await svc.verify_chain(db_session))["ok"] is True
