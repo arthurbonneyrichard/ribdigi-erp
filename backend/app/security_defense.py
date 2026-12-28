@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timedelta
 from urllib.parse import unquote_plus
 
+import jwt
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -214,21 +215,35 @@ async def react(
 
 
 PROBE_WINDOW_SECONDS = 600
+_RECORD_ID = re.compile(r"/(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27})(?=/|$)")
+
+
+def _our_token(request) -> bool:
+    """True for a token signed by this server, expired or not: it cannot be made up by a scanner."""
+    auth = request.headers.get("authorization") or ""
+    if not auth.lower().startswith("bearer "):
+        return False
+    try:
+        jwt.decode(auth[7:].strip(), settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+                   options={"verify_exp": False})
+    except jwt.PyJWTError:
+        return False
+    return True
 
 
 async def is_scanning(request) -> bool:
     """Call for a request that matched no route. True when this address has now asked for
     SECURITY_PROBE_THRESHOLD different addresses that do not exist, without a valid sign-in.
 
-    Repeats of one address count once, so a stale page or an old integration is not a scan.
+    Repeats of one address count once, and so does one address asked with different record ids, so a
+    stale page or an old integration is not a scan. A sign-in we issued counts even after it expired.
     """
-    from app.audit_middleware import peek_access_claims
-
     threshold = int(settings.SECURITY_PROBE_THRESHOLD)
     ip = security_events.client_ip(request)
-    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or peek_access_claims(request):
+    if threshold < 1 or not ip or never_block(ip) or from_another_website(request) or _our_token(request):
         return False
-    path = hashlib.sha256(request.url.path.encode()).hexdigest()[:16]
+    shape = _RECORD_ID.sub("/:id", request.url.path.rstrip("/"))
+    path = hashlib.sha256(shape.encode()).hexdigest()[:16]
     new, _, _ = await rate_limiter.allow(f"{ip}:probe:{path}", 1, PROBE_WINDOW_SECONDS)
     if not new:
         return False

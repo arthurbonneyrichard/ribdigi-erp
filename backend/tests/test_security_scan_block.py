@@ -74,3 +74,28 @@ async def test_signed_in_requests_are_not_counted(client, db_session):
     for p in SWEEP:
         assert (await ac.get(p, headers=headers)).status_code == 404
     assert await _blocks(db_session) == []
+
+
+@pytest.mark.asyncio
+async def test_one_removed_address_with_many_record_ids_counts_once(client, db_session):
+    ac, _ = client
+    for i in range(12):
+        await ac.get(f"/api/v1/removed/{i}/detail")
+        await ac.get(f"/api/v1/removed/00000000-0000-4000-8000-{i:012d}")
+    assert await _blocks(db_session) == []
+
+
+@pytest.mark.asyncio
+async def test_an_expired_sign_in_of_ours_is_not_a_scan_but_a_made_up_one_is(client, db_session):
+    import jwt
+
+    from app.config import settings
+
+    ac, _ = client
+    old = jwt.encode({"sub": "u", "exp": 1}, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    for p in SWEEP:
+        await ac.get(p, headers={"Authorization": f"Bearer {old}"})
+    assert await _blocks(db_session) == []
+    for p in SWEEP:
+        await ac.get(p, headers={"Authorization": "Bearer made.up.token"})
+    assert len(await _blocks(db_session)) == 1
