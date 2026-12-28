@@ -17,9 +17,9 @@
 .oa-field span{opacity:.75}
 .oa-field input{min-height:46px;border-radius:12px;border:2px solid rgba(127,127,127,.4);padding:0 12px;font-size:15px;color:inherit;background:transparent}
 .oa-field input:focus{outline:none;border-color:#4AB012;box-shadow:0 0 0 3px rgba(74,176,18,.2)}
-.oa-field input[aria-invalid="true"]{border-color:#b42318}
+.oa-field input[aria-invalid="true"]{border-color:var(--danger)}
 .oa-hint{margin:8px 0 0;font-size:13px;opacity:.72}
-.oa-warn{margin:8px 0 0;font-size:13px;font-weight:700;color:#b42318}
+.oa-warn{margin:8px 0 0;font-size:13px;font-weight:700;color:var(--danger)}
 .oa-adv{margin-top:12px}
 .oa-adv summary{cursor:pointer;font-weight:700}
 .oa-switches{display:flex;flex-wrap:wrap;gap:10px 24px;margin:16px 0 4px}
@@ -38,7 +38,7 @@
 .oa-primary:disabled,.oa-secondary:disabled{opacity:.5;cursor:not-allowed}
 .oa-ok,.oa-error{margin:12px 0 0;padding:10px 14px;border-radius:12px;font-weight:700}
 .oa-ok{background:rgba(74,176,18,.16)}
-.oa-error{background:rgba(180,35,24,.14);color:#b42318}
+.oa-error{background:rgba(180,35,24,.14);color:var(--danger)}
 [data-theme="dark"] .oa-error{color:#fca5a5}
 @media(max-width:760px){.oa-grid{grid-template-columns:1fr}}
 

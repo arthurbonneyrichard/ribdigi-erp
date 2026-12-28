@@ -121,7 +121,7 @@ export default function AttachmentPreview({
           </p>
         ) : null}
         {loading && <p className="muted">Loading…</p>}
-        {localError && <p style={{ color: '#b91c1c' }}>{localError}</p>}
+        {localError && <p style={{ color: 'var(--danger)' }}>{localError}</p>}
         {showImage && (
           // eslint-disable-next-line @next/next/no-img-element
           <img

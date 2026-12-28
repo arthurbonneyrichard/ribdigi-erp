@@ -76,7 +76,7 @@
 
 html[data-theme='dark'] .ai-chat .ai-avatar {
   background: #c8e86a;
-  color: #161816;
+  color: var(--d-card);
 }
 
 .ai-chat .ai-chat-clear {
@@ -120,8 +120,8 @@ html[data-theme='dark'] .ai-chat .ai-avatar {
 }
 
 .ai-chat-thread .ai-ui-alert {
-  border-color: #b91c1c;
-  color: #b91c1c;
+  border-color: var(--danger);
+  color: var(--danger);
   background: rgba(185, 28, 28, 0.07);
 }
 

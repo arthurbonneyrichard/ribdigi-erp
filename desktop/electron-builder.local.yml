@@ -1,0 +1,39 @@
+# Lifetime (own-machine) edition. Built by scripts/release-local.cjs. No update feed: it never contacts a Ribdigi server.
+appId: com.ribdigi.erp.lifetime
+productName: Ribdigi ERP
+directories:
+  output: release-local
+files:
+  - dist/electron/**
+  - resources/**
+  - '!resources/web/**'
+  - '!resources/backend/**'
+  - package.json
+asar: true
+afterPack: scripts/after-pack.cjs
+# Security switches. The web server runs in a utilityProcess, so RunAsNode is not needed.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+  # No signing certificate is configured. Builds are UNSIGNED until one is supplied.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ribdigi ERP
+  uninstallDisplayName: Ribdigi ERP
+  runAfterFinish: true
+  # Uninstalling never deletes the company database. It is the only copy of this company's books.
+  deleteAppDataOnUninstall: false

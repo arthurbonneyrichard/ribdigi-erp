@@ -87,8 +87,8 @@ export default function SalesReportSheets({
     return (
       <>
         {note(data?.daily?.returns_note)}
-        {sectionErrors.daily ? <p style={{ color: '#b91c1c' }}>{sectionErrors.daily}</p> : null}
-        {sectionErrors.monthly ? <p style={{ color: '#b91c1c' }}>{sectionErrors.monthly}</p> : null}
+        {sectionErrors.daily ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.daily}</p> : null}
+        {sectionErrors.monthly ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.monthly}</p> : null}
         {quiet ? <p className="muted">No sales for this day or month.</p> : null}
         <div className="grid">
           <div className="card">
@@ -175,7 +175,7 @@ export default function SalesReportSheets({
         <>
           <p className="muted">A restaurant till return comes off menu items sold. The original receipt stays on the till report.</p>
           {sectionErrors.products || sectionErrors.report ? (
-            <p style={{ color: '#b91c1c' }}>{sectionErrors.products || sectionErrors.report}</p>
+            <p style={{ color: 'var(--danger)' }}>{sectionErrors.products || sectionErrors.report}</p>
           ) : null}
           <p className="muted">
             Quantity {pack?.total_quantity ?? 0}
@@ -235,7 +235,7 @@ export default function SalesReportSheets({
       <>
         {note(pack?.returns_note)}
         {sectionErrors.products || sectionErrors.report ? (
-          <p style={{ color: '#b91c1c' }}>{sectionErrors.products || sectionErrors.report}</p>
+          <p style={{ color: 'var(--danger)' }}>{sectionErrors.products || sectionErrors.report}</p>
         ) : null}
         <p className="muted">
           Qty {pack?.total_quantity ?? 0} · revenue {fmtMoney(pack?.total_revenue)}
@@ -283,7 +283,7 @@ export default function SalesReportSheets({
             ? 'A refunded table bill is taken out of completed sales and listed here. A restaurant till return is listed here, and the original receipt stays on the till report. A restaurant till return follows the store on the original receipt.'
             : 'Posted returns are not subtracted from the other sales reports.'}
         </p>
-        {sectionErrors.returns ? <p style={{ color: '#b91c1c' }}>{sectionErrors.returns}</p> : null}
+        {sectionErrors.returns ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.returns}</p> : null}
         <p className="muted">
           {restaurant ? (
             <>

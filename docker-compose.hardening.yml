@@ -1,0 +1,16 @@
+# Optional extra hardening for the app containers. UNTESTED: it has not been run against the live
+# stack. Try it on staging first:
+#   docker compose -f docker-compose.dokploy.yml -f docker-compose.hardening.yml up -d
+# It only drops privileges the Python/Next containers do not use. If a service fails to start,
+# remove that service's block and tell us.
+services:
+  backend: &app
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 512
+  celery_worker: *app
+  celery_beat: *app
+  frontend:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 256

@@ -22,7 +22,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted, #4d5d56);
+  color: var(--muted, var(--muted));
 }
 
 .inv-ui-nav-row {

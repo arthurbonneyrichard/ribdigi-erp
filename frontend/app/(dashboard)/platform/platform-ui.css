@@ -512,7 +512,7 @@ label.plat-radio:has(input:checked){border-color:var(--brand);background:var(--s
   backdrop-filter:blur(4px);transition:background .15s,border-color .15s
 }
 .plat-welcome-links a:hover{background:#FFFFFF2E;border-color:#C8E86A80}
-[data-theme="dark"] .main .plat .plat-hero.plat-welcome{background:radial-gradient(120% 140% at 100% 0%,#4AB01233 0%,transparent 55%),linear-gradient(135deg,#161816 0%,#222421 100%);border:1px solid #30332E}
+[data-theme="dark"] .main .plat .plat-hero.plat-welcome{background:radial-gradient(120% 140% at 100% 0%,#4AB01233 0%,transparent 55%),linear-gradient(135deg,var(--d-card) 0%,var(--d-raised) 100%);border:1px solid var(--d-line)}
 
 /* Page header: a touch more weight */
 .main .plat .plat-hero h1{font-size:28px;letter-spacing:-.03em}
@@ -548,14 +548,14 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:none}
 }
 .main .plat .plat-tabs button:not(.menu-btn):hover{background:var(--p-soft);color:var(--p-ink)}
 .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand-dark);color:#fff;border-bottom-color:transparent}
-[data-theme="dark"] .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand);color:#0B0C0B}
+[data-theme="dark"] .main .plat .plat-tabs button.is-on:not(.menu-btn){background:var(--brand);color:var(--d-bg)}
 .main .plat .plat-tabs button.is-on .plat-tab-count{background:#8883;color:inherit}
 .plat .plat-filters{border:1px solid var(--p-line);background:var(--p-card);border-radius:13px}
 .main .plat button.plat-chip:not(.menu-btn){border-radius:9px;font-weight:700}
 .main .plat button.plat-chip:not(.menu-btn):hover{background:var(--p-soft)}
 .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand-dark);color:#fff;box-shadow:none}
 .main .plat button.plat-chip.active:not(.menu-btn) .plat-chip-count{color:inherit}
-[data-theme="dark"] .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand);color:#0B0C0B}
+[data-theme="dark"] .main .plat button.plat-chip.active:not(.menu-btn){background:var(--brand);color:var(--d-bg)}
 
 /* Tables (also the support desk's plain table) */
 .plat .table th,.main .plat .support-table-wrap th{
@@ -630,7 +630,7 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:none}
   padding:26px 28px;border-radius:22px;border:0;color:#EEF6E8;
   background:
     radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
-    radial-gradient(120% 140% at 0% 0%,#30332E 0%,#161816 45%,#0B0C0B 100%);
+    radial-gradient(120% 140% at 0% 0%,var(--d-line) 0%,var(--d-card) 45%,var(--d-bg) 100%);
   box-shadow:0 10px 30px #0B0C0B33
 }
 .main .plat .plat-hero.plat-welcome::after{display:none}
@@ -687,7 +687,7 @@ a.plat-metric:hover{transform:translateY(-2px);box-shadow:none}
 [data-theme="dark"] .shell .main .plat .page-head-card.plat-hero:not(#_){
   background:
     radial-gradient(340px 340px at calc(100% + 10px) calc(100% + 50px),#4AB01240 0%,#4AB01200 70%),
-    radial-gradient(120% 140% at 0% 0%,#30332E 0%,#161816 45%,#0B0C0B 100%)!important;
+    radial-gradient(120% 140% at 0% 0%,var(--d-line) 0%,var(--d-card) 45%,var(--d-bg) 100%)!important;
   border:0!important;box-shadow:0 10px 30px #0B0C0B33
 }
 .shell .main .plat .page-head-card.plat-hero:not(#_)::before{display:none}

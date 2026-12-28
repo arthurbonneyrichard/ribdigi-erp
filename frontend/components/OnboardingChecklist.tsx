@@ -127,7 +127,7 @@ export default function OnboardingChecklist({
         >
           Show steps
         </button>
-        {error && <p style={{ color: '#b91c1c', margin: 0, width: '100%' }}>{error}</p>}
+        {error && <p style={{ color: 'var(--danger)', margin: 0, width: '100%' }}>{error}</p>}
       </div>
     );
   }
@@ -186,7 +186,7 @@ export default function OnboardingChecklist({
           }}
         />
       </div>
-      {error && <p style={{ color: '#b91c1c', margin: 0 }}>{error}</p>}
+      {error && <p style={{ color: 'var(--danger)', margin: 0 }}>{error}</p>}
       {expanded && (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
           {data.steps.map((step) => (

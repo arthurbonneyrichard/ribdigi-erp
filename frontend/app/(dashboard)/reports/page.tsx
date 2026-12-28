@@ -1148,7 +1148,7 @@ export default function Page() {
             ) : null}
           </header>
           {error && (
-            <p className="report-alert" style={{ color: '#b91c1c' }} role="alert">
+            <p className="report-alert" style={{ color: 'var(--danger)' }} role="alert">
               {error}{' '}
               <button
                 type="button"
@@ -2312,15 +2312,15 @@ export default function Page() {
 
       {tab === 'inventory' && data && (
         <>
-          {sectionErrors.suggestions ? <p style={{ color: '#b91c1c' }}>{sectionErrors.suggestions}</p> : null}
-          {sectionErrors.lowStock ? <p style={{ color: '#b91c1c' }}>{sectionErrors.lowStock}</p> : null}
+          {sectionErrors.suggestions ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.suggestions}</p> : null}
+          {sectionErrors.lowStock ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.lowStock}</p> : null}
           {sectionErrors.balance || sectionErrors.valuation ? (
-            <p style={{ color: '#b91c1c' }}>{sectionErrors.balance || sectionErrors.valuation}</p>
+            <p style={{ color: 'var(--danger)' }}>{sectionErrors.balance || sectionErrors.valuation}</p>
           ) : null}
-          {sectionErrors.movements ? <p style={{ color: '#b91c1c' }}>{sectionErrors.movements}</p> : null}
-          {sectionErrors.expiry ? <p style={{ color: '#b91c1c' }}>{sectionErrors.expiry}</p> : null}
-          {sectionErrors.transfers ? <p style={{ color: '#b91c1c' }}>{sectionErrors.transfers}</p> : null}
-          {sectionErrors.stockCounts ? <p style={{ color: '#b91c1c' }}>{sectionErrors.stockCounts}</p> : null}
+          {sectionErrors.movements ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.movements}</p> : null}
+          {sectionErrors.expiry ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.expiry}</p> : null}
+          {sectionErrors.transfers ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.transfers}</p> : null}
+          {sectionErrors.stockCounts ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.stockCounts}</p> : null}
           {(activeReport.view || 'low_stock') === 'low_stock' && (
           <>
           <div className="card">
@@ -3008,10 +3008,10 @@ export default function Page() {
 
       {tab === 'purchases' && data && (
         <>
-          {sectionErrors.summary ? <p style={{ color: '#b91c1c' }}>{sectionErrors.summary}</p> : null}
-          {sectionErrors.suppliers ? <p style={{ color: '#b91c1c' }}>{sectionErrors.suppliers}</p> : null}
-          {sectionErrors.pending ? <p style={{ color: '#b91c1c' }}>{sectionErrors.pending}</p> : null}
-          {sectionErrors.returns ? <p style={{ color: '#b91c1c' }}>{sectionErrors.returns}</p> : null}
+          {sectionErrors.summary ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.summary}</p> : null}
+          {sectionErrors.suppliers ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.suppliers}</p> : null}
+          {sectionErrors.pending ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.pending}</p> : null}
+          {sectionErrors.returns ? <p style={{ color: 'var(--danger)' }}>{sectionErrors.returns}</p> : null}
           {(activeReport.view || 'overview') === 'overview' && (
           <div className="grid">
             <div className="card">
@@ -4034,7 +4034,7 @@ export default function Page() {
                         ? (s.last_run_at ? formatWhen(s.last_run_at) : 'Not run yet')
                         : (s.last_run_at ? formatWhen(s.last_run_at) : '—')}
                       {s.last_error ? (
-                        <div style={{ color: '#b91c1c', fontSize: 12 }}>{s.last_error}</div>
+                        <div style={{ color: 'var(--danger)', fontSize: 12 }}>{s.last_error}</div>
                       ) : null}
                     </td>
                     <td

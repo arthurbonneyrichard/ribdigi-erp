@@ -23,6 +23,7 @@ import { dispatchDrawerKick, POS_RETURN_PANEL_EVENT, POS_SHIFT_PANEL_EVENT, setP
 import { TillReturnPanel } from './TillReturnPanel';
 import PosLockGate, { useTillSale } from '../../../components/PosLockGate';
 import { isTillLocked } from '../../../lib/posLock';
+import { appVersionLabel } from '../../../lib/desktop';
 import { setPosOfflinePanelProps } from '../../../lib/posOfflineSlot';
 import {
   CATALOG_NOT_SAVED,
@@ -960,7 +961,7 @@ function PosTill() {
           body: JSON.stringify({
             device_id: await hydrateDeviceId(),
             store_id: storeId.trim() || session?.store_id || null,
-            app_version: 'web-mvp',
+            app_version: appVersionLabel('web-mvp'),
             pending_queue_count: pending,
             selling_online: sellingOnline,
           }),

@@ -138,7 +138,7 @@ export default function GlobalSearch({ platform = false }: { platform?: boolean 
               style={{ width: '100%' }}
               onChange={(e) => setQ(e.target.value)}
             />
-            {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+            {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
             {busy ? <p className="muted">Searching…</p> : null}
             {!busy && q.trim().length >= 2 && !error && groups.length === 0 ? (
               <p className="muted">Nothing found for “{q.trim()}”.</p>

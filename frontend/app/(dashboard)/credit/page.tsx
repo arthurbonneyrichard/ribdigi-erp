@@ -1521,7 +1521,7 @@ export default function Page() {
                   <div className="muted">Available</div>
                   <div className="kpi">{creditInfo.available_credit == null ? '—' : formatMoney(creditInfo.available_credit)}</div>
                   {creditInfo.is_over_limit && (
-                    <p style={{ color: '#b91c1c' }}>Over limit</p>
+                    <p style={{ color: 'var(--danger)' }}>Over limit</p>
                   )}
                 </div>
               </>

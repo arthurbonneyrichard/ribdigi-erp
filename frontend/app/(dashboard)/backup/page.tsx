@@ -7,6 +7,7 @@ import { getMe } from '../../../lib/meCache';
 import { isHotelIndustry } from '../../../lib/tenantNav';
 import { normalizeIndustry } from '../../../lib/industries';
 import { downloadAttachment } from '../../../lib/attachments';
+import LifetimeImport from './LifetimeImport';
 import './backup-ui.css';
 
 type BackupJob = {
@@ -617,6 +618,7 @@ export default function Page() {
         )}
       </div>
 
+      <LifetimeImport />
     </div>
   );
 }

@@ -17,13 +17,13 @@
 }
 
 [data-theme="dark"] .billing-page {
-  --bp-card: var(--ws-card,#161816);
-  --bp-line: var(--ws-line,#30332E);
-  --bp-soft: var(--ws-panel,#161816);
+  --bp-card: var(--ws-card,var(--d-card));
+  --bp-line: var(--ws-line,var(--d-line));
+  --bp-soft: var(--ws-panel,var(--d-card));
   --bp-ink: var(--ws-text,#e8f2e4);
-  --bp-muted: var(--ws-muted,#C4C7C0);
+  --bp-muted: var(--ws-muted,var(--d-text-dim));
   --bp-accent: #a5e37e;
-  --bp-accent-soft: var(--ws-panel,#222421);
+  --bp-accent-soft: var(--ws-panel,var(--d-raised));
   --bp-shadow: none;
 }
 
@@ -320,7 +320,7 @@
 }
 
 [data-theme="dark"] .billing-page-status-trial {
-  background: #222421;
+  background: var(--d-raised);
   color: #c8e86a;
 }
 

@@ -1,9 +1,10 @@
 /**
  * Copy of a queued sale that lives on this PC, outside browser site data.
- * The till print agent writes it. IndexedDB is still the working queue.
- * If the agent is not running, the sale stays in the browser only.
+ * Inside Ribdigi ERP Desktop the desktop's local database keeps it; otherwise the till print agent does.
+ * IndexedDB is still the working queue. With neither, the sale stays in the browser only.
  */
 
+import { desktopJournal } from './desktop';
 import type { QueuedSale } from './posOffline';
 
 /** Local till-agent journal. Call `setOutsideJournalBase` with this only when the helper is installed. */
@@ -48,6 +49,19 @@ function scrub(value: unknown): unknown {
 }
 
 export async function mirrorSaleToOutsideJournal(rec: QueuedSale): Promise<void> {
+  const desktop = desktopJournal();
+  if (desktop) {
+    // Ribdigi ERP Desktop keeps the durable copy in its own database. The shell checks the record again.
+    const body = scrub({ ...rec, payload_enc: undefined }) as Record<string, unknown>;
+    delete body.payload_enc;
+    const result = await desktop.journalPut(body);
+    if (!result?.ok) {
+      const err = new Error(result?.message || 'The desktop database did not accept the sale') as Error & { code?: string };
+      err.code = result?.code;
+      throw err;
+    }
+    return;
+  }
   const base = journalBase();
   if (!base || !rec.client_request_id || !rec.tenant_id || !rec.user_id) return;
   const body = scrub({ ...rec, payload_enc: undefined }) as Record<string, unknown>;
@@ -65,6 +79,15 @@ export async function mirrorSaleToOutsideJournal(rec: QueuedSale): Promise<void>
 }
 
 export async function fetchOutsideJournal(tenantId: string, userId: string): Promise<QueuedSale[]> {
+  const desktop = desktopJournal();
+  if (desktop) {
+    try {
+      const result = await desktop.journalList(tenantId, userId);
+      return result?.ok && Array.isArray(result.records) ? (result.records as QueuedSale[]) : [];
+    } catch {
+      return [];
+    }
+  }
   const base = journalBase();
   if (!base || !tenantId || !userId) return [];
   try {

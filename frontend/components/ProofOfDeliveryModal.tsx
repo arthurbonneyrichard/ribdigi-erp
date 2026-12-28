@@ -53,7 +53,7 @@ export default function ProofOfDeliveryModal({
         Notes (damage, shortages)
         <textarea value={notes} maxLength={500} rows={3} aria-label="Delivery notes" onChange={(e) => setNotes(e.target.value)} />
       </label>
-      {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       <button type="button" className="btn-ok" onClick={save} disabled={busy} aria-label="Save proof of delivery">
         Save proof of delivery
       </button>

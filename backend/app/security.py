@@ -12,6 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from jwt import PyJWTError as JWTError
 import bcrypt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,15 +34,44 @@ def _pw_bytes(value: str) -> bytes:
     return (value or "").encode("utf-8")[:72]
 
 
+# New hashes are Argon2id (RFC 9106 "low memory" profile). Old bcrypt hashes still verify and are
+# replaced by an Argon2id hash the next time that person signs in (see upgrade_hash_if_needed).
+_ARGON = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
+
+
 def hash_password(value: str) -> str:
-    return bcrypt.hashpw(_pw_bytes(value), bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode("ascii")
+    return _ARGON.hash(value or "")
 
 
 def verify_password(raw: str, hashed: str) -> bool:
+    hashed = hashed or ""
+    if hashed.startswith("$argon2"):
+        try:
+            return _ARGON.verify(hashed, raw or "")
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
     try:
-        return bcrypt.checkpw(_pw_bytes(raw), (hashed or "").encode("ascii"))
+        return bcrypt.checkpw(_pw_bytes(raw), hashed.encode("ascii"))
     except (ValueError, UnicodeEncodeError):
-        return False  # malformed or non-bcrypt stored hash: never a match
+        return False  # malformed or unknown stored hash: never a match
+
+
+def password_needs_rehash(hashed: str) -> bool:
+    hashed = hashed or ""
+    if not hashed.startswith("$argon2"):
+        return True
+    try:
+        return _ARGON.check_needs_rehash(hashed)
+    except InvalidHashError:
+        return True
+
+
+def upgrade_hash_if_needed(user, raw: str) -> bool:
+    """Call right after a correct password. Swaps an old bcrypt hash for Argon2id. True if changed."""
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(raw)
+        return True
+    return False
 
 
 ADMIN_PASSWORD_MIN_LENGTH = 12
@@ -52,6 +83,13 @@ def validate_password_strength(password: str, *, role: str | None = None, privil
         raise HTTPException(
             status_code=400,
             detail="Password must be at least 8 characters and include upper, lower, number, and symbol",
+        )
+    from app import password_breach
+
+    if password_breach.is_breached(password):
+        raise HTTPException(
+            status_code=400,
+            detail="This password appears in known data breaches. Please choose a different one.",
         )
     # Admin and platform accounts need 12+ characters on a production server. Development and test
     # stay at 8 so fixtures and demos keep working.
@@ -229,6 +267,9 @@ async def current_claims(
         raise HTTPException(status_code=401, detail="Invalid token claims")
 
     if x_tenant_id and x_tenant_id != tenant_id:
+        from app import security_events
+
+        await security_events.cross_tenant_attempt(db, request, token_tenant=tenant_id, asked_tenant=x_tenant_id, user_id=user_id)
         raise HTTPException(status_code=403, detail="Cross-tenant access denied")
 
     jti = data.get("jti")

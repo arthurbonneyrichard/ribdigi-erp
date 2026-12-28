@@ -7,7 +7,8 @@
     "clean": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\"",
     "build": "npm run clean && next build --webpack && node scripts/prepare-standalone.js",
     "start": "node .next/standalone/server.js",
-    "test:offline": "node scripts/test-offline.js"
+    "test:offline": "node scripts/test-offline.js",
+    "test:lib": "node scripts/test-lib.js"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

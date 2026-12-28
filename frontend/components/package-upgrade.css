@@ -73,8 +73,8 @@
   color: var(--brand-light);
 }
 [data-theme='dark'] .pkg-banner {
-  background: #161816;
-  border-color: #222421;
+  background: var(--d-card);
+  border-color: var(--d-raised);
   border-left-color: var(--brand);
   color: var(--mist);
 }

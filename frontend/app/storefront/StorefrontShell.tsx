@@ -62,6 +62,9 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const [loaded, setMeta] = useState<StorefrontMeta>({});
   const [draft, setDraft] = useState<StoreDesign | null>(null);
+  // Opened on its own (not inside the Design tab's frame): the desktop app has no address bar or Back button.
+  const [standalone, setStandalone] = useState(false);
+  useEffect(() => setStandalone(window.parent === window), []);
   // In the staff preview the Design tab sends each choice here, so it shows at once.
   const meta = useMemo(() => (draft && loaded.preview ? { ...loaded, design: draft } : loaded), [loaded, draft]);
 
@@ -155,6 +158,21 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
     <Ctx.Provider value={value}>
       {/* Hidden until the shop's own design arrives, so the default colours never flash first. */}
       <div className={`${storeDesignClass(meta.design)}${ready ? '' : ' sf-loading'}`} style={storeDesignVars(meta.design)}>
+        {meta.preview && standalone ? (
+          <div
+            role="status"
+            style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', padding: '8px 12px', background: '#10211B', color: '#fff', fontSize: 14 }}
+          >
+            <span>Previewing your shop. Only signed-in staff can see this.</span>
+            <Link
+              href="/ecommerce"
+              aria-label="Back to the app"
+              style={{ background: '#4AB012', color: '#10211B', fontWeight: 600, padding: '6px 14px', borderRadius: 8, textDecoration: 'none' }}
+            >
+              Back to the app
+            </Link>
+          </div>
+        ) : null}
         <header className="sf-bar">
           <Link href={previewHref('/storefront')} className="sf-brand-block">
             {meta.has_logo ? (

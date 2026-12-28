@@ -5,13 +5,21 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
+import pytest_asyncio
 
 from app import automation as automation_svc
 from app import models as m
 from app.security import hash_password, permissions_for_role
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, set_tenant_industry
 
 L = "/api/v1/crm/leads"
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _wholesale_companies(db_session, seeded):
+    """Leads and follow-ups belong to wholesale (businesses that sell by quotation). The test companies are wholesalers."""
+    for key in ("t1", "t2"):
+        await set_tenant_industry(db_session, seeded[key], "wholesale")
 
 
 async def _admin(ac):
@@ -142,3 +150,14 @@ async def test_follow_up_automation_rule(client, db_session):
     res = (await ac.post(f"/api/v1/automation/rules/{rule.json()['data']['id']}/run", headers=h)).json()["data"]
     assert res["status"] == "notified" and res["matched_count"] == 1 and "Ama Traders" in res["summary"]
     assert "crm_followups_due" in automation_svc.TRIGGERS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("industry", ["retail", "pharmacy", "restaurant", "hotel", "bakery", "fmcg", "gym", "hrm"])
+async def test_other_business_types_cannot_use_leads(client, db_session, industry):
+    ac, seed = client
+    await set_tenant_industry(db_session, seed["t1"], industry)
+    h = await _admin(ac)
+    for call in (ac.get(L, headers=h), ac.get("/api/v1/crm/follow-ups", headers=h), ac.post(L, headers=h, json={"name": "Ama Traders"})):
+        r = await call
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "FEATURE_NOT_FOR_INDUSTRY", (industry, r.text)

@@ -22,8 +22,8 @@
   padding:20px;border-radius:20px;background:var(--rd-bg);color:var(--rd-ink);min-height:calc(100vh - 120px)
 }
 [data-theme="dark"] .main .rdesk{
-  --rd-bg:var(--ws-page,#0B0C0B);--rd-panel:var(--ws-card,#161816);--rd-ink:var(--ws-text,#E8F2E4);--rd-muted:var(--ws-muted,#C4C7C0);--rd-line:var(--ws-line,#30332E);
-  --rd-tint:var(--ws-panel,#222421);--rd-wait-tint:#3A2C10;--rd-wait-ink:#F6D9A0;--rd-bad-tint:#4A2219;--rd-bad-ink:#FFD3C6;
+  --rd-bg:var(--ws-page,var(--d-bg));--rd-panel:var(--ws-card,var(--d-card));--rd-ink:var(--ws-text,#E8F2E4);--rd-muted:var(--ws-muted,var(--d-text-dim));--rd-line:var(--ws-line,var(--d-line));
+  --rd-tint:var(--ws-panel,var(--d-raised));--rd-wait-tint:#3A2C10;--rd-wait-ink:#F6D9A0;--rd-bad-tint:#4A2219;--rd-bad-ink:#FFD3C6;
   --rd-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3)
 }
 @media (prefers-color-scheme:dark){
@@ -281,7 +281,7 @@
 .main .rdesk .rd-floor-scroll .rest-floor-map.rd-floor{min-width:700px}
 .main .rdesk .rd-floor-panel.full .rd-floor-scroll{flex:1 0 auto;display:flex}
 .main .rdesk .rd-floor-panel.full .rd-floor-scroll .rest-floor-map.rd-floor{flex:1 0 700px}
-.main .rdesk .rd-floor-note{margin:0;font-weight:700;color:#B42318}
+.main .rdesk .rd-floor-note{margin:0;font-weight:700;color:var(--danger)}
 @media (max-width:640px){.main .rdesk .rd-floor-tools{width:100%;gap:8px}.main .rdesk .rd-floor-size{display:flex;flex-wrap:wrap;width:100%}.main .rdesk .rd-floor-tools input[type=range]{flex:1 1 60px;width:auto;min-width:0}.main .rdesk .rd-floor-tools .rd-floor-full{flex:1 1 100%}}
 .main .rdesk button.rest-floor-spot.rd-spot strong{font-size:max(11px,calc(18px * var(--spot-scale,1)));font-family:var(--app-font)}
 .main .rdesk button.rest-floor-spot.rd-spot span{font-size:max(10px,calc(12px * var(--spot-scale,1)));color:var(--rd-muted);font-weight:700}
@@ -691,12 +691,12 @@
 /* Kitchen and bar screens: full screen for a wall display. */
 .main .rdesk.rd-kitchen:fullscreen{background:var(--bg,#F5F7EC);color:var(--ink,#10211B);padding:16px;overflow:auto;width:100vw;height:100vh}
 .main .rdesk.rd-kitchen:fullscreen::backdrop{background:var(--bg,#F5F7EC)}
-[data-theme="dark"] .main .rdesk.rd-kitchen:fullscreen{background:#0B0C0B;color:#e8f0ea}
+[data-theme="dark"] .main .rdesk.rd-kitchen:fullscreen{background:var(--d-bg);color:#e8f0ea}
 
-.rd-cost{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:#4D5D56}
+.rd-cost{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:var(--muted)}
 .rd-cost b{color:#10211B}
-.rd-cost .rd-warn,.rd-ing-list .rd-warn{color:#b42318}
-.rd-ing-list small{color:#4D5D56}
+.rd-cost .rd-warn,.rd-ing-list .rd-warn{color:var(--danger)}
+.rd-ing-list small{color:var(--muted)}
 
 .main .rdesk .rd-recipe-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
 .main .rdesk .rd-recipe-tools input[type=search]{flex:1 1 220px;min-height:42px;border-radius:12px;border:2px solid var(--rd-line);padding:0 12px;background:var(--rd-panel);color:var(--rd-ink)}
@@ -707,7 +707,7 @@
 .main .rdesk .rd-ing-table li:last-child{border-bottom:0}
 .main .rdesk .rd-ing-table .q,.main .rdesk .rd-ing-table .c{text-align:right;font-variant-numeric:tabular-nums}
 .main .rdesk .rd-ing-table .s{font-size:12.5px;color:var(--rd-muted);text-align:right}
-.main .rdesk .rd-ing-table li.short .s{color:#b42318;font-weight:700}
+.main .rdesk .rd-ing-table li.short .s{color:var(--danger);font-weight:700}
 .main .rdesk .rd-cost-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .main .rdesk .rd-cost-tiles div{padding:8px 12px;border-radius:12px;background:var(--rd-tint);display:flex;flex-direction:column;gap:2px}
 .main .rdesk .rd-cost-tiles span{font-size:12px;color:var(--rd-muted)}
@@ -730,7 +730,7 @@
 @media(max-width:900px){.main .rdesk .rd-recipe-form,.main .rdesk .rd-recipe-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.main .rdesk .rd-recipe-form,.main .rdesk .rd-recipe-fields{grid-template-columns:minmax(0,1fr)}.main .rdesk .rd-recipe-form .rd-ingredient-add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.main .rdesk .rd-recipe-form .rd-ingredient-add button{grid-column:1 / -1}}
 .main .rdesk .rd-recipe-form .rd-ingredients li.rd-total-line{background:transparent;border-top:1px solid var(--rd-line);border-radius:0;padding-top:10px}
-.main .rdesk .rd-warn{color:#b42318;font-weight:700}
+.main .rdesk .rd-warn{color:var(--danger);font-weight:700}
 .main .rdesk .rd-recipe-form .rd-ingredients li small{color:var(--rd-muted)}
 /* Bigger kitchen and bar tickets: readable from across the pass */
 .main .rdesk .rd-kds-list{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
@@ -938,7 +938,7 @@
 .page-head-card .page-head-actions .rd-tool{display:flex;align-items:center;gap:10px;padding:4px 6px 4px 12px;border-radius:14px;border:1px solid var(--rd-line,#D4E5C4);background:var(--rd-tint,#E4F2D6);max-width:250px}
 .page-head-card .page-head-actions .rd-tool > span{display:flex;flex-direction:column;min-width:0}
 .page-head-card .page-head-actions .rd-tool strong{font-size:14px;white-space:nowrap}
-.page-head-card .page-head-actions .rd-tool small{font-size:11.5px;line-height:1.25;color:var(--rd-muted,#4D5D56);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.page-head-card .page-head-actions .rd-tool small{font-size:11.5px;line-height:1.25;color:var(--rd-muted,var(--muted));display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .page-head-card .page-head-actions .rd-tool select{min-height:36px;border-radius:10px;border:2px solid var(--rd-line,#D4E5C4);padding:0 8px;font-weight:700}
 @media (max-width:900px){.page-head-card .page-head-actions .rd-kds-tools{justify-content:flex-start;width:100%}.page-head-card .page-head-actions .rd-tool{max-width:none;flex:1 1 220px}}
 .kds-tools-slot{display:block}
@@ -961,7 +961,7 @@
 @media (max-width:900px){.page-head-card .page-head-actions:has(.kds-tools-slot){margin-left:0;width:100%}}
 /* Visibility: the title card is outside .rdesk, so give the controls their own colours for light and dark */
 .page-head-card .page-head-actions .rd-kds-tools{--k-ink:#10211B;--k-muted:#3F4F48;--k-chip:#EAF5DF;--k-line:#B9D3A4;--k-panel:#FFFFFF;--k-btn:#4AB012;--k-btn-ink:#10211B;--k-go:#003D1F;--k-go-ink:#FFFFFF}
-[data-theme="dark"] .page-head-card .page-head-actions .rd-kds-tools{--k-ink:#EAF4E6;--k-muted:#C4C7C0;--k-chip:#222421;--k-line:#4A6654;--k-panel:var(--ws-card,#161816);--k-btn:#4AB012;--k-btn-ink:#161816;--k-go:#2F7A0C;--k-go-ink:#FFFFFF}
+[data-theme="dark"] .page-head-card .page-head-actions .rd-kds-tools{--k-ink:#EAF4E6;--k-muted:var(--d-text-dim);--k-chip:var(--d-raised);--k-line:#4A6654;--k-panel:var(--ws-card,var(--d-card));--k-btn:#4AB012;--k-btn-ink:var(--d-card);--k-go:#2F7A0C;--k-go-ink:#FFFFFF}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .page-head-card .page-head-actions .rd-kds-tools{--k-ink:#EAF4E6;--k-muted:#B7C9BD;--k-chip:#22372A;--k-line:#4A6654;--k-panel:var(--ws-card,#16241C);--k-go:#2F7A0C}}
 .page-head-card .page-head-actions .rd-tool{background:var(--k-chip);border:1px solid var(--k-line);color:var(--k-ink);max-width:300px}
 .page-head-card .page-head-actions .rd-tool strong{color:var(--k-ink);font-size:15px}

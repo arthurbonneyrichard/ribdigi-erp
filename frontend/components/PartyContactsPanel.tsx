@@ -120,7 +120,7 @@ export default function PartyContactsPanel({ kind, partyId, partyLabel }: Props)
       <p className="muted" style={{ marginTop: 0 }}>
         Other people you deal with here. The main contact's phone and email go on your documents.
       </p>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+      {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
       {message && <p style={{ color: 'var(--brand, #4AB012)' }}>{message}</p>}
       <table className="table">
         <thead>

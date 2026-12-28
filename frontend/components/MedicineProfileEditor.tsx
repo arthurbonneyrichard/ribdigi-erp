@@ -116,7 +116,7 @@ export default function MedicineProfileEditor({ productId, canWrite = true }: { 
           Find substitutes
         </button>
       </div>
-      {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {message ? <p className="muted">{message}</p> : null}
       {note ? <p className="muted">{note}</p> : null}
       {subs ? (

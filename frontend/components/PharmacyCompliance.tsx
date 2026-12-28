@@ -101,7 +101,7 @@ export default function PharmacyCompliance() {
           {loading ? 'Loading…' : 'Refresh'}
         </button>
       </div>
-      {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <h3 style={{ marginTop: 20 }}>Batches to act on</h3>
       {!expiry ? null : expiry.items.length === 0 ? (
